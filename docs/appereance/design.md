@@ -161,15 +161,14 @@ Czarny / bardzo ciemny:
 - elementy o wysokim priorytecie
 - nie nadużywać na dużych powierzchniach poza kluczowymi kafelkami
 
-## Statusy kontaktów
-Aktualne kolory statusów kontaktów:
-- Umówione spotkanie: `#2F5D50`
-- Zainteresowany: `#5B7CFA`
-- Szybki kontakt: `#6D6A75`
-- Do podjechania: `#F0A202`
-- Do przedzwonienia: `#7B61FF`
-- Niezainteresowany: `#D64545`
-- Brak kontaktu: `#8A8F98`
+## Typy kontaktów
+Typy kontaktów są widoczną warstwą tagów.
+Nie mają kolorów ani liczbowej wagi.
+Są tekstowymi etykietami, których kolejność agent ustawia przez przeciąganie w Ustawieniach.
+Typ ustawiony najwyżej w Ustawieniach pojawia się najwyżej na listach wyboru.
+
+Statusy kontaktów nie są już widocznym elementem UI.
+Etap Kontakt / Umówione / W realizacji działa w tle i nie ma własnych pilli ani ikon w kafelku kontaktu.
 
 ## Statusy realizacji
 Aktualne kolory etapów / statusów W realizacji:
@@ -295,7 +294,7 @@ Kafelek szybkich akcji:
 Szybkie akcje:
 - Umów spotkanie
 - Dodaj kontakt
-- Kontakt roboczy
+- Szybki kontakt
 - Dodaj własne
 
 Przyciski szybkich akcji:

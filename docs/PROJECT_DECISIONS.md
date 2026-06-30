@@ -70,14 +70,12 @@ Nazwy statusów, etapy realizacji i ewentualne zmiany struktury danych w Supabas
 Na etapie projektowania i zmian UI nie wykonujemy automatycznie migracji ani nadpisywania danych w Supabase.
 
 ## Aktywność
-Na etap 1 nie tworzymy osobnych tabel historii statusów.
-Aktualny status trzymamy bezpośrednio w rekordzie kontaktu albo klienta.
-Własne statusy robocze agenta są na tym etapie warstwą UX zapisywaną jako preferencja aplikacji.
-Docelowo mogą zostać przeniesione do osobnej tabeli Supabase, jeśli będzie potrzebna synchronizacja między urządzeniami.
+Widoczna warstwa statusów roboczych kontaktu nie jest aktualnym kierunkiem produktu.
+Aplikacja trzyma w tle trzy etapy systemowe: Kontakt, Umówione i W realizacji.
+Etapy decydują o sekcji, akcjach i statystykach, ale nie są edytowalnym polem w UI.
 
-Typ kontaktu jest osobną etykietą od statusu.
+Typ kontaktu jest widoczną etykietą/tagiem, niezależną od ukrytego etapu systemowego.
 Typ kontaktu jest wybierany z listy tworzonej w Ustawieniach i zapisuje się automatycznie po wyborze.
-W zakładce Kontakty domyślnie widoczne są tylko statusy Do przedzwonienia i Do podjechania; pozostałe statusy agent dodaje w Ustawieniach.
 
 Po zakończeniu cyklu pracy niedomknięte rekordy powinny trafić do Archiwum w Ustawieniach.
 Archiwum cyklu jest miejscem porządkowym, a nie główną sekcją pracy agenta.

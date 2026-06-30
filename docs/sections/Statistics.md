@@ -37,6 +37,56 @@ Klasyczna statystyka sprzedaży bezpośredniej w OZE to 9/4/1:
 - 4 odbyte spotkania
 - 1 spisana umowa
 
+## Miesięczny kalendarz celu
+W sekcji Statystyka powinien istnieć widok kalendarza miesiąca.
+Nie jest to osobna sekcja planowania w dolnej nawigacji.
+Kalendarz jest częścią Statystyki, bo jego główną rolą jest przeliczenie celu miesięcznego i porównanie planu z wykonaniem.
+
+Agent może w kalendarzu miesiąca zaznaczyć:
+- dni leadowe, czyli dni umawiania spotkań,
+- dni sprzedażowe, czyli dni odbywania spotkań i spisywania umów.
+
+Dzień leadowy korzysta z celu umówionych spotkań ustawionego w Ustawieniach.
+Domyślny przelicznik aplikacji to:
+- 1 dzień leadowy = 9 umówionych spotkań,
+- 9 umówionych spotkań = 4 odbyte spotkania,
+- 4 odbyte spotkania = 1 spisana umowa.
+
+Na podstawie zaznaczonych dni aplikacja liczy miesięczny plan:
+- plan umówionych spotkań,
+- plan odbytych spotkań,
+- plan spisanych umów.
+
+Przykład:
+- agent zaznacza w miesiącu 9 dni leadowych,
+- domyślny cel dnia leadowego to 9 umówionych spotkań,
+- plan miesiąca wynosi 81 umówionych spotkań,
+- z przelicznika 9/4/1 wynika 36 odbytych spotkań,
+- z przelicznika wynika 9 spisanych umów.
+
+Jeżeli agent ręcznie zmieni miesięczny cel spisanych umów, aplikacja przelicza wstecz wymagane odbyte i umówione spotkania według tej samej proporcji.
+Przykład:
+- cel ręczny: 8 spisanych umów,
+- wymagane odbyte spotkania: 32,
+- wymagane umówione spotkania: 72.
+
+Jeżeli agent ręcznie zmieni miesięczny cel umówionych spotkań albo odbytych spotkań, aplikacja również przelicza pozostałe wartości według proporcji 9/4/1.
+Kalendarz ma więc działać jak prosty kalkulator celu, a nie jak ręczna tabela bez logiki.
+
+## Plan a wykonanie
+Kalendarz celu pokazuje plan.
+Statystyki wykonania są nadal liczone automatycznie z danych źródłowych, czyli z kontaktów, umówionych spotkań i spraw w realizacji.
+
+Docelowo widok miesiąca powinien pokazywać obok siebie:
+- plan,
+- wykonanie,
+- różnicę.
+
+Przykład:
+- plan: 81 umówionych spotkań,
+- wykonanie: 64 umówione spotkania,
+- różnica: -17.
+
 ## Spisana umowa
 Spisana umowa liczy się w statystykach dopiero po dodaniu sprawy do W realizacji.
 Spisana umowa nie jest statusem kontaktu.

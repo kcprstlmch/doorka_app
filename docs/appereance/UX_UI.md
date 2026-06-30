@@ -125,15 +125,15 @@ Agent nie musi rozpoczynac sesji, zeby korzystac z aplikacji.
 Pierwszy kafelek Dashboardu zawiera cztery glowne akcje:
 - Umow spotkanie
 - Dodaj kontakt
-- Kontakt roboczy
+- Szybki kontakt
 - Dodaj wlasne
 
 Akcje sa ulozone w siatce 2x2.
 Kazdy przycisk zajmuje polowe szerokosci rzedu, z delikatnym odstepem miedzy kafelkami.
 Akcja "Umow spotkanie" korzysta z tego samego formularza dodawania kontaktu, ale otwiera go od razu jako umowione spotkanie.
 Akcja "Dodaj kontakt" otwiera formularz zwyklego kontaktu.
-Akcja "Kontakt roboczy" sluzy do szybkiego dodania kontaktu bez typu i statusu.
-Akcja "Dodaj wlasne" prowadzi do konfiguracji wlasnych statusow/ustawien kontaktow.
+Akcja "Szybki kontakt" sluzy do szybkiego dodania zwyklego kontaktu bez dodatkowej klasyfikacji.
+Akcja "Dodaj wlasne" prowadzi do konfiguracji typow kontaktow i ustawien kontaktow.
 
 Sekcja "Umówione na jutro" ma mieć taki sam mechanizm zwijania i rozwijania jak "Ostatnio dodane kontakty".
 Po dodaniu umówionego spotkania przez akcję leadowania kontakt powinien pojawić się w kafelku "Umówione na jutro", jeśli termin spotkania wypada jutro.

@@ -27,17 +27,18 @@ Większość danych testowych oraz kont agentów innych niż konto właściciela
 ## Użytkownik - agent
 Aplikacja jest dla agenta sprzedaży bezpośredniej. Pracuje w terenie, sam buduje bazę kontaktów poprzez leadowanie, czyli dzień, w którym pozyskuje kontakty (umawianie spotkań)
 Dwa tryby dnia agenta: leadowy i sprzedażowy
-W dzień leadowy umawia spotkania (zdobywa nowe kontakty oraz jeżeli jest umówione to zmienia status na Umówione spotkanie), a w dzień sprzedażowy je odbywa (zmiana statusu na niezainteresowany, spisana umowa, do przedzwonienia)
+W dzień leadowy agent zdobywa kontakty i umawia spotkania, a w dzień sprzedażowy rozlicza spotkania oraz przenosi sprzedane sprawy do realizacji.
 
 Domyślna rola agenta to agent.
 Obecnie aplikacja jest projektowana dla pojedynczych agentów. Panel firmowy, managerski albo widok wielu agentów nie jest aktualnym zakresem prac.
 Agent może samodzielnie utworzyć konto w aplikacji.
 
 ## Kontakt
-Ktoś kogo agent pozyskał. Kontakt można dodać, usunąć, przenieść do umówionych spotkań albo dalej do realizacji, można mu również zmienić status.
-Status jest najbardziej podstawową określająca “wartość” danego kontaktu dla agenta.
-Domyślne statusy w zakładce Kontakty to Do przedzwonienia i Do podjechania.
-Typ kontaktu jest osobną kolorową etykietą widoczną na kafelku kontaktu; jeśli nie jest wybrany, aplikacja pokazuje szary pill Typ kontaktu.
+Ktoś kogo agent pozyskał. Kontakt można dodać, usunąć z aktywnego widoku, przenieść do umówionych spotkań albo dalej do realizacji.
+Aplikacja prowadzi rekord przez trzy ukryte etapy systemowe: Kontakt, Umówione i W realizacji.
+Te etapy nie są widocznym polem statusu dla agenta.
+Typ kontaktu jest osobną tekstową etykietą widoczną na kafelku kontaktu.
+Jakość kontaktu jest oznaczana gwiazdkami: 3 gwiazdki = TOP, 2 = mocny, 1 = średni, 0 = słaby.
 Po dodaniu kontaktu do sekcji Moi Klienci kontakt automatycznie znika z listy kontaktów.
 
 Każdy kontakt jest indywidualnie przypisany do danego agenta.

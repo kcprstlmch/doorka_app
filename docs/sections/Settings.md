@@ -32,8 +32,8 @@ Nie pokazujemy teraz sekcji:
 - Pomoc i informacje
 - Mechanika 1.2
 
-Powiadomienia nie są kategorią ustawień.
-Są osobną ikoną w topbarze obok konta.
+Powiadomienia nie są kategorią ustawień i nie mają osobnej ikony w topbarze.
+Niedomknięte sprawy są porządkowane w Historii.
 
 ## 1. Konto
 Sekcja Konto zawiera:
@@ -58,6 +58,22 @@ Sekcja System pracy - leadowanie zawiera:
 Cel umówionych spotkań jest domyślnie ustawiany jako liczba spotkań.
 Ustawienie celu ma wpływać na statystyki tygodniowe i sposób pokazywania postępu agenta.
 
+Ten cel jest też używany przez miesięczny kalendarz celu w sekcji Statystyka.
+Jeżeli agent ma ustawione `9` jako cel umówionych spotkań na dzień leadowy, każdy zaznaczony dzień leadowy w kalendarzu dodaje do planu miesiąca 9 umówionych spotkań.
+
+Sekcja System pracy - leadowanie powinna przechowywać domyślny przelicznik pracy:
+- ile umówionych spotkań przypada na dzień leadowy,
+- ile odbytych spotkań wynika z umówionych spotkań,
+- ile spisanych umów wynika z odbytych spotkań.
+
+Domyślna statystyka aplikacji to 9/4/1:
+- 9 umówionych spotkań,
+- 4 odbyte spotkania,
+- 1 spisana umowa.
+
+Zmiana tych wartości w Ustawieniach wpływa na kalkulator celu w Statystyce.
+Sam kalendarz i wybór konkretnych dni miesiąca pozostają w sekcji Statystyka, a nie w Ustawieniach.
+
 ## 3. Sprzedaż
 Sekcja Sprzedaż zawiera wybór produktów, które agent może mieć aktywne w aplikacji:
 - Panele
@@ -72,31 +88,28 @@ Produkty są wybierane przełącznikami.
 Na obecnym etapie produkty są preferencją użytkownika w ustawieniach, a nie obowiązkowym polem podczas dodawania spotkania.
 
 ## 4. Kontakty
-Sekcja Kontakty pozwala agentowi zarządzać typami kontaktów, statusami roboczymi i szablonami SMS.
+Sekcja Kontakty pozwala agentowi zarządzać typami kontaktów i szablonami SMS.
 
 Agent może:
 - dodać typ kontaktu,
 - edytować nazwę typu,
 - usunąć własny typ,
-- dodać status,
-- edytować nazwę statusu,
-- usunąć własny status,
+- zmienić kolejność typów przez przeciąganie kafelków,
 - dodać szablon SMS,
 - edytować szablon SMS,
 - usunąć szablon SMS.
 
-Kolory typów i statusów nadaje automatycznie system.
-Agent wpisuje tylko nazwę typu albo statusu.
-Przy edycji nazwy kolor zostaje taki sam, żeby oznaczenia w kontaktach nie zmieniały się przypadkiem.
+Agent wpisuje tylko nazwę typu.
+Typy kontaktów nie mają kolorów.
+Są zwykłymi tekstowymi etykietami.
+Kolorystyka i wyróżnienie należą do jakości kontaktu, czyli gwiazdek.
+Typy kontaktów nie mają pola `waga`.
+Kolejność typów jest ustawiana ręcznie przez agenta przez drag and drop.
+Typ położony najwyżej w ustawieniach jest pokazywany najwyżej na listach wyboru.
 
-Kontakt domyślnie może nie mieć statusu roboczego.
-Brak statusu jest zapisywany w SQL jako `NULL`.
-Statusy agent dodaje w tej sekcji ustawień.
-Statusy systemowe pozostają bazą mechaniki aplikacji i nie są edytowane przez agenta.
-Statusy własne są warstwą roboczą agenta.
-Etap decyduje, gdzie rekord jest w aplikacji, a status własny opisuje sytuację roboczą w tym etapie.
-
-Systemowa paleta typów i statusów ma maksymalnie 10 kolorów.
+Statusy kontaktów nie są ustawieniem użytkownika.
+Aplikacja ma tylko trzy ukryte etapy systemowe: `Kontakt`, `Umówione`, `W realizacji`.
+Te etapy decydują, gdzie rekord jest w aplikacji, ale nie są widoczne jako edytowalne statusy.
 
 Typy kontaktów są używane tylko w sekcji Kontakty.
 Typ kontaktu nie jest pokazywany w sekcji Umówione spotkania.

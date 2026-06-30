@@ -13,6 +13,7 @@ class Contact {
     required this.contactQuality,
     required this.contactNotification,
     required this.archivedAt,
+    required this.createdAt,
   });
 
   final String id;
@@ -28,6 +29,7 @@ class Contact {
   final String contactQuality;
   final DateTime? contactNotification;
   final DateTime? archivedAt;
+  final DateTime? createdAt;
 
   Contact copyWith({
     String? contactName,
@@ -42,6 +44,7 @@ class Contact {
     String? contactQuality,
     DateTime? contactNotification,
     DateTime? archivedAt,
+    DateTime? createdAt,
   }) {
     return Contact(
       id: id,
@@ -57,6 +60,7 @@ class Contact {
       contactQuality: contactQuality ?? this.contactQuality,
       contactNotification: contactNotification ?? this.contactNotification,
       archivedAt: archivedAt ?? this.archivedAt,
+      createdAt: createdAt ?? this.createdAt,
     );
   }
 
@@ -77,6 +81,7 @@ class Contact {
         data['contact_notification']?.toString() ?? '',
       ),
       archivedAt: DateTime.tryParse(data['archived_at']?.toString() ?? ''),
+      createdAt: DateTime.tryParse(data['created_at']?.toString() ?? ''),
     );
   }
 }
@@ -124,6 +129,16 @@ class Client {
     required this.installationAddress,
     required this.productName,
     required this.executionMethod,
+    required this.paymentMethod,
+    required this.contractNumber,
+    required this.netAmount,
+    required this.grossAmount,
+    required this.commissionAmount,
+    required this.clientProcessNote,
+    required this.document1Name,
+    required this.document1Path,
+    required this.document2Name,
+    required this.document2Path,
     required this.status,
     required this.contractSignedAt,
     required this.sourceContactId,
@@ -137,6 +152,16 @@ class Client {
   final String installationAddress;
   final String productName;
   final String executionMethod;
+  final String paymentMethod;
+  final String contractNumber;
+  final String netAmount;
+  final String grossAmount;
+  final String commissionAmount;
+  final String clientProcessNote;
+  final String document1Name;
+  final String document1Path;
+  final String document2Name;
+  final String document2Path;
   final String status;
   final DateTime? contractSignedAt;
 
@@ -147,7 +172,18 @@ class Client {
     String? installationAddress,
     String? productName,
     String? executionMethod,
+    String? paymentMethod,
+    String? contractNumber,
+    String? netAmount,
+    String? grossAmount,
+    String? commissionAmount,
+    String? clientProcessNote,
+    String? document1Name,
+    String? document1Path,
+    String? document2Name,
+    String? document2Path,
     String? status,
+    DateTime? contractSignedAt,
   }) {
     return Client(
       id: id,
@@ -159,8 +195,18 @@ class Client {
       installationAddress: installationAddress ?? this.installationAddress,
       productName: productName ?? this.productName,
       executionMethod: executionMethod ?? this.executionMethod,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      contractNumber: contractNumber ?? this.contractNumber,
+      netAmount: netAmount ?? this.netAmount,
+      grossAmount: grossAmount ?? this.grossAmount,
+      commissionAmount: commissionAmount ?? this.commissionAmount,
+      clientProcessNote: clientProcessNote ?? this.clientProcessNote,
+      document1Name: document1Name ?? this.document1Name,
+      document1Path: document1Path ?? this.document1Path,
+      document2Name: document2Name ?? this.document2Name,
+      document2Path: document2Path ?? this.document2Path,
       status: status ?? this.status,
-      contractSignedAt: contractSignedAt,
+      contractSignedAt: contractSignedAt ?? this.contractSignedAt,
     );
   }
 
@@ -177,6 +223,16 @@ class Client {
       installationAddress: data['installation_address']?.toString() ?? '',
       productName: data['product_name']?.toString() ?? '',
       executionMethod: normalizeExecutionMethod(rawExecutionMethod),
+      paymentMethod: data['payment_method']?.toString() ?? '',
+      contractNumber: data['contract_number']?.toString() ?? '',
+      netAmount: data['net_amount']?.toString() ?? '',
+      grossAmount: data['gross_amount']?.toString() ?? '',
+      commissionAmount: data['commission_amount']?.toString() ?? '',
+      clientProcessNote: data['client_process_note']?.toString() ?? '',
+      document1Name: data['document_1_name']?.toString() ?? '',
+      document1Path: data['document_1_path']?.toString() ?? '',
+      document2Name: data['document_2_name']?.toString() ?? '',
+      document2Path: data['document_2_path']?.toString() ?? '',
       status: data['status']?.toString() ?? 'signed_contract',
       contractSignedAt: DateTime.tryParse(
         data['contract_signed_at']?.toString() ?? '',

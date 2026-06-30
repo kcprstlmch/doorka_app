@@ -8,7 +8,6 @@ Dashboard jest glownym ekranem pracy agenta.
 Ma szybko pokazac:
 - szybkie akcje pracy agenta,
 - zebrane kontakty,
-- przypomnienia i powiadomienia,
 - wyniki tygodnia.
 
 ## Szybkie akcje na gorze
@@ -18,17 +17,15 @@ Pierwszym elementem na gorze Dashboardu jest kafelek szybkich akcji.
 Glowne akcje:
 - Umow spotkanie
 - Dodaj kontakt
-- Kontakt roboczy
 - Dodaj wlasne
 
 Akcje sa zawsze widoczne, bez rozpoczynania sesji.
 Klikniecie `Umow spotkanie` otwiera formularz dodawania kontaktu jako umowione spotkanie.
 Klikniecie `Dodaj kontakt` otwiera formularz zwyklego kontaktu.
-Klikniecie `Kontakt roboczy` tworzy kontakt roboczy zgodnie z zasada: brak typu i brak statusu oznacza kontakt roboczy.
-Klikniecie `Dodaj wlasne` prowadzi do konfiguracji wlasnych statusow/ustawien kontaktow.
+Klikniecie `Dodaj wlasne` prowadzi do konfiguracji typow kontaktow i ustawien kontaktow.
 
 ## Umowione spotkania
-Sekcja Umowione spotkania pokazuje rekordy ze statusem `scheduled_meeting`.
+Sekcja Umowione spotkania pokazuje rekordy z ukrytego etapu systemowego `Umowione`.
 Spotkania sa filtrowane po dacie spotkania.
 
 Pojedynczy kafelek spotkania pokazuje:
@@ -41,22 +38,12 @@ Pojedynczy kafelek spotkania pokazuje:
 Godzina spotkania moze byc edytowana przez klikniecie godziny.
 
 ## Powiadomienia
-Na gorze po prawej stronie, obok przycisku Konto, powinna byc ikona powiadomien.
-Po kliknieciu wysuwa sie z gory lista powiadomien.
+Usuwamy widoczny mechanizm powiadomien z Dashboardu.
+Na gorze aplikacji zostaje konto agenta, bez dzwonka powiadomien.
 
-Powiadomienia sluza do przypomnien wynikajacych z cyklu zycia kontaktu:
-- Nie sprzedane z powodem `Czeka na decyzje` - przypomnienie o telefonie po ustalonym czasie,
-- Przelozone bez terminu - przypomnienie o ustaleniu nowego terminu,
-- Nieodbyte / nie odebral telefonu - pytanie `Przekladamy?`, a jesli nie, wybor `Usun` albo `Zapamietaj spotkanie`,
-- Kontakt ze statusem Do przedzwonienia albo Do podjechania - przypomnienie zgodne z terminem agenta.
-
-W panelu powiadomien / nierozliczonych spotkan ma byc dostepna akcja grupowa `Wyslij SMS do wszystkich`.
-Nie wysyla ona SMS automatycznie.
-Otwiera systemowa aplikacje SMS z wieloma odbiorcami i gotowa trescia z wybranego szablonu.
-Agent finalnie sam klika `Wyslij`.
-
-Po uzyciu SMS aplikacja powinna zapisac przy spotkaniu informacje `SMS wyslany` albo `Klient poinformowany`.
-Ta informacja powinna byc pozniej widoczna w historii / nierozliczonych spotkaniach.
+W Ustawieniach sekcja `Historia` zawiera kafelek `Do przerobienia`.
+Klikniecie kafelka rozwija liste wszystkich nierozliczonych spotkan.
+Ponowne klikniecie zwija liste do kafelka.
 
 Nie pokazujemy automatycznych popupow SMS przed kolejnym spotkaniem.
 Praca terenowa jest zbyt dynamiczna i aplikacja nie powinna zgadywac, czy agent faktycznie jest na spotkaniu.
@@ -74,7 +61,7 @@ Dashboard pokazuje aktualna prace.
 Archiwum jest miejscem porzadkowym i nalezy do Ustawien.
 
 ## Zebrane kontakty
-Sekcja zebranych kontaktow pokazuje zwykle kontakty ze statusem `contact`.
+Sekcja zebranych kontaktow pokazuje rekordy z ukrytego etapu systemowego `Kontakt`.
 Nie pokazuje umowionych spotkan.
 
 Kontakt moze zostac usuniety gestem przesuniecia w lewo.

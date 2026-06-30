@@ -43,7 +43,7 @@ Sprawa W realizacji powinna zawierać co najmniej:
 - adres zamieszkania
 - numer telefonu
 - produkt
-- kwota netto
+- kwota realizacji
 - data podpisania umowy
 - status / etap realizacji
 - typ klienta / forma płatności
@@ -53,60 +53,51 @@ Typ klienta / forma płatności:
 - na raty
 
 Agent może zmienić typ klienta / formę płatności w szczegółach sprawy W realizacji.
+Szczegółowy widok realizacji pokazuje lekkie dane sprawy w trybie podglądu.
+Na obecnym etapie nie pokazujemy w szczegółach realizacji ciężkich danych umowy, takich jak numer umowy, dokładne kwoty, prowizja, dokumenty albo rozbudowany opis procesu.
+Edycja podstawowych danych sprawy jest dostępna dopiero po kliknięciu ikony ołówka w prawym górnym rogu.
+
+Przy przenoszeniu spotkania do W realizacji aplikacja pokazuje krótki popup z pytaniami:
+- Gotówka czy Finansowanie,
+- jaka kwota,
+- czy adres spotkania jest adresem montażu,
+- jeśli nie, agent wpisuje adres montażu,
+- jaki produkt,
+- agent może wybrać produkt z listy albo wpisać własny,
+- jaki etap startowy realizacji.
+
+Popup ma strzałkę w lewym górnym rogu, która wraca do poprzedniego pytania.
 
 ## Umowa
-Zakładka / część Umowa powinna zawierać:
-- data podpisania umowy
-- numer umowy opcjonalny
-- kwota netto
-- kwota brutto
-- prowizja agenta wpisywana ręcznie
-- waluta PLN
+Na obecnym etapie nie budujemy pełnej zakładki umowy w szczegółach realizacji.
+Agent po sprzedaży ma jedynie szybko przenieść spotkanie do W realizacji i odpowiedzieć na kilka pytań w popupie.
 
-Kwota netto i kwota brutto są wymagane przy danych umowy klienta.
-Prowizja agenta jest ręcznym, opcjonalnym polem kwotowym.
+Pola takie jak:
+- numer umowy
+- prowizja agenta
+- dokładna rozpiska netto / brutto
+- dokumenty umowy
+- rozbudowany opis procesu
+
+są odłożone na później i nie powinny obciążać bieżącego widoku W realizacji.
 
 ## Płatność i sposób realizacji
 Pole "Sposób realizacji" może mieć wartości:
 - Gotówka
 - Finansowanie
 
-Jeżeli wybrano Finansowanie:
-- nie pokazuj dodatkowych pól płatności
-- dodaj możliwość dodania umowy kredytowej w maksymalnie 2 załącznikach
-- limit rozmiaru załącznika wymaga doprecyzowania
-
-Jeżeli wybrano Gotówka, pokaż dodatkowe pole "Sposób płatności":
-- 50/50
-- Etapami
-
-Jeżeli wybrano 50/50:
-- pojawiają się 2 pola do wpisania kwot albo procentów
-- pola można edytować
-- suma musi wynosić 100%
-
-Jeżeli wybrano Etapami:
-- pojawiają się 3 pola do wpisania kwot albo procentów
-- agent sam definiuje przedziały procentowe
-- system musi pilnować, aby suma wszystkich etapów wynosiła dokładnie 100%
-- jeżeli suma nie wynosi 100%, formularz powinien wyświetlić błąd
-
-Przykład etapów:
-- 20% -> kwota wpłacona
-- 30% -> kwota wpłacona
-- 50% -> kwota wpłacona
+W popupie przenoszenia do W realizacji agent wybiera tylko jedną z tych opcji i podaje kwotę.
+Nie dodajemy teraz rozpiski płatności 50/50, etapów płatności ani dokumentów finansowania.
 
 ## Dokumenty i zdjęcia
-Celem dokumentów jest szybkie dodanie najważniejszych zdjęć lub dokumentów powiązanych z klientem.
-Doorka nie ma być dyskiem Google ani biurowym CRM-em do przechowywania setek dokumentów.
-Funkcja dokumentów ma być prosta, lekka i terenowa.
+Dokumenty i zdjęcia w W realizacji są odłożone na później.
+Aktualna wersja nie wymaga od agenta dodawania plików po sprzedaży.
 
-Założenia:
-- dokumenty są przypisane wyłącznie do konkretnej sprawy / klienta
-- sekcja dokumentów znajduje się na dole karty klienta
-- użytkownik może dodać maksymalnie 2 pliki
-- pliki mogą dotyczyć skanu faktury i umowy kredytowej
-- aplikacja ma wspierać szybkie dodanie zdjęcia z telefonu albo aparatu, również w formie skanu
+W szczegółach realizacji widoczne są lekkie sekcje:
+- Dane realizacji
+- Adresy
+- Etap realizacji
+- Historia zdarzeń realizacji
 
 ## Etapy realizacji
 Każdy produkt / sprawa w W realizacji ma etapy realizacji.
@@ -130,7 +121,15 @@ Etap 2 zależy od typu klienta:
 Agent ma widzieć, na jakim etapie jest sprawa oraz jaki etap był wcześniej.
 W szczegółach sprawy W realizacji agent ma widzieć historię zmian etapów/statusów z dokładną datą i godziną zmiany.
 W szczegółach sprawy W realizacji wybór etapu ma być widoczny od razu, bez wchodzenia w tryb pełnej edycji danych klienta.
-Zmiana etapu zapisuje się po wyborze z listy.
+Etap nie jest wybierany zwykłym inputem.
+Etap jest wybierany z osi procesu z kółkami po lewej stronie, podobnie jak w kafelku realizacji na liście.
+Kliknięcie danego kółka / wiersza etapu zapisuje etap realizacji.
+Kafelek etapów jest przewijany w środku góra-dół.
+Aktualny etap ma największą kropkę i najmocniejszą typografię.
+Etap poprzedni jest mniejszy, a pod aktualnym etapem widoczne są następne kroki procesu.
+W szczegółach realizacji nie ma przycisku `Wróć do spotkań`.
+W prawym górnym rogu szczegółów realizacji jest przycisk ołówka do edycji danych oraz przycisk `X`, który zamyka popup w dół.
+Na dole szczegółów realizacji jest `Historia zdarzeń realizacji`, analogicznie do historii zdarzeń kontaktu.
 
 ## Status Spad
 Status Spad oznacza klienta, który po podpisaniu umowy i dodaniu do W realizacji rezygnuje.
@@ -142,6 +141,12 @@ Klient ze statusem Spad zostaje obsługiwany w ramach W realizacji albo późnie
 ## Zakończone realizacje
 Po zakończeniu procesu, na przykład po montażu i domknięciu zgłoszeń, klient nie powinien dominować głównej listy W realizacji.
 Zakończone realizacje powinny być dostępne niżej albo w osobnym, mniej eksponowanym miejscu aplikacji.
+W sekcji ostatnich/zakończonych realizacji ma być dostępny napis `Przywróć`.
+Kliknięcie `Przywróć` przenosi sprawę z powrotem do aktywnej kolejki realizacji.
+W Ustawieniach w sekcji `Historia` ma istnieć `Historia realizacji`.
+Pokazuje ona zakończone albo ukryte kontakty/sprawy, które były w W realizacji.
+Z tego miejsca agent może przywrócić realizację bez tworzenia nowego umówionego spotkania, żeby nie zawyżać statystyk.
+Po przywróceniu realizacja znika z `Historii realizacji` i wraca do aktywnej kolejki `W realizacji`.
 
 ## Notatki
 Uwagi / notatki nie są wspólnym polem kontaktu i realizacji.

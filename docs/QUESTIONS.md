@@ -88,9 +88,9 @@ Czy aplikacja ma sama podpowiadać kontakty wymagające działania?
 ### Dzwonienie
 Czy aplikacja ma zapisywać fakt kliknięcia telefonu w aktywności?
 
-### Do podjechania
-Czy Do podjechania ma pojawiać się na Dashboardzie jako najbliższy kontakt?
-Czy termin przy Do podjechania wybiera się kafelkami, kalendarzem, czy obiema metodami?
+### Follow-up kontaktu
+Czy przypomnienie ponownego kontaktu ma pojawiać się na Dashboardzie jako najbliższa sprawa do zrobienia?
+Czy termin przypomnienia wybiera się kafelkami, kalendarzem, czy obiema metodami?
 
 ### Kalendarz
 Czy kalendarz ma pokazywać tylko spotkania, czy też terminy kontaktu i podjechania?
@@ -160,7 +160,7 @@ Czy aplikacja ma pokazywać kilka rodzajów konwersji?
 ### Szybkie akcje na Dashboardzie
 Dashboard nie ma juz sesji leadowania uruchamianej przyciskiem Start.
 Aplikacja nie liczy czasu pracy w aktywnym panelu.
-Na gorze Dashboardu sa stale widoczne szybkie akcje: Umow spotkanie, Dodaj kontakt, Kontakt roboczy i Dodaj wlasne.
+Na gorze Dashboardu sa stale widoczne szybkie akcje: Umow spotkanie, Dodaj kontakt, Szybki kontakt i Dodaj wlasne.
 
 ### Motywacyjne elementy
 Czy cytaty motywacyjne mają być w aplikacji?
@@ -221,10 +221,11 @@ Po zmianie modelu trzeba podmienić odwołania Supabase w projekcie `/Users/kacs
 Na etap 1 w schemacie `public` zostają tylko `profiles`, `contacts` i `clients`.
 
 ### Lista kontaktów
-Lista kontaktów ma być grupowana po statusach, bo statusy są core kontaktu.
+Lista kontaktów nie jest grupowana po statusach roboczych.
+Core kontaktu to trzy ukryte etapy systemowe: Kontakt, Umówione, W realizacji.
 
 ### Pola kontaktu
-Pola kontaktu widoczne dla użytkownika to `contact_name`, `phone`, `address`, `status` oraz `note`.
+Pola kontaktu widoczne dla użytkownika to `contact_name`, `phone`, `address`, typy kontaktu oraz `note`.
 Pozostałe pola kontaktu są techniczne i służą aplikacji, bazie danych, RLS, sortowaniu, filtrowaniu albo automatycznym wyliczeniom.
 Kontakt można zapisać bez numeru telefonu albo bez adresu, ale wtedy w polu uwagi / notatki musi być informacja pozwalająca rozpoznać klienta.
 Aplikacja może wykrywać potencjalne duplikaty po numerze telefonu.
@@ -232,22 +233,27 @@ Aplikacja może wykrywać potencjalne duplikaty po numerze telefonu.
 ### Uwagi / notatki kontaktu
 Uwagi / notatki kontaktu są jednym polem tekstowym.
 
-### Statusy kontaktów
-Nieusuwalne i nieedytowalne statusy kontaktów to: Umówione spotkanie, Zainteresowany, Niezainteresowany, Do podjechania.
-Status Do podjechania ma pole termin.
+### Etapy systemowe kontaktu
+Nie pokazujemy użytkownikowi statusów kontaktu jako osobnego pola.
+Aplikacja technicznie prowadzi rekord przez trzy etapy:
+- Kontakt,
+- Umówione,
+- W realizacji.
+
+Etapy są ukryte i wynikają z akcji agenta oraz sekcji, w której znajduje się rekord.
 
 ### Umówione spotkanie
-Przy statusie Umówione spotkanie obowiązkowe są data, godzina i produkt.
-Skala jakości spotkania nie jest używana.
+Przy umówionym spotkaniu obowiązkowe są data i godzina.
+Produkt nie jest wybierany na etapie umawiania spotkania.
 Aplikacja domyślnie wybiera kolejny dzień oraz może ustawić godzinę 18:00.
 
-### Do przedzwonienia
-Termin kontaktu nie jest obowiązkowy.
-Informacja o terminie może być zapisana w uwagi / notatki.
+### Ponowny kontakt
+Ponowny kontakt nie jest osobnym widocznym statusem kontaktu.
+Jeśli trzeba wrócić do kontaktu, aplikacja zapisuje przypomnienie/follow-up w tle.
 
 ### Szybki kontakt
 Szybki kontakt ma pola dane kontaktu oraz uwagi / notatki.
-Szybki kontakt automatycznie ustawia status Szybki kontakt.
+Szybki kontakt trafia do etapu Kontakt bez widocznego statusu roboczego.
 
 ### Moi Klienci
 Minimalne dane wymagane przy dodaniu do Moi Klienci to dane kontaktu, adres i nr telefonu.

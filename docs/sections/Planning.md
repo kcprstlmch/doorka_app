@@ -1,9 +1,9 @@
 # Planowanie pracy
 
-Ten plik opisuje pomysl na sekcje planowania miesiaca, tygodnia i dnia.
-Na tym etapie temat jest odlozony.
-Najwazniejsza potrzeba nie dotyczy teraz rozbudowanego planowania miesiaca, tylko codziennej realizacji celu na Dashboardzie.
-Szczegoly tej potrzeby sa opisane w `docs/sections/Dashboard.md`.
+Ten plik opisuje planowanie miesiaca, tygodnia i dnia.
+Planowanie miesiaca nie jest osobna sekcja w dolnej nawigacji.
+Miesieczny kalendarz celu ma byc czescia sekcji Statystyka, bo sluzy do przeliczania celu i porownania planu z wykonaniem.
+Szczegoly kalendarza celu sa opisane w `docs/sections/Statistics.md`.
 
 ## Rola sekcji
 
@@ -22,9 +22,10 @@ Przyklad: menadzer prosi agenta, zeby zaplanowal miesiac, a agent uklada plan w 
 
 ## Status
 
-Temat planowania pracy zostaje na pozniejszy etap.
-Nie projektujemy teraz osobnej sekcji planowania.
-W pierwszej kolejnosci aplikacja ma pomagac agentowi realizowac dzienny cel i korygowac wynik dnia w Dashboardzie.
+Nie projektujemy osobnej sekcji Planowanie.
+Miesieczny kalendarz celu trafia do Statystyki.
+Ustawienia przechowuja domyslny cel dnia leadowego i przelicznik 9/4/1.
+Dashboard nadal odpowiada za biezaca realizacje dnia.
 
 ## Widoki
 
@@ -37,13 +38,31 @@ Docelowo sekcja moze miec trzy poziomy:
 ## Widok miesiaca
 
 Widok miesiaca powinien pokazywac dni w formie kalendarza.
-Agent moze wpisywac liczby przy konkretnych dniach.
+Agent zaznacza w nim dni leadowe i dni sprzedazowe.
 
-Przykladowe dane do wpisania:
+Kalendarz liczy:
 
-- planowana liczba umowionych spotkan
-- planowana liczba odbytych spotkan
-- ewentualnie planowana liczba umow do podpisania
+- planowana liczbe umowionych spotkan
+- planowana liczbe odbytych spotkan
+- planowana liczbe umow do podpisania
+
+Podstawowy przelicznik to 9/4/1:
+- 9 umowionych spotkan
+- 4 odbyte spotkania
+- 1 spisana umowa
+
+Przyklad:
+- 9 dni leadowych w miesiacu
+- 9 umowionych spotkan na dzien leadowy
+- 81 umowionych spotkan w planie miesiaca
+- 36 odbytych spotkan
+- 9 spisanych umow
+
+Agent moze recznie zmienic wynikowy cel miesieczny, np. wpisac 8 spisanych umow.
+Aplikacja przelicza wtedy wstecz wymagane odbyte i umowione spotkania:
+- 8 spisanych umow
+- 32 odbyte spotkania
+- 72 umowione spotkania
 
 Widok miesiaca moze sluzyc do wyslania menadzerowi jako zrzut ekranu.
 Dlatego powinien byc czytelny, estetyczny i latwy do pokazania poza aplikacja.
@@ -97,16 +116,16 @@ Te sekcje powinny sie uzupelniac:
 
 ## Relacja z ustawieniami
 
-W ustawieniach moze pojawic sie domyslny sposob planowania:
+W ustawieniach znajduja sie domyslne parametry kalkulatora:
 
-- domyslny widok: miesiac, tydzien albo dzien
-- domyslne cele
-- dni leadowania
-- dni sprzedazowe
+- cel umowionych spotkan na dzien leadowy
+- przelicznik umowione -> odbyte
+- przelicznik odbyte -> spisane umowy
+
+Konkretne dni miesiaca agent zaznacza w Statystyce, nie w Ustawieniach.
 
 ## Pytania do doprecyzowania
 
-- Czy planowanie ma byc osobna sekcja w dolnej nawigacji, czy czescia Dashboardu albo Statystyki?
 - Czy agent ma wpisywac tylko liczby, czy takze notatki?
 - Czy plan miesiaca ma miec przycisk eksportu / udostepnienia, czy wystarczy zrzut ekranu telefonu?
 - Czy manager docelowo ma widziec plan agenta w aplikacji, czy na razie tylko przez screen?

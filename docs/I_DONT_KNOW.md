@@ -37,8 +37,9 @@ Dokumenty klientów najprawdopodobniej będą przechowywane w Supabase Storage, 
 ## Zgody marketingowe
 Nie ma jeszcze potrzeby dodawania zgód marketingowych, bo nie wiadomo, co miałoby być agentowi sprzedawane.
 
-## Termin Do podjechania
-Nie wiadomo jeszcze, czy termin przy statusie Do podjechania wybiera się kafelkami, kalendarzem, czy obiema metodami.
+## Przypomnienia / follow-up
+Nie wiadomo jeszcze, czy termin ponownego kontaktu wybiera się kafelkami, kalendarzem, czy obiema metodami.
 
-## Statusy kontaktów
-Lista obowiązkowych statusów kontaktów może wymagać jeszcze doprecyzowania, bo poza Umówione spotkanie, Zainteresowany, Niezainteresowany i Do podjechania może istnieć jeszcze dodatkowy status, którego nazwa nie została teraz wskazana.
+## Widoczne statusy kontaktów
+Widoczna warstwa statusów kontaktów została usunięta z aktualnego kierunku produktu.
+Aplikacja ma używać w tle trzech etapów systemowych: Kontakt, Umówione, W realizacji.
