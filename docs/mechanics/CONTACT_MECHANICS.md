@@ -285,19 +285,20 @@ Zapamietane spotkanie powinno przechowywac:
 `Zapamietaj spotkanie` jest czym innym niz usuniecie kontaktu.
 Usuniecie dotyczy kontaktow martwych, np. Niezainteresowany / beton / zla energia.
 
-## Archiwum cyklu
+## Archiwum
 
-Po zakonczeniu cyklu pracy, np. nastepnego dnia, aplikacja powinna przeniesc do archiwum w Ustawieniach wszystko, co nie zostalo oznaczone wynikiem albo decyzja agenta.
+Archiwum w Ustawieniach przechowuje rekordy usuniete z aktywnej pracy.
+Nie opiera sie juz na automatycznym domykaniu cyklu pracy.
 
-Do archiwum cyklu trafiaja:
+Do archiwum trafiaja:
 - umowione spotkania bez wyniku,
 - kontakty bez dalszej decyzji,
-- inne niedomkniete rekordy z zakonczonego cyklu.
+- inne rekordy, ktore agent usuwa z aktywnych widokow.
 
 Archiwum jest sekcja porzadkowa w Ustawieniach.
 Nie jest glownym ekranem pracy agenta.
 
-## Statystyki tygodniowe i cykl pracy terenowej
+## Statystyki tygodniowe i organizacja pracy terenowej
 
 To jest jedna z kluczowych zasad core aplikacji:
 aplikacja musi rozrozniac date umowienia spotkania od daty samego spotkania.
@@ -325,6 +326,9 @@ Wniosek:
 Tydzien statystyczny zaczyna sie zawsze w poniedzialek o 00:00.
 Konczy sie przed kolejnym poniedzialkiem o 00:00.
 
+Typ dnia pracy agent ustawia w kalendarzu w sekcji Statystyka.
+Kalendarz, a nie Ustawienia, decyduje czy dany dzien jest dniem umawiania spotkan, dniem sprzedazowym, dniem mieszanym albo wolnym.
+
 Dashboard tygodniowy ma pokazywac automatycznie:
 - spisane umowy,
 - odbyte spotkania,
@@ -345,6 +349,12 @@ Moze wrocic do kontaktow, przejsc do umowionych spotkan, trafic do realizacji al
 
 Dlatego statystyki docelowo nie powinny opierac sie tylko na aktualnym stanie rekordu.
 Prawda historyczna ma wynikac z tabeli `contact_events`.
+
+Operacje porzadkujace kontakt nie moga nadpisywac statystyk.
+Jesli aplikacja przenosi, kopiuje, wysyla, ukrywa, usuwa z aktywnego widoku albo scala kontakt w UX, to jest to operacja organizacyjna, a nie korekta historycznego wyniku.
+
+Statystyki maja pozostac takie, jakie wynikaly z faktu dodania/umowienia/odbycia/spisania w danym czasie.
+Pozniejsze przeniesienie zaleglych spotkan do sekcji `Umowione spotkania`, ukrycie w archiwum albo usuniecie z aktywnej pracy nie moze samo z siebie zmieniac liczby umowionych, odbytych ani spisanych.
 
 Dziennik zapisuje zdarzenia takie jak:
 - utworzono kontakt,

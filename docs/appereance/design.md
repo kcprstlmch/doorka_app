@@ -259,7 +259,7 @@ Każda kategoria:
 
 Aktualne kategorie ustawień:
 - Konto
-- System pracy - leadowanie
+- Statystyka / kalendarz pracy
 - Sprzedaż
 - Wersja aplikacji: 0.0.1
 
@@ -445,8 +445,9 @@ Na obecnym etapie Statystyka pokazuje podstawowe kafelki:
 - dodane kontakty
 - W realizacji
 - spisani klienci
-- łączny czas leadowania
-- liczba sesji leadowania
+- umówione spotkania
+- odbyte spotkania
+- spisane umowy
 
 ## Animacje i odczucie
 Aplikacja ma unikać gwałtownych przeskoków.

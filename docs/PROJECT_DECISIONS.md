@@ -77,8 +77,11 @@ Etapy decydują o sekcji, akcjach i statystykach, ale nie są edytowalnym polem 
 Typ kontaktu jest widoczną etykietą/tagiem, niezależną od ukrytego etapu systemowego.
 Typ kontaktu jest wybierany z listy tworzonej w Ustawieniach i zapisuje się automatycznie po wyborze.
 
-Po zakończeniu cyklu pracy niedomknięte rekordy powinny trafić do Archiwum w Ustawieniach.
-Archiwum cyklu jest miejscem porządkowym, a nie główną sekcją pracy agenta.
+Rekordy usunięte z aktywnej pracy powinny trafić do Archiwum w Ustawieniach.
+Archiwum jest miejscem porządkowym, a nie główną sekcją pracy agenta.
+
+Agent organizuje dni pracy przez kalendarz w sekcji Statystyka.
+Nie ma aktualnie sekcji ustawień `System pracy` ani mechanizmu liczby cykli.
 
 ## Regulamin i polityka prywatności
 Na teraz rejestracja nie wymaga osobnego checkboxa regulaminu ani polityki prywatności.

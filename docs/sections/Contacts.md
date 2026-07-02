@@ -145,9 +145,9 @@ Niezainteresowany / beton / zła relacja może być usuwany, bo taki kontakt nie
 To nadal jest mechanika spotkania, a nie nowy typ kontaktu.
 Przelozenie nie powinno dublowac wyniku leada dla tego samego kontaktu.
 
-## Archiwum cyklu
-Po zakończeniu cyklu pracy, np. kolejnego dnia, rekordy bez oznaczonego wyniku powinny trafić do archiwum w Ustawieniach.
-Archiwum w Ustawieniach ma pokazywać elementy, które nie zostały domknięte w cyklu:
+## Archiwum
+Rekordy usuwane z aktywnej pracy powinny trafić do archiwum w Ustawieniach.
+Archiwum w Ustawieniach ma pokazywać elementy zdjęte z bieżących widoków pracy:
 - umówione spotkania bez wybranego wyniku,
 - kontakty wymagające dalszej decyzji,
-- inne rekordy, których agent nie oznaczył w trakcie cyklu.
+- inne rekordy, które agent usuwa z aktywnych widoków.

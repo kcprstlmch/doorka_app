@@ -5,6 +5,7 @@ To jest glowne miejsce dla plikow SQL w projekcie.
 ## Struktura
 
 - `migrations/` - zwykle, bezpieczne zmiany Supabase do recznego uruchomienia.
+- `imports/` - jednorazowe importy danych do recznego sprawdzenia i uruchomienia.
 - `destructive/` - skrypty awaryjne, ktore moga usuwac albo nadpisywac dane.
 - `../SQL.md` - mapa bazy danych i historyczny kontekst.
 

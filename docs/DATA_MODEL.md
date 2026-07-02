@@ -12,9 +12,11 @@ Glowne tabele:
 - `profiles`
 - `contacts`
 - `clients`
+- `contact_events`
+
+Historyczne / robocze tabele, ktore moga istniec w bazie, ale nie steruja aktualnym UX:
 - `lead_sessions`
 - `work_cycles`
-- `contact_events`
 
 ## `profiles`
 Tabela profilu uzytkownika polaczona z Supabase Auth.
@@ -57,8 +59,8 @@ Na tym etapie jeden wpis w `clients` oznacza jedna sprawe realizacyjna klienta.
 Spisana umowa moze zostac przeniesiona z kontaktu do `clients`.
 
 ## `lead_sessions`
-Tabela sesji dnia umawiania spotkan.
-Zapisuje podsumowanie pracy po zakonczeniu sesji.
+Historyczna/robocza tabela sesji dnia umawiania spotkan.
+Aktualna aplikacja nie uzywa sesji leadowania ani stopera do organizacji pracy.
 
 Podstawowe pola:
 - `agent_id`
@@ -70,8 +72,9 @@ Podstawowe pola:
 - `created_at`
 
 ## `work_cycles`
-Tabela cykli pracy agenta.
-Cykl laczy dzien umawiania spotkan i dzien sprzedazowy.
+Historyczna/robocza tabela cykli pracy agenta.
+Aktualna aplikacja nie uzywa cykli pracy jako mechanizmu organizacji dnia.
+Agent organizuje czas pracy przez kalendarz w sekcji Statystyka.
 
 Podstawowe pola:
 - `agent_id`
@@ -101,12 +104,10 @@ Moze zapisywac:
 RLS ma pilnowac, zeby agent widzial tylko swoje rekordy w:
 - `contacts`
 - `clients`
-- `lead_sessions`
-- `work_cycles`
 - `contact_events`
 
 Profil uzytkownika jest widoczny tylko dla wlasciciela profilu.
 
 ## Statystyki
-Statystyki powinny byc wyliczane z danych w `contacts`, `clients` i `lead_sessions`.
+Statystyki powinny byc wyliczane z danych w `contacts`, `clients` i `contact_events`.
 Umowione spotkania sa liczone po rekordach spotkan z konkretna data, a nie po samym kliknieciu Start.

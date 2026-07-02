@@ -15,8 +15,8 @@ Statystyki mają być wyliczane automatycznie z danych źródłowych.
 Statystyki korzystają z danych z:
 - Kontaktów
 - W realizacji
-- sesji leadowania
-- statusów
+- Umówionych spotkań
+- dziennika zdarzeń kontaktu
 - raportów / podsumowań
 
 Głównym źródłem danych jest Supabase.
@@ -29,8 +29,6 @@ Najważniejsze statystyki na start:
 - spisane umowy
 - sprawy dodane do W realizacji
 - spady
-- łączny czas leadowania
-- liczba sesji leadowania
 
 Klasyczna statystyka sprzedaży bezpośredniej w OZE to 9/4/1:
 - 9 umówionych spotkań
@@ -43,14 +41,20 @@ Nie jest to osobna sekcja planowania w dolnej nawigacji.
 Kalendarz jest częścią Statystyki, bo jego główną rolą jest przeliczenie celu miesięcznego i porównanie planu z wykonaniem.
 
 Agent może w kalendarzu miesiąca zaznaczyć:
-- dni leadowe, czyli dni umawiania spotkań,
-- dni sprzedażowe, czyli dni odbywania spotkań i spisywania umów.
+- dni umawiania spotkań,
+- dni sprzedażowe, czyli dni odbywania spotkań i spisywania umów,
+- dni mieszane, gdzie agent tego samego dnia umawia spotkania i odbywa spotkania,
+- dni wolne.
 
-Dzień leadowy korzysta z celu umówionych spotkań ustawionego w Ustawieniach.
-Domyślny przelicznik aplikacji to:
-- 1 dzień leadowy = 9 umówionych spotkań,
-- 9 umówionych spotkań = 4 odbyte spotkania,
-- 4 odbyte spotkania = 1 spisana umowa.
+Kalendarz jest źródłem prawdy dla organizacji pracy agenta.
+Nie ma osobnej sekcji ustawień `System pracy` ani ustawienia liczby cykli.
+Agent klika dni w kalendarzu i sam oznacza typ pracy.
+
+Kolory w kalendarzu:
+- zielony: dzień umawiania spotkań,
+- niebieski: dzień sprzedażowy,
+- czarny: dzień mieszany,
+- złoty znacznik/liczba: spisana umowa.
 
 Na podstawie zaznaczonych dni aplikacja liczy miesięczny plan:
 - plan umówionych spotkań,
@@ -77,6 +81,28 @@ Kalendarz ma więc działać jak prosty kalkulator celu, a nie jak ręczna tabel
 Kalendarz celu pokazuje plan.
 Statystyki wykonania są nadal liczone automatycznie z danych źródłowych, czyli z kontaktów, umówionych spotkań i spraw w realizacji.
 
+## Nienadpisywanie statystyk
+Statystyki sa traktowane jako zapis faktow z danego dnia i okresu.
+
+Operacje porzadkujace nie moga nadpisywac ani cofac statystyk.
+Dotyczy to szczegolnie akcji:
+- przenoszenie kontaktu miedzy sekcjami,
+- kopiowanie kontaktu albo spotkania do innego widoku,
+- wysylanie SMS albo wizytowki,
+- usuwanie kontaktu z aktywnego widoku,
+- ukrywanie kontaktu w archiwum,
+- przenoszenie nierozliczonych spotkan do sekcji Umowione spotkania,
+- scalanie duplikatow w widoku.
+
+Jesli rekord zostal raz dodany do aplikacji i zasilil statystyke, pozniejsze porzadkowanie UX nie powinno zmieniac wyniku historycznego.
+
+Statystyka moze zostac zmieniona tylko przez:
+- dopisanie nowego faktycznego zdarzenia,
+- jawna korekte historyczna wykonana jako osobna decyzja produktowa,
+- migracje danych przygotowana specjalnie do naprawy statystyk.
+
+Domyslna zasada: mechaniki aplikacji obsluguja prace agenta, ale nie przepisuja historii liczb.
+
 Docelowo widok miesiąca powinien pokazywać obok siebie:
 - plan,
 - wykonanie,
@@ -99,10 +125,6 @@ Spad liczymy jako konwersję:
 Wynik pokazujemy procentowo.
 Spad oznacza klienta, który po podpisaniu umowy i dodaniu do W realizacji rezygnuje.
 
-## Czas pracy
-Dashboard nie liczy juz czasu leadowania przez przycisk Start/Koniec.
-Czas pracy moze wrocic jako zaawansowana statystyka, ale musi byc zaprojektowany tak, zeby nie wymagal od agenta pilnowania stopera.
-
 ## Zakresy danych
 Nad kafelkami statystyk znajduje się filtr zakresu danych:
 - Łącznie
@@ -119,10 +141,10 @@ Kliknięcie kafelka otwiera szczegóły danej statystyki.
 
 Na obecnym etapie kafelki pokazują:
 - dodane kontakty
+- umówione spotkania
+- odbyte spotkania
+- spisane umowy
 - W realizacji
-- spisani klienci
-- łączny czas leadowania
-- liczba sesji leadowania
 
 ## Porównania okresów
 Statystyki powinny umożliwiać porównanie aktualnego okresu z poprzednim.
@@ -140,7 +162,6 @@ Raport zawiera:
 - liczbę klientów dodanych do W realizacji
 - liczbę spadów
 - konwersję
-- czas leadowania
 - porównanie z poprzednim okresem
 
 Automatyczne raporty e-mailowe zostają w zakresie funkcjonalnym aplikacji.

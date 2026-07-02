@@ -11,6 +11,8 @@ class Contact {
     required this.contactDate,
     required this.contactTime,
     required this.contactQuality,
+    required this.meetingResult,
+    required this.notInterestedReason,
     required this.contactNotification,
     required this.archivedAt,
     required this.createdAt,
@@ -27,6 +29,8 @@ class Contact {
   final DateTime? contactDate;
   final String contactTime;
   final String contactQuality;
+  final String meetingResult;
+  final String notInterestedReason;
   final DateTime? contactNotification;
   final DateTime? archivedAt;
   final DateTime? createdAt;
@@ -42,6 +46,8 @@ class Contact {
     DateTime? contactDate,
     String? contactTime,
     String? contactQuality,
+    String? meetingResult,
+    String? notInterestedReason,
     DateTime? contactNotification,
     DateTime? archivedAt,
     DateTime? createdAt,
@@ -58,6 +64,8 @@ class Contact {
       contactDate: contactDate ?? this.contactDate,
       contactTime: contactTime ?? this.contactTime,
       contactQuality: contactQuality ?? this.contactQuality,
+      meetingResult: meetingResult ?? this.meetingResult,
+      notInterestedReason: notInterestedReason ?? this.notInterestedReason,
       contactNotification: contactNotification ?? this.contactNotification,
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
@@ -77,6 +85,8 @@ class Contact {
       contactDate: DateTime.tryParse(data['contact_date']?.toString() ?? ''),
       contactTime: data['contact_time']?.toString() ?? '',
       contactQuality: data['contact_quality']?.toString() ?? '',
+      meetingResult: data['meeting_result']?.toString() ?? '',
+      notInterestedReason: data['not_interested_reason']?.toString() ?? '',
       contactNotification: DateTime.tryParse(
         data['contact_notification']?.toString() ?? '',
       ),

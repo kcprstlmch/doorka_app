@@ -19,9 +19,9 @@ Na górze ekranu widoczny jest profil agenta:
 
 Główny ekran ustawień pokazuje tylko następujące elementy:
 - Konto
-- System pracy - leadowanie
-- Sprzedaż
 - Kontakty
+- Niesprzedane
+- Historia
 - Archiwum
 - Wersja aplikacji: 0.0.1
 
@@ -49,45 +49,19 @@ Na obecnym etapie nie pokazujemy w tej sekcji:
 - usuwania konta
 - branży sprzedażowej
 
-## 2. System pracy - leadowanie
-Sekcja System pracy - leadowanie zawiera:
-- Ilość cykli: do wyboru 2 albo 3
-- Il. um. spotkań - cel
-- Pokazywać cel tygodniowy? przełącznik tak / nie
+## Organizacja pracy
+Aplikacja nie ma już sekcji `System pracy`, `System pracy - leadowanie` ani ustawienia liczby cykli.
+Agent organizuje czas pracy w kalendarzu w sekcji Statystyka.
 
-Cel umówionych spotkań jest domyślnie ustawiany jako liczba spotkań.
-Ustawienie celu ma wpływać na statystyki tygodniowe i sposób pokazywania postępu agenta.
+Kalendarz jest źródłem prawdy dla typu dnia:
+- dzień umawiania spotkań,
+- dzień odbywania spotkań,
+- dzień mieszany,
+- dzień wolny.
 
-Ten cel jest też używany przez miesięczny kalendarz celu w sekcji Statystyka.
-Jeżeli agent ma ustawione `9` jako cel umówionych spotkań na dzień leadowy, każdy zaznaczony dzień leadowy w kalendarzu dodaje do planu miesiąca 9 umówionych spotkań.
+Ustawienia nie decydują już, kiedy agent ma dzień leadowy albo sprzedażowy.
 
-Sekcja System pracy - leadowanie powinna przechowywać domyślny przelicznik pracy:
-- ile umówionych spotkań przypada na dzień leadowy,
-- ile odbytych spotkań wynika z umówionych spotkań,
-- ile spisanych umów wynika z odbytych spotkań.
-
-Domyślna statystyka aplikacji to 9/4/1:
-- 9 umówionych spotkań,
-- 4 odbyte spotkania,
-- 1 spisana umowa.
-
-Zmiana tych wartości w Ustawieniach wpływa na kalkulator celu w Statystyce.
-Sam kalendarz i wybór konkretnych dni miesiąca pozostają w sekcji Statystyka, a nie w Ustawieniach.
-
-## 3. Sprzedaż
-Sekcja Sprzedaż zawiera wybór produktów, które agent może mieć aktywne w aplikacji:
-- Panele
-- Magazyny
-- Dachy
-- Zestawy
-- Ocieplenia
-- Ogrzewanie
-- Turbiny wiatrowe
-
-Produkty są wybierane przełącznikami.
-Na obecnym etapie produkty są preferencją użytkownika w ustawieniach, a nie obowiązkowym polem podczas dodawania spotkania.
-
-## 4. Kontakty
+## 2. Kontakty
 Sekcja Kontakty pozwala agentowi zarządzać typami kontaktów i szablonami SMS.
 
 Agent może:
@@ -137,15 +111,13 @@ W tej sekcji ma być też przełącznik globalny:
 Tekst podpisu agenta zostaje do doprecyzowania później.
 Zmienne w szablonach SMS zostają odłożone na później.
 
-## 5. Archiwum
-Sekcja Archiwum w Ustawieniach ma gromadzić elementy, które nie zostały domknięte w zakończonym cyklu pracy.
+## 3. Archiwum
+Sekcja Archiwum w Ustawieniach ma gromadzić kontakty i spotkania usunięte z aktywnej pracy.
 
-Po zakończeniu cyklu, np. następnego dnia, aplikacja powinna przenieść do archiwum wszystko, co nie zostało oznaczone wynikiem albo decyzją agenta.
-
-Do archiwum cyklu trafiają między innymi:
-- umówione spotkania bez wyniku,
-- kontakty bez dalszej decyzji,
-- inne rekordy pozostawione bez oznaczenia w trakcie cyklu.
+Do archiwum trafiają między innymi:
+- umówione spotkania oznaczone jako nieodbyte / spad,
+- kontakty usunięte z aktywnej listy,
+- inne rekordy odłożone poza bieżący widok pracy agenta.
 
 Archiwum nie jest główną sekcją pracy.
 Jest miejscem porządkowym w Ustawieniach, żeby aktywne ekrany nie były zaśmiecone starymi, niedomkniętymi rekordami.

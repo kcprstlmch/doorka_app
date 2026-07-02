@@ -92,7 +92,8 @@ Po wybraniu zdjęcia profilowego avatar zastępuje inicjały w ustawieniach oraz
 Ekran główny ustawień wizualnie powinien być prostą listą kategorii.
 Każda kategoria jest osobnym kafelkiem albo elementem listy ze strzałką ">".
 Nie pokazujemy wszystkich przełączników i opcji na ekranie głównym ustawień.
-Na obecnym etapie ekran ustawień pokazuje tylko: Konto, System pracy - leadowanie, Sprzedaż oraz Wersja aplikacji 0.0.1.
+Na obecnym etapie ekran ustawień nie pokazuje sekcji System pracy.
+Organizacja dnia pracy odbywa się w kalendarzu w sekcji Statystyka.
 
 Po kliknięciu kategorii ekran szczegółów powinien wsuwać się płynnie z prawej strony.
 Przejścia w ustawieniach mają sprawiać wrażenie jednej spójnej, warstwowej przestrzeni.
@@ -199,5 +200,6 @@ Na obecnym etapie statystyka pokazuje podstawowe kafelki:
 - dodane kontakty
 - W realizacji
 - spisani klienci
-- łączny czas leadowania
-- liczba sesji leadowania
+- umówione spotkania
+- odbyte spotkania
+- spisane umowy

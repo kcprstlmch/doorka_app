@@ -217,7 +217,7 @@ Jeden wiersz = jedno zdarzenie w życiu kontaktu.
 | `id` | `uuid` | ID zdarzenia. |
 | `agent_id` | `uuid` | Właściciel zdarzenia. Wskazuje na `auth.users.id`. |
 | `contact_id` | `uuid` | Kontakt, którego dotyczy zdarzenie. |
-| `work_cycle_id` | `uuid` | Cykl pracy, jeśli zdarzenie było przypisane do cyklu. |
+| `work_cycle_id` | `uuid` | Historyczne pole powiązania z dawnym cyklem pracy. Aktualny UX nie używa cykli. |
 | `event_type` | `text` | Techniczny typ zdarzenia, np. `contact_created`, `meeting_scheduled`, `contract_signed`. |
 | `event_note` | `text` | Krótki opis zdarzenia widoczny dla agenta. |
 | `metadata` | `jsonb` | Dodatkowe dane zdarzenia, np. poprzedni status, nowy status, data spotkania. |
@@ -276,7 +276,8 @@ Jeden wiersz = jeden klient w sekcji klientów.
 ### `public.lead_sessions`
 
 Historyczna/robocza tabela sesji umawiania spotkań.
-Na obecnym etapie część liczenia może być wykonywana z kontaktów przypisanych do daty, ale tabela zostaje opisana, bo występuje w SQL.
+Aktualny UX nie używa sesji leadowania, stopera ani liczby cykli do organizacji pracy.
+Tabela zostaje opisana, bo występuje w SQL.
 
 Jeden wiersz = jedna sesja pracy agenta danego dnia.
 
@@ -294,7 +295,8 @@ Jeden wiersz = jedna sesja pracy agenta danego dnia.
 ### `public.work_cycles`
 
 Historyczna/robocza tabela cykli pracy.
-Opisuje cykl leadowania i sprzedaży, jeśli ten mechanizm wróci do użycia.
+Aktualny UX nie używa cykli pracy.
+Agent organizuje dni pracy przez kalendarz w sekcji Statystyka.
 
 Jeden wiersz = jeden cykl pracy agenta.
 
@@ -326,7 +328,7 @@ Jeden wiersz = jedno zdarzenie wykonane na kontakcie.
 | `id` | `uuid` | ID zdarzenia. |
 | `agent_id` | `uuid` | Właściciel zdarzenia. Wskazuje na `auth.users.id`. |
 | `contact_id` | `uuid` | Kontakt, którego dotyczy zdarzenie. |
-| `work_cycle_id` | `uuid` | Cykl pracy powiązany ze zdarzeniem. |
+| `work_cycle_id` | `uuid` | Historyczne pole powiązania z dawnym cyklem pracy. Aktualny UX nie używa cykli. |
 | `event_type` | `text` | Typ zdarzenia. |
 | `event_note` | `text` | Notatka do zdarzenia. |
 | `metadata` | `jsonb` | Dodatkowe dane zdarzenia. |

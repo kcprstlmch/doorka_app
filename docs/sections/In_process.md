@@ -30,6 +30,8 @@ Minimalne dane wymagane przy dodaniu do W realizacji:
 - adres
 - numer telefonu
 
+Wyjątek: kontrolowany import historycznych albo zewnętrznych danych może dodać sprawę bez telefonu albo pełnego adresu, jeśli agent ma uzupełnić te dane później w aplikacji.
+
 ## Pojęcia używane zamiennie
 W kontekście W realizacji pojęcia mogą być używane zamiennie, jeśli odnoszą się do rekordu po podpisaniu umowy:
 - klient
@@ -156,6 +158,12 @@ Wyjątkiem może być obsługa statusu Spad, gdzie agent może dopisać uwagę /
 ## Relacja z Kontaktami
 W zakładce W realizacji nie ma akcji powrotu sprawy do Kontaktów.
 Jeżeli agent pomylił się przy przeniesieniu, klient powinien zostać usunięty i ewentualnie dodany ponownie jako nowy kontakt.
+
+Jeżeli agent uzupełnia albo zmienia numer telefonu, aplikacja powinna sprawdzać duplikaty tylko w danych tego samego agenta / użytkownika.
+Gdy numer już istnieje, aplikacja powinna pokazać powiadomienie i zapytać, co zrobić z konfliktem:
+- zostawić duplikat,
+- zamienić dane,
+- usunąć bieżący wpis i zostawić istniejący.
 
 ## Relacja ze Statystyką
 Dodanie do W realizacji zasila statystykę spraw dodanych po spisanej umowie.

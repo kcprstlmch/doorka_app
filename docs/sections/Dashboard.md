@@ -48,14 +48,14 @@ Ponowne klikniecie zwija liste do kafelka.
 Nie pokazujemy automatycznych popupow SMS przed kolejnym spotkaniem.
 Praca terenowa jest zbyt dynamiczna i aplikacja nie powinna zgadywac, czy agent faktycznie jest na spotkaniu.
 
-## Archiwum cyklu
-Spotkania i kontakty niedomkniete w zakonczonym cyklu nie powinny przepychac glownego dashboardu.
-Po zakonczeniu cyklu, np. nastepnego dnia, powinny trafic do Archiwum w Ustawieniach.
+## Archiwum
+Spotkania i kontakty usuniete z aktywnej pracy nie powinny przepychac glownego dashboardu.
+Powinny trafic do Archiwum w Ustawieniach.
 
-Do archiwum cyklu trafiaja:
+Do archiwum trafiaja:
 - umowione spotkania bez wybranego wyniku,
 - kontakty bez dalszej decyzji,
-- inne rekordy, ktorych agent nie oznaczyl w trakcie cyklu.
+- inne rekordy, ktore agent usuwa z aktywnych widokow.
 
 Dashboard pokazuje aktualna prace.
 Archiwum jest miejscem porzadkowym i nalezy do Ustawien.
@@ -86,7 +86,7 @@ Tydzien liczony jest od poniedzialku 00:00 do kolejnego poniedzialku 00:00.
 Jesli rekord ma date spotkania i godzine, aplikacja traktuje go jako umowione spotkanie nawet wtedy, gdy agent nie kliknal dodatkowej akcji przy spotkaniu.
 Przyklad: jesli agent we wtorek ma 7 spotkan, a w czwartek ma 11 spotkan, to tygodniowo powinno pokazac 18 umowionych spotkan.
 
-Wynik konkretnego dnia leadowania to osobna metryka i moze liczyc spotkania po dacie ich dodania/umowienia.
+Typ dnia pracy wynika z kalendarza w Statystyce, a nie z ustawien systemu pracy.
 
 `Odbyte spotkania` wynikaja ze statusu/wyniku spotkania albo z tego, ze zaplanowana godzina spotkania juz minela.
 To zabezpiecza sytuacje terenowa, w ktorej agent byl na spotkaniu, ale nie kliknal nic w aplikacji.
