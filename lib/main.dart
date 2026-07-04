@@ -31,6 +31,11 @@ Future<void> main() async {
 
 SupabaseClient get _supabase => Supabase.instance.client;
 
+final Future<SharedPreferences> _sharedPreferencesInstance =
+    SharedPreferences.getInstance();
+
+Future<SharedPreferences> _sharedPreferences() => _sharedPreferencesInstance;
+
 final List<Map<String, dynamic>> _localLeadSessions = [];
 final ValueNotifier<String?> _avatarPathNotifier = ValueNotifier<String?>(null);
 final ValueNotifier<int> _weeklyScheduledGoalNotifier = ValueNotifier<int>(18);
@@ -94,7 +99,7 @@ _CalendarDayKind _calendarDayKindFromStoredValue(String? value) {
 
 Future<_CalendarDayKind> _calendarDayKindForDate(DateTime date) async {
   final month = DateTime(date.year, date.month);
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   final raw = preferences.getString(_calendarLayoutPreferenceKeyFor(month));
   if (raw != null && raw.isNotEmpty) {
     try {
@@ -107,7 +112,7 @@ Future<_CalendarDayKind> _calendarDayKindForDate(DateTime date) async {
 }
 
 Future<Set<String>> _loadDashboardPinnedClientIds() async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   return preferences
           .getStringList(_dashboardPinnedClientsPreferenceKey)
           ?.toSet() ??
@@ -115,7 +120,7 @@ Future<Set<String>> _loadDashboardPinnedClientIds() async {
 }
 
 Future<void> _saveDashboardPinnedClientIds(Set<String> ids) async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   await preferences.setStringList(
     _dashboardPinnedClientsPreferenceKey,
     ids.toList(),
@@ -124,7 +129,7 @@ Future<void> _saveDashboardPinnedClientIds(Set<String> ids) async {
 }
 
 Future<List<String>> _loadSavedOrderIds(String preferenceKey) async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   final raw = preferences.getString(preferenceKey);
   if (raw == null || raw.isEmpty) return const [];
   try {
@@ -139,7 +144,7 @@ Future<List<String>> _loadSavedOrderIds(String preferenceKey) async {
 }
 
 Future<void> _saveSavedOrderIds(String preferenceKey, List<String> ids) async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   await preferences.setString(preferenceKey, jsonEncode(ids));
 }
 
@@ -174,7 +179,7 @@ String _userScopedPreferenceKey(String baseKey) {
 Future<void> _ensureCurrentMonthCalendarExists() async {
   final now = DateTime.now();
   final month = DateTime(now.year, now.month);
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   final key = _calendarLayoutPreferenceKeyFor(month);
   final existing = preferences.getString(key);
   if (existing != null && existing.isNotEmpty) return;
@@ -189,7 +194,7 @@ Future<void> _ensureCurrentMonthCalendarExists() async {
 }
 
 Future<bool> _isCalendarMonthConfigured(DateTime month) async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   final configured =
       preferences.getBool(_calendarConfiguredPreferenceKeyFor(month)) ?? false;
   if (!configured) return false;
@@ -211,12 +216,12 @@ Future<bool> _isCalendarMonthConfigured(DateTime month) async {
 }
 
 Future<void> _setCalendarMonthConfigured(DateTime month) async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   await preferences.setBool(_calendarConfiguredPreferenceKeyFor(month), true);
 }
 
 Future<void> _setCalendarMonthUnconfigured(DateTime month) async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   await preferences.setBool(_calendarConfiguredPreferenceKeyFor(month), false);
 }
 
@@ -480,7 +485,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _loadRememberedCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _sharedPreferences();
     final shouldRemember = prefs.getBool(_rememberLoginPreferenceKey) ?? false;
     if (!mounted || !shouldRemember) return;
 
@@ -494,7 +499,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _saveRememberedCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _sharedPreferences();
     await prefs.setBool(_rememberLoginPreferenceKey, _rememberMe);
 
     if (_rememberMe) {
@@ -809,7 +814,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadSavedAvatarPath() async {
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = await _sharedPreferences();
     await preferences.remove(_avatarPathPreferenceKey);
     _avatarPathNotifier.value = null;
     _weeklyScheduledGoalNotifier.value =
@@ -953,7 +958,7 @@ class _SalesAgentOnboardingPageState extends State<_SalesAgentOnboardingPage> {
 
     final user = _supabase.auth.currentUser;
     if (user != null && !result.skipped) {
-      final preferences = await SharedPreferences.getInstance();
+      final preferences = await _sharedPreferences();
       await _saveSalesAgentOnboardingResult(user, result);
       _displayNameOverrideNotifier.value = result.nickname.trim();
       await preferences.setBool(_welcomeCompletedPreferenceKeyFor(user), true);
@@ -2341,6 +2346,10 @@ List<ContactEvent> _contactEventsFromSupabaseData(Object? data) {
       .toList();
 }
 
+bool _contactEventCountsInStats(ContactEvent event) {
+  return event.metadata['count_in_stats'] != false;
+}
+
 Future<void> _logContactEvent({
   required Contact contact,
   required String eventType,
@@ -2584,7 +2593,7 @@ int _compareContactsByFavorite(Contact a, Contact b) {
 }
 
 Future<void> _loadCustomContactStatuses() async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   final raw = preferences.getString(
     _userScopedPreferenceKey(_customContactStatusesPreferenceKey),
   );
@@ -2684,7 +2693,7 @@ String _normalizedStatusLabel(String label) {
 
 Future<void> _saveCustomContactStatuses(List<ContactStatus> statuses) async {
   _customContactStatusesNotifier.value = statuses;
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   await preferences.setString(
     _userScopedPreferenceKey(_customContactStatusesPreferenceKey),
     jsonEncode(statuses.map((status) => status.toJson()).toList()),
@@ -2859,7 +2868,7 @@ String _normalizePhone(String phone) {
 }
 
 Future<String> _businessCardSmsText() async {
-  final preferences = await SharedPreferences.getInstance();
+  final preferences = await _sharedPreferences();
   final saved = preferences.getString(_businessCardSmsPreferenceKey)?.trim();
   return saved == null || saved.isEmpty ? _defaultBusinessCardSms : saved;
 }
@@ -3510,6 +3519,7 @@ class _DashboardPageState extends State<DashboardPage> {
     return data.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               eventTypes.contains(event.eventType) &&
               _isDateInPeriod(event.createdAt, start, end),
         )
@@ -7306,14 +7316,14 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   Future<void> _loadContactSortPreference() async {
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = await _sharedPreferences();
     if (!mounted) return;
     final mode = preferences.getString(_contactSortModePreferenceKey);
     setState(() => _sortContactsByQuality = mode != 'latest');
   }
 
   Future<void> _setContactSortMode(bool sortByQuality) async {
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = await _sharedPreferences();
     await preferences.setString(
       _contactSortModePreferenceKey,
       sortByQuality ? 'quality' : 'latest',
@@ -11437,8 +11447,23 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 contactEvents: [],
                 leadSessions: [],
               );
+          final excludedContactIds = data.contactEvents
+              .where(
+                (event) =>
+                    !_contactEventCountsInStats(event) &&
+                    {
+                      'contact_created',
+                      'meeting_scheduled',
+                    }.contains(event.eventType),
+              )
+              .map((event) => event.contactId)
+              .toSet();
           final contacts = data.contacts
-              .where((contact) => _isContactInRange(contact, _range))
+              .where(
+                (contact) =>
+                    !excludedContactIds.contains(contact.id) &&
+                    _isContactInRange(contact, _range),
+              )
               .toList();
           final clients = data.clients
               .where((client) => _isClientInRange(client, _range))
@@ -11809,7 +11834,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   }
 
   Future<void> _loadSavedMonthPattern(DateTime month) async {
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = await _sharedPreferences();
     final raw = preferences.getString(_calendarLayoutPreferenceKey(month));
     if (raw == null || raw.isEmpty || !mounted) return;
 
@@ -11843,7 +11868,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   }
 
   Future<void> _saveMonthPattern() async {
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = await _sharedPreferences();
     final data = {
       for (final entry in _dayKinds.entries)
         entry.key.toString(): entry.value.name,
@@ -11928,6 +11953,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
 
     final scheduledContactIds = widget.contacts
         .where((contact) {
+          if (_isContactExcludedFromStats(contact)) return false;
           if (!_isStatsScheduledMeetingRecord(contact)) return false;
           return _isDateInVisibleMonth(contact.createdAt) ||
               _isDateInVisibleMonth(contact.contactDate);
@@ -11937,6 +11963,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final scheduledEventIds = widget.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               {
                 'meeting_scheduled',
                 'meeting_rescheduled',
@@ -11952,6 +11979,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final returnedIds = widget.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               event.eventType == 'meeting_returned_to_contact' &&
               _isDateInVisibleMonth(event.createdAt),
         )
@@ -11999,6 +12027,15 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     };
   }
 
+  bool _isContactExcludedFromStats(Contact contact) {
+    return widget.contactEvents.any(
+      (event) =>
+          event.contactId == contact.id &&
+          !_contactEventCountsInStats(event) &&
+          {'contact_created', 'meeting_scheduled'}.contains(event.eventType),
+    );
+  }
+
   bool get _usesManualSignedContractsForVisibleMonth {
     return _isAdminUser(_supabase.auth.currentUser) &&
         _visibleMonth.year == 2026 &&
@@ -12009,6 +12046,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     return widget.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               eventTypes.contains(event.eventType) &&
               _isDateOnVisibleDay(
                 _eventDateForStats(
@@ -12028,6 +12066,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final signedContacts = widget.contacts
         .where(
           (contact) =>
+              !_isContactExcludedFromStats(contact) &&
               contact.status == 'signed_contract' &&
               _isDateOnVisibleDay(contact.contactDate, day),
         )
@@ -12049,6 +12088,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final signedEvents = widget.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               event.eventType == 'contract_signed' &&
               !signedContactIds.contains(event.contactId) &&
               !signedClientSourceIds.contains(event.contactId) &&
@@ -12065,6 +12105,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     return widget.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               event.eventType == 'meeting_rescheduled' &&
               _isDateOnVisibleDay(_eventPreviousContactDate(event), day),
         )
@@ -12107,6 +12148,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final meetingContacts = widget.contacts
         .where(
           (contact) =>
+              !_isContactExcludedFromStats(contact) &&
               _isStatsScheduledMeetingRecord(contact) &&
               _isDateOnVisibleDay(
                 useMeetingDate ? contact.contactDate : contact.createdAt,
@@ -12120,6 +12162,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final scheduledEvents = widget.contactEvents
         .where(
           (event) =>
+              _contactEventCountsInStats(event) &&
               (useMeetingDate
                   ? {
                       'meeting_scheduled',
@@ -13402,7 +13445,7 @@ class _AccountPageState extends State<AccountPage> {
     );
     if (image == null) return;
 
-    final preferences = await SharedPreferences.getInstance();
+    final preferences = await _sharedPreferences();
     await preferences.setString(_avatarPathPreferenceKey, image.path);
     _avatarPathNotifier.value = image.path;
   }
@@ -14121,7 +14164,7 @@ class _BusinessCardSmsSettingsTileState
   void _scheduleSave(String value) {
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 450), () async {
-      final preferences = await SharedPreferences.getInstance();
+      final preferences = await _sharedPreferences();
       await preferences.setString(
         _businessCardSmsPreferenceKey,
         value.trim().isEmpty ? _defaultBusinessCardSms : value.trim(),
@@ -14982,8 +15025,16 @@ class _GoalPreviewTile extends StatelessWidget {
   }
 }
 
-class NotSoldSettingsPage extends StatelessWidget {
+class NotSoldSettingsPage extends StatefulWidget {
   const NotSoldSettingsPage({super.key});
+
+  @override
+  State<NotSoldSettingsPage> createState() => _NotSoldSettingsPageState();
+}
+
+class _NotSoldSettingsPageState extends State<NotSoldSettingsPage> {
+  late final Future<List<Contact>> _notSoldMeetingsFuture =
+      _loadNotSoldMeetings();
 
   Future<List<Contact>> _loadNotSoldMeetings() async {
     final userId = _supabase.auth.currentUser?.id;
@@ -15024,7 +15075,7 @@ class NotSoldSettingsPage extends StatelessWidget {
       ),
       body: _PageShell(
         child: FutureBuilder<List<Contact>>(
-          future: _loadNotSoldMeetings(),
+          future: _notSoldMeetingsFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
@@ -16793,6 +16844,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   String? _contactType;
   int _contactQualityStars = 0;
   late bool _addToMeeting;
+  bool _countInStats = true;
   bool _meetingDateTouched = false;
   bool _isSaving = false;
 
@@ -16892,6 +16944,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
           'status': savedContact.status,
           'contact_date': savedContact.contactDate?.toIso8601String(),
           'contact_time': savedContact.contactTime,
+          'count_in_stats': _countInStats,
         },
       );
       _statsRefreshNotifier.value++;
@@ -17185,8 +17238,25 @@ class _AddContactSheetState extends State<AddContactSheet> {
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 dense: true,
+                visualDensity: const VisualDensity(vertical: -4),
                 title: const Text(
                   'Dodaj do umówionych spotkań',
+                  style: TextStyle(
+                    color: appTextPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              CheckboxListTile(
+                value: _countInStats,
+                onChanged: (value) =>
+                    setState(() => _countInStats = value ?? true),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                visualDensity: const VisualDensity(vertical: -4),
+                title: const Text(
+                  'Dolicz do statystyk',
                   style: TextStyle(
                     color: appTextPrimary,
                     fontWeight: FontWeight.w800,

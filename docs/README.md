@@ -15,10 +15,10 @@ Ten fakt zmienia kolejność prac: przed tworzeniem nowych migracji lub struktur
 
 app.doorka.pl - subdomena aplikacji CRM
 
-Aplikacja na dzień dzisiejszy (15.06) działa w wersji web app na doorka.pl, natomiast docelowo będzie ona zaprojektowana pod aplikację działającą online oraz z możliwością pracy bez internetu w zakresie cache i synchronizacji zmian.
+Aplikacja na dzień dzisiejszy (15.06) działa w wersji web app na doorka.pl, natomiast aktualny zakres Fluttera zakłada aplikację działającą online.
 
 Baza danych aplikacji jest podpięta pod Supabase.com, domena w lh.pl, hosting w vercel.com, a pliki i kod dostępna w https://github.com/kcprstlmch/doorka
-Supabase jest głównym źródłem danych dla klientów, kontaktów, statusów, raportów i statystyk agentów. Dane lokalne w aplikacji, jeśli będą używane, mają pełnić rolę cache oraz kolejki zmian do synchronizacji.
+Supabase jest głównym źródłem danych dla klientów, kontaktów, statusów i statystyk agentów.
 Nowa aplikacja Flutter ma od początku łączyć się z tą samą bazą Supabase, z której korzysta doorka.pl.
 Docelowo baza doorka.pl ma zostać uporządkowana i zaktualizowana do statusów oraz danych opisanych w dokumentacji `/docs`.
 W bazie istnieją już dane, których nie wolno usuwać bez świadomej decyzji.
@@ -30,7 +30,8 @@ Dwa tryby dnia agenta: leadowy i sprzedażowy
 W dzień leadowy agent zdobywa kontakty i umawia spotkania, a w dzień sprzedażowy rozlicza spotkania oraz przenosi sprzedane sprawy do realizacji.
 
 Domyślna rola agenta to agent.
-Obecnie aplikacja jest projektowana dla pojedynczych agentów. Panel firmowy, managerski albo widok wielu agentów nie jest aktualnym zakresem prac.
+Obecnie aplikacja jest projektowana dla pojedynczych agentów.
+Pomysly odlozone na przyszlosc sa trzymane w `docs/for_the_future/`.
 Agent może samodzielnie utworzyć konto w aplikacji.
 
 ## Kontakt

@@ -27,7 +27,6 @@ Główny ekran ustawień pokazuje tylko następujące elementy:
 
 Nie pokazujemy teraz sekcji:
 - Dashboard
-- Raporty
 - Wygląd aplikacji
 - Pomoc i informacje
 - Mechanika 1.2

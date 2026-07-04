@@ -134,7 +134,7 @@ Sprzedane może przenieść kontakt do W realizacji.
 Nie sprzedane pyta najpierw o powód, a potem o wnioski na przyszłość. Po tym agent wybiera `Zapamiętaj spotkanie` albo `Wróć do kontaktów`.
 `Czeka na decyzję` nie jest osobnym przyciskiem. Jest powodem w akcji `Nie sprzedane`, żeby agent nie traktował czekania jako samodzielnego wyniku spotkania.
 Po wyborze powodu `Czeka na decyzję` aplikacja wymaga ustawienia terminu powrotu do klienta.
-Przełożone pyta o nowy termin. Jeśli termin jest znany, spotkanie zostaje w Umówionych spotkaniach z nową datą. Jeśli termin nie jest znany, rekord wraca do Kontaktów z przypomnieniem/follow-upem, bez tworzenia widocznego statusu.
+Przełożone pyta o nowy termin. Jeśli termin jest znany, spotkanie zostaje w Umówionych spotkaniach z nową datą. Jeśli termin nie jest znany, rekord wraca do Kontaktów bez tworzenia widocznego statusu.
 Nieodbyte pyta `Przekładamy?`. Jeśli tak, agent wybiera nowy termin umówionego spotkania. Jeśli nie, aplikacja pyta `Co robimy?` i agent wybiera `Usuń` albo `Zapamiętaj spotkanie`.
 
 Nieodbyte spotkanie, np. klient nie odebrał telefonu, nie jest tym samym co `Niezainteresowany`.

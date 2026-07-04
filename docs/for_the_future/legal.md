@@ -2,6 +2,9 @@
 
 Ten plik zapisuje organizację pracy nad dokumentami prawnymi Doorka.
 
+Na etapie prywatnego tworzenia i testowania aplikacji nie musi to blokowac pracy.
+Przed pierwszym udostepnieniem aplikacji użytkownikom trzeba jednak przygotowac minimum regulamin i polityke prywatnosci oraz zdecydowac, gdzie uzytkownik je akceptuje.
+
 ## Polityka prywatności
 Polityka prywatności będzie opracowywana w osobnym wątku.
 Id wątku: 019ebb42-1d88-75c2-a701-ccb9d88c7d55
@@ -13,7 +16,6 @@ Zakres pytań:
 - dostawcy usług, w tym Supabase
 - prawa użytkownika
 - usunięcie konta
-- dokumenty i zdjęcia klientów
 - zgody
 
 ## Regulamin

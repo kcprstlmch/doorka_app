@@ -26,14 +26,11 @@ Projektuj aplikację jako jedną całość funkcjonalną, bez blokowania element
 ## Ustawienia oraz preferencje użytkownika
 Szczegółowa organizacja ustawień znajduje się w `docs/sections/Settings.md`.
 
-## Offline i Online
+## Online
 Głównym źródłem danych aplikacji jest Supabase.com.
-W Supabase trzymane są dane klientów, kontaktów, statusów, raportów i statystyk przypisanych do poszczególnych agentów.
-Tryb offline jest wymaganiem docelowym, ale jego dokładny zakres techniczny nie jest jeszcze przesądzony. Na teraz zakładamy, że internet jest dostępny.
-Założenie produktowe: jeśli agent straci internet, powinien móc dalej aktualizować dane klientów, kontaktów i statusów, a po odzyskaniu połączenia aplikacja ma automatycznie zsynchronizować zmiany z Supabase.
-Aplikacja nie ma traktować lokalnej pamięci jako głównej bazy danych ani trzymać danych statycznie wyłącznie w aplikacji.
-Lokalna pamięć może służyć jako cache oraz kolejka zmian wykonanych bez internetu.
-Dodatkowo, przy offline agent powinien widzieć informacje zapisane poprzednio w online, jeśli są dostępne w lokalnym cache.
+W Supabase trzymane są dane klientów, kontaktów, statusów i statystyk przypisanych do poszczególnych agentów.
+Na teraz aplikacja zakłada pracę online.
+
 ## Systemy aplikacji
 Aplikacja powinna działać zarówno jak i na Android, tak i iOS
 Na ten moment priorytetem jest aplikacja Flutter na iOS i Android.

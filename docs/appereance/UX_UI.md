@@ -39,9 +39,6 @@ Dodaj kontakt (standardowa opcja dodania kontaktu)
 Na obecnym etapie przycisk szybkiej akcji FAB jest schowany.
 Nie jest widoczny i nie da się go kliknąć.
 
-W przyszłości dodane zostaną również takie funkcje jak: dodaj teren, włącz nagrywanie i wiele więcej. Ten przycisk ma na celu przyspieszenie całego procesu operowania aplikacją. Za jego pomocą agent jest w stanie zrobić wszystko, co wpłynie na jego efektywność w pracy.
-Funkcje terenu/mapy oraz nagrywania są funkcjami przyszłościowymi i nie wchodzą w aktualny podstawowy zakres aplikacji.
-
 ## Sekcje / moduły
 Aplikacja dzieli się na 5 głównych sekcji widocznych w dolnym panelu.
 

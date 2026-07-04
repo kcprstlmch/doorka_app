@@ -33,10 +33,7 @@ Skrypty czyszczące dane trzymamy tylko w `docs/sql/destructive/` i uruchamiamy 
 
 ## Zakres użytkowników
 Obecnie aplikacja jest projektowana dla pojedynczych agentów sprzedaży bezpośredniej.
-Panel firmowy, managerski albo widok wielu agentów nie jest aktualnym zakresem prac.
-W przyszłości mogą pojawić się konta typu moderator i manager.
-Moderator może mieć dostęp do wybranych danych klientów i zmieniać statusy realizacji.
-Manager może mieć dostęp do statystyk agentów oraz wybranych danych o kontaktach, jeśli taki zakres zostanie zaprojektowany.
+Panel firmowy albo widok wielu agentów nie jest aktualnym zakresem prac.
 
 ## Rejestracja
 Agent może samodzielnie utworzyć konto w aplikacji.
@@ -103,25 +100,12 @@ W głównej liście kontaktów przesunięcie w lewo odsłania tylko przycisk Usu
 Przesunięcie w prawo odsłania dodanie do W realizacji.
 Każda akcja odsłonięta przez przesunięcie wymaga potwierdzenia.
 
-## Przypomnienia
-Spotkanie nie tworzy domyślnie przypomnienia.
-Przypomnienia dotyczą kontaktów z terminem przyjechania albo statusem Zainteresowany z terminem.
-Przypomnienie pojawia się o konkretnym terminie i godzinie.
-Nie ma wcześniejszego przypomnienia. Użytkownik może wybrać Przypomnij później za 15 minut, maksymalnie.
-
 ## Mapy
 Przy adresie ma być przycisk otwarcia zewnętrznej mapy, żeby agent mógł szybko uruchomić nawigację do klienta bez ręcznego wpisywania adresu.
 
-## Offline i online
+## Online
 Głównym źródłem danych aplikacji jest Supabase.
-Tryb offline jest wymaganiem docelowym, ale jego dokładny zakres techniczny nie jest jeszcze przesądzony.
-Założenie produktowe: jeśli agent straci internet, powinien móc dalej aktualizować dane klientów, kontaktów i statusów, a po odzyskaniu połączenia aplikacja ma automatycznie zsynchronizować zmiany z Supabase.
-Aplikacja nie ma przechowywać danych statycznie jako głównego źródła prawdy. Lokalna pamięć służy tylko jako cache/kolejka zmian na czas braku internetu.
-Na teraz zakładamy, że internet jest dostępny. Szczegółowy projekt trybu offline zostaje odłożony do późniejszej decyzji.
-
-## Funkcje przyszłościowe
-Mapa, teren pracy oraz nagrywanie są funkcjami przyszłościowymi.
-Nie wchodzą w aktualny podstawowy zakres aplikacji.
+Na teraz aplikacja zakłada pracę online.
 
 ## Model płatności
 Model płatności, wersji bezpłatnej i wersji Premium nie jest jeszcze ustalony.

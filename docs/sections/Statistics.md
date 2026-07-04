@@ -17,10 +17,9 @@ Statystyki korzystają z danych z:
 - W realizacji
 - Umówionych spotkań
 - dziennika zdarzeń kontaktu
-- raportów / podsumowań
 
 Głównym źródłem danych jest Supabase.
-W Supabase trzymane są dane klientów, kontaktów, statusów, raportów i statystyk przypisanych do poszczególnych agentów.
+W Supabase trzymane są dane klientów, kontaktów, statusów i statystyk przypisanych do poszczególnych agentów.
 
 ## Najważniejsze metryki na start
 Najważniejsze statystyki na start:
@@ -150,22 +149,9 @@ Na obecnym etapie kafelki pokazują:
 Statystyki powinny umożliwiać porównanie aktualnego okresu z poprzednim.
 Dashboard pokazuje skrót takiego porównania w kafelku "W tym tygodniu".
 
-Raporty i podsumowania mogą pokazywać:
+Podsumowania statystyk mogą pokazywać:
 - poprzedni tydzień vs aktualny tydzień
 - poprzedni miesiąc vs aktualny miesiąc
-
-## Raporty
-Raport zawiera:
-- liczbę dodanych kontaktów
-- liczbę umówionych spotkań
-- liczbę podpisanych umów
-- liczbę klientów dodanych do W realizacji
-- liczbę spadów
-- konwersję
-- porównanie z poprzednim okresem
-
-Automatyczne raporty e-mailowe zostają w zakresie funkcjonalnym aplikacji.
-Szczegółowa organizacja ustawień raportów znajduje się w `docs/sections/Settings.md`.
 
 ## Późniejsze metryki
 Na późniejszym etapie można dodać:

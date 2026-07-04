@@ -41,11 +41,11 @@ Jeden wiersz = jeden profil użytkownika aplikacji.
 | --- | --- | --- |
 | `id` | `uuid` | ID profilu. Jest takie samo jak `auth.users.id`. |
 | `email` | `text` | E-mail użytkownika. |
-| `role` | `text` | Rola użytkownika, np. `agent`, `admin`, `moderator`. |
+| `role` | `text` | Rola użytkownika. Aktualny zakres aplikacji używa roli agenta. |
 | `full_name` | `text` | Nazwa profilu. Na teraz może być technicznie uzupełniona początkiem e-maila. |
 | `phone` | `text` | Telefon użytkownika, opcjonalny. |
 | `avatar_path` | `text` | Ścieżka albo adres avatara. |
-| `auto_record_meetings` | `boolean` | Czy spotkania mają się automatycznie nagrywać. |
+| `auto_record_meetings` | `boolean` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `default_daily_goal` | `int` | Domyślny cel umawiania spotkań. |
 
 ### `public.contacts`
@@ -94,9 +94,9 @@ Docelowy widok kontaktu w aplikacji:
 | `meeting_finished_at` | `timestamptz` | Czas zakończenia spotkania. |
 | `meeting_result` | `text` | Wynik spotkania, np. `signed_contract`, `interested`, `not_interested`, `missed`, `postponed`. |
 | `not_interested_reason` | `text` | Powód braku zainteresowania. |
-| `local_recording_path` | `text` | Lokalna ścieżka do nagrania spotkania. |
-| `ai_summary` | `text` | Krótka konkluzja AI ze spotkania. |
-| `ai_analysis` | `text` | Pełniejsza analiza AI ze spotkania. |
+| `local_recording_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `ai_summary` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `ai_analysis` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `archived_at` | `timestamptz` | Data przeniesienia do archiwum. `NULL` oznacza aktywny rekord. |
 | `moved_to_client_at` | `timestamptz` | Data przeniesienia kontaktu do klientów. |
 | `created_at` | `timestamptz` | Data utworzenia rekordu. |
@@ -266,10 +266,10 @@ Jeden wiersz = jeden klient w sekcji klientów.
 | `status` | `text` | Status klienta, domyślnie `signed_contract`. |
 | `execution_method` | `text` | Sposób realizacji. |
 | `payment_method` | `text` | Sposób płatności, jeśli jest używany. |
-| `document_1_name` | `text` | Nazwa pierwszego dokumentu. |
-| `document_1_path` | `text` | Ścieżka pierwszego dokumentu. |
-| `document_2_name` | `text` | Nazwa drugiego dokumentu. |
-| `document_2_path` | `text` | Ścieżka drugiego dokumentu. |
+| `document_1_name` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `document_1_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `document_2_name` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `document_2_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `last_activity_at` | `timestamptz` | Data ostatniej aktywności przy kliencie. |
 | `archived_at` | `timestamptz` | Data przeniesienia klienta do archiwum. `NULL` oznacza aktywny rekord. |
 
@@ -705,7 +705,7 @@ alter table public.profiles
 
 alter table public.profiles
   add constraint profiles_role_check
-  check (role in ('agent', 'admin', 'moderator'));
+  check (role in ('agent', 'admin'));
 
 alter table public.profiles enable row level security;
 

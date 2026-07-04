@@ -197,7 +197,7 @@ nie sa aktualnym rdzeniem mechaniki.
 Moga byc mapowane do `contact`, jesli pojawiaja sie w starych danych.
 
 Nie tworzymy osobnego statusu `Ustalic termin`.
-Jesli trzeba ustalic termin, kontakt wraca do etapu `Kontakt` z przypomnieniem/follow-upem.
+Jesli trzeba ustalic termin, kontakt wraca do etapu `Kontakt`.
 
 ## SMS do klienta
 
@@ -251,8 +251,8 @@ Znaczenie:
 - Produkt można wybrać z listy albo wpisać własny. Etap startowy wybiera się z osi etapów, a nie z klasycznego inputu.
 - Nie sprzedane uruchamia 2 kroki: powod jako pierwszy popup i wnioski na przyszlosc jako drugi popup. Potem agent wybiera, czy `Zapamietaj spotkanie`, czy `Wroc do kontaktow`.
 - `Czeka na decyzje` nie jest osobnym przyciskiem, bo mogloby uczyc agenta, ze decyzji mozna biernie oczekiwac. Jest jednym z powodow w akcji `Nie sprzedane`.
-- Jesli agent wybierze powod `Czeka na decyzje`, aplikacja wymaga terminu powrotu do klienta i zapisuje przypomnienie/follow-up.
-- Przelozone pyta o nowy termin. Jesli termin jest znany, zostaje Umowionym spotkaniem z nowa data. Jesli terminu nie ma, wraca do Kontaktow z przypomnieniem/follow-upem, bez tworzenia widocznego statusu.
+- Jesli agent wybierze powod `Czeka na decyzje`, aplikacja wymaga terminu powrotu do klienta.
+- Przelozone pyta o nowy termin. Jesli termin jest znany, zostaje Umowionym spotkaniem z nowa data. Jesli terminu nie ma, wraca do Kontaktow bez tworzenia widocznego statusu.
 - Nieodbyte pyta: `Przekladamy?`.
   - Jesli tak, agent wybiera nowy termin umowionego spotkania.
   - Jesli nie, aplikacja pyta `Co robimy?` i agent wybiera: `Usun` albo `Zapamietaj spotkanie`.

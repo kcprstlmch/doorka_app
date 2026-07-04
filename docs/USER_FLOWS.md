@@ -59,9 +59,3 @@ Na teraz do rejestracji konta wymagane są tylko e-mail i hasło.
 Nie wymagamy imienia, nazwiska, telefonu ani innych danych profilu na etapie rejestracji.
 Po założeniu konta aplikacja pokazuje informację, że na adres e-mail został wysłany link aktywacyjny.
 Agent kończy rejestrację przez wejście w link aktywacyjny z wiadomości e-mail.
-
-## Przypomnienia
-Spotkanie nie tworzy domyślnie przypomnienia.
-Przypomnienia dotyczą kontaktów z terminem przyjechania albo statusem Zainteresowany z terminem.
-Przypomnienie pojawia się o konkretnym terminie i godzinie.
-Nie ma wcześniejszego przypomnienia. Agent może wybrać Przypomnij później za 15 minut, maksymalnie.

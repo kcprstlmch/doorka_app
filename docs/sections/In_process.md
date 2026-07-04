@@ -56,7 +56,7 @@ Typ klienta / forma płatności:
 
 Agent może zmienić typ klienta / formę płatności w szczegółach sprawy W realizacji.
 Szczegółowy widok realizacji pokazuje lekkie dane sprawy w trybie podglądu.
-Na obecnym etapie nie pokazujemy w szczegółach realizacji ciężkich danych umowy, takich jak numer umowy, dokładne kwoty, prowizja, dokumenty albo rozbudowany opis procesu.
+Na obecnym etapie nie pokazujemy w szczegółach realizacji ciężkich danych umowy, takich jak numer umowy, dokładne kwoty, prowizja albo rozbudowany opis procesu.
 Edycja podstawowych danych sprawy jest dostępna dopiero po kliknięciu ikony ołówka w prawym górnym rogu.
 
 Przy przenoszeniu spotkania do W realizacji aplikacja pokazuje krótki popup z pytaniami:
@@ -78,7 +78,6 @@ Pola takie jak:
 - numer umowy
 - prowizja agenta
 - dokładna rozpiska netto / brutto
-- dokumenty umowy
 - rozbudowany opis procesu
 
 są odłożone na później i nie powinny obciążać bieżącego widoku W realizacji.
@@ -89,11 +88,7 @@ Pole "Sposób realizacji" może mieć wartości:
 - Finansowanie
 
 W popupie przenoszenia do W realizacji agent wybiera tylko jedną z tych opcji i podaje kwotę.
-Nie dodajemy teraz rozpiski płatności 50/50, etapów płatności ani dokumentów finansowania.
-
-## Dokumenty i zdjęcia
-Dokumenty i zdjęcia w W realizacji są odłożone na później.
-Aktualna wersja nie wymaga od agenta dodawania plików po sprzedaży.
+Nie dodajemy teraz rozpiski płatności 50/50 ani etapów płatności.
 
 W szczegółach realizacji widoczne są lekkie sekcje:
 - Dane realizacji
