@@ -8,31 +8,61 @@ class _TopAccountName extends StatelessWidget {
     return ValueListenableBuilder<int>(
       valueListenable: _authRefreshNotifier,
       builder: (context, _, child) {
-        return ValueListenableBuilder<String?>(
-          valueListenable: _displayNameOverrideNotifier,
-          builder: (context, overrideName, child) {
-            final user = _supabase.auth.currentUser;
-            if (user == null) return const SizedBox.shrink();
-            final name = (overrideName?.trim().isNotEmpty ?? false)
-                ? overrideName!.trim()
-                : _userDisplayName(user).trim();
-            if (name.isEmpty) return const SizedBox.shrink();
-            return ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 130),
-              child: Text(
-                'hej, $name',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: appBrand,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+        return ValueListenableBuilder<int>(
+          valueListenable: _displayNameRefreshNotifier,
+          builder: (context, _, child) {
+            return ValueListenableBuilder<String?>(
+              valueListenable: _displayNameOverrideNotifier,
+              builder: (context, overrideName, child) {
+                final user = _supabase.auth.currentUser;
+                if (user == null) return const SizedBox.shrink();
+                final immediateName = overrideName?.trim();
+                if (immediateName != null && immediateName.isNotEmpty) {
+                  return _TopAccountNameText(name: immediateName);
+                }
+                return FutureBuilder<SharedPreferences>(
+                  future: _sharedPreferences(),
+                  builder: (context, snapshot) {
+                    final savedName = snapshot.data
+                        ?.getString(_displayNamePreferenceKey)
+                        ?.trim();
+                    final name = (overrideName?.trim().isNotEmpty ?? false)
+                        ? overrideName!.trim()
+                        : (savedName?.isNotEmpty ?? false)
+                        ? savedName!
+                        : _userDisplayName(user).trim();
+                    if (name.isEmpty) return const SizedBox.shrink();
+                    return _TopAccountNameText(name: name);
+                  },
+                );
+              },
             );
           },
         );
       },
+    );
+  }
+}
+
+class _TopAccountNameText extends StatelessWidget {
+  const _TopAccountNameText({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 130),
+      child: Text(
+        'hej, $name',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: appBrand,
+          fontSize: 14,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
     );
   }
 }

@@ -12,20 +12,11 @@ class ClientsPage extends StatefulWidget {
 class _ClientsPageState extends State<ClientsPage> {
   late Future<List<Client>> _clientsFuture;
   List<Client> _clientsCache = [];
-  Set<String> _dashboardPinnedClientIds = {};
 
   @override
   void initState() {
     super.initState();
     _clientsFuture = _fetchClients();
-    _loadDashboardPinnedClients();
-  }
-
-  Future<void> _loadDashboardPinnedClients() async {
-    final ids = await _loadDashboardPinnedClientIds();
-    if (!mounted) return;
-    setState(() => _dashboardPinnedClientIds = ids);
-    _dashboardPinnedClientIdsNotifier.value = {...ids};
   }
 
   Future<List<Client>> _fetchClients() async {
@@ -44,22 +35,6 @@ class _ClientsPageState extends State<ClientsPage> {
   Future<List<Client>> _sortClientsBySavedOrder(List<Client> clients) async {
     final savedOrder = await _loadSavedOrderIds(_clientOrderPreferenceKey);
     return _sortItemsBySavedOrder(clients, savedOrder, (client) => client.id);
-  }
-
-  Future<void> _saveClientOrder(List<Client> clients) async {
-    await _saveSavedOrderIds(
-      _clientOrderPreferenceKey,
-      clients.map((client) => client.id).toList(),
-    );
-  }
-
-  Future<void> _toggleDashboardPinnedClient(Client client) async {
-    final nextIds = {..._dashboardPinnedClientIds};
-    if (!nextIds.add(client.id)) {
-      nextIds.remove(client.id);
-    }
-    setState(() => _dashboardPinnedClientIds = nextIds);
-    await _saveDashboardPinnedClientIds(nextIds);
   }
 
   Future<void> _reload() async {
@@ -100,26 +75,6 @@ class _ClientsPageState extends State<ClientsPage> {
       _clientsCache = nextClients;
       _clientsFuture = Future.value(nextClients);
     });
-  }
-
-  Future<void> _reorderActiveClients(int oldIndex, int newIndex) async {
-    final activeClients = _clientsCache.where(_isActiveRealization).toList();
-    final completedClients = _clientsCache
-        .where((client) => !_isActiveRealization(client))
-        .toList();
-    if (oldIndex < 0 || oldIndex >= activeClients.length) return;
-    var targetIndex = newIndex;
-    targetIndex = targetIndex.clamp(0, activeClients.length - 1).toInt();
-
-    final movedClient = activeClients.removeAt(oldIndex);
-    activeClients.insert(targetIndex, movedClient);
-    final nextClients = [...activeClients, ...completedClients];
-
-    setState(() {
-      _clientsCache = nextClients;
-      _clientsFuture = Future.value(nextClients);
-    });
-    await _saveClientOrder(nextClients);
   }
 
   Future<void> _addManualRealization() async {
@@ -253,9 +208,6 @@ class _ClientsPageState extends State<ClientsPage> {
                         onClientChanged: _updateClientInList,
                         onClientRemoved: _removeClientFromList,
                         onRestoredToMeeting: widget.onContactRestored,
-                        onReorder: _reorderActiveClients,
-                        dashboardPinnedClientIds: _dashboardPinnedClientIds,
-                        onToggleDashboardPin: _toggleDashboardPinnedClient,
                       ),
                       const SizedBox(height: 16),
                       _RealizationSection(
@@ -266,8 +218,6 @@ class _ClientsPageState extends State<ClientsPage> {
                         onClientChanged: _updateClientInList,
                         onClientRemoved: _removeClientFromList,
                         onRestoredToMeeting: widget.onContactRestored,
-                        dashboardPinnedClientIds: _dashboardPinnedClientIds,
-                        onToggleDashboardPin: _toggleDashboardPinnedClient,
                       ),
                     ],
                   ),
@@ -364,7 +314,7 @@ Future<_ManualRealizationBasics?> _showManualRealizationBasicsDialog(
 }
 
 bool _isActiveRealization(Client client) {
-  return _realizationStageOrder(client.status) < 6;
+  return _realizationStageOrder(client.status) <= 6;
 }
 
 int _realizationStageOrder(String status) {
@@ -375,9 +325,10 @@ int _realizationStageOrder(String status) {
     'scheduling_installation' => 4,
     'in_installation' => 5,
     'installed' => 6,
-    'reported_to_grid_operator' => 7,
-    'subsidy_reported' => 8,
-    'lost' => 9,
+    'settled' => 7,
+    'reported_to_grid_operator' => 8,
+    'subsidy_reported' => 9,
+    'lost' => 10,
     _ => 1,
   };
 }
@@ -391,9 +342,6 @@ class _RealizationSection extends StatefulWidget {
     required this.onClientChanged,
     required this.onClientRemoved,
     required this.onRestoredToMeeting,
-    this.onReorder,
-    this.dashboardPinnedClientIds = const <String>{},
-    this.onToggleDashboardPin,
   });
 
   final String title;
@@ -403,9 +351,6 @@ class _RealizationSection extends StatefulWidget {
   final ValueChanged<Client> onClientChanged;
   final ValueChanged<Client> onClientRemoved;
   final VoidCallback onRestoredToMeeting;
-  final ReorderCallback? onReorder;
-  final Set<String> dashboardPinnedClientIds;
-  final ValueChanged<Client>? onToggleDashboardPin;
 
   @override
   State<_RealizationSection> createState() => _RealizationSectionState();
@@ -501,7 +446,7 @@ class _RealizationSectionState extends State<_RealizationSection> {
               text: widget.emptyText,
               detail: '',
             )
-          else if (widget.onReorder == null)
+          else
             for (final client in widget.clients)
               _ClientTile(
                 key: ValueKey('${widget.title}-${client.id}'),
@@ -509,50 +454,7 @@ class _RealizationSectionState extends State<_RealizationSection> {
                 onClientChanged: widget.onClientChanged,
                 onClientRemoved: widget.onClientRemoved,
                 onRestoredToMeeting: widget.onRestoredToMeeting,
-                pinnedToDashboard: widget.dashboardPinnedClientIds.contains(
-                  client.id,
-                ),
-                onToggleDashboardPin: widget.onToggleDashboardPin == null
-                    ? null
-                    : () => widget.onToggleDashboardPin!(client),
-              )
-          else
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              proxyDecorator: _reorderProxyDecorator,
-              itemCount: widget.clients.length,
-              onReorderItem: widget.onReorder!,
-              itemBuilder: (context, index) {
-                final client = widget.clients[index];
-                return Stack(
-                  key: ValueKey('realization-reorder-${client.id}'),
-                  children: [
-                    _ClientTile(
-                      key: ValueKey('${widget.title}-${client.id}'),
-                      client: client,
-                      onClientChanged: widget.onClientChanged,
-                      onClientRemoved: widget.onClientRemoved,
-                      onRestoredToMeeting: widget.onRestoredToMeeting,
-                      pinnedToDashboard: widget.dashboardPinnedClientIds
-                          .contains(client.id),
-                      onToggleDashboardPin: widget.onToggleDashboardPin == null
-                          ? null
-                          : () => widget.onToggleDashboardPin!(client),
-                    ),
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: ReorderableDragStartListener(
-                        index: index,
-                        child: const _ReorderDragHandle(),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+              ),
         ],
       ],
     );
@@ -566,16 +468,12 @@ class _ClientTile extends StatefulWidget {
     required this.onClientChanged,
     required this.onClientRemoved,
     required this.onRestoredToMeeting,
-    this.pinnedToDashboard = false,
-    this.onToggleDashboardPin,
   });
 
   final Client client;
   final ValueChanged<Client> onClientChanged;
   final ValueChanged<Client> onClientRemoved;
   final VoidCallback onRestoredToMeeting;
-  final bool pinnedToDashboard;
-  final VoidCallback? onToggleDashboardPin;
 
   @override
   State<_ClientTile> createState() => _ClientTileState();
@@ -898,30 +796,6 @@ class _ClientTileState extends State<_ClientTile> {
                     ],
                   ),
                 ),
-                if (widget.onToggleDashboardPin != null)
-                  Positioned(
-                    right: 7,
-                    bottom: 7,
-                    child: Tooltip(
-                      message: widget.pinnedToDashboard
-                          ? 'Ukryj na Dashboardzie'
-                          : 'Pokaż na Dashboardzie',
-                      child: InkResponse(
-                        radius: 18,
-                        onTap: widget.onToggleDashboardPin,
-                        child: Padding(
-                          padding: const EdgeInsets.all(5),
-                          child: Icon(
-                            Icons.visibility_outlined,
-                            size: 18,
-                            color: widget.pinnedToDashboard
-                                ? appBrand
-                                : appTextPrimary.withValues(alpha: 0.34),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -1124,8 +998,9 @@ _ClientStatusStyle _clientStatusStyle(String status) {
       'Zamontowany / po montażu',
       Color(0xFF147D64),
     ),
+    'settled' => const _ClientStatusStyle('Rozliczony', Color(0xFF2F855A)),
     'reported_to_grid_operator' => const _ClientStatusStyle(
-      'Zgłoszony do ZEI',
+      'Zgłoszony do ZE',
       Color(0xFF4B6584),
     ),
     'subsidy_reported' => const _ClientStatusStyle(
@@ -1146,7 +1021,8 @@ double _realizationProgress(String status) {
     'scheduling_installation' => 0.55,
     'in_installation' => 0.70,
     'installed' => 0.82,
-    'reported_to_grid_operator' => 0.92,
+    'settled' => 0.88,
+    'reported_to_grid_operator' => 0.94,
     'subsidy_reported' => 1.00,
     'lost' => 1.00,
     _ => 0.16,
@@ -1161,8 +1037,9 @@ String _realizationStageNumber(String status) {
     'scheduling_installation' => '4',
     'in_installation' => '5',
     'installed' => '6',
-    'reported_to_grid_operator' => '7',
-    'subsidy_reported' => '8',
+    'settled' => '7',
+    'reported_to_grid_operator' => '8',
+    'subsidy_reported' => '9',
     'lost' => '!',
     _ => '1',
   };
@@ -1176,7 +1053,8 @@ String _nextRealizationStageNumber(Client client) {
     'scheduling_installation' => '5',
     'in_installation' => '6',
     'installed' => '7',
-    'reported_to_grid_operator' => '8',
+    'settled' => '8',
+    'reported_to_grid_operator' => '9',
     'subsidy_reported' => '✓',
     'lost' => '✓',
     _ => '2',
@@ -1192,7 +1070,8 @@ String _realizationShortStageName(String status) {
     'scheduling_installation' => 'Umawianie',
     'in_installation' => 'Montaż',
     'installed' => 'Po montażu',
-    'reported_to_grid_operator' => 'ZEI',
+    'settled' => 'Rozliczony',
+    'reported_to_grid_operator' => 'ZE',
     'subsidy_reported' => 'Dotacja',
     'lost' => 'Spad',
     _ => 'Spisana umowa',
@@ -1206,7 +1085,8 @@ String _nextRealizationShortStageName(Client client) {
     'welcome_call_done' => 'Umawianie',
     'scheduling_installation' => 'Montaż',
     'in_installation' => 'Po montażu',
-    'installed' => 'ZEI',
+    'installed' => 'Rozliczony',
+    'settled' => 'ZE',
     'reported_to_grid_operator' => 'Dotacja',
     'subsidy_reported' => 'Koniec',
     'lost' => 'Koniec',
@@ -1560,6 +1440,7 @@ class _ClientDetailsSheetState extends State<ClientDetailsSheet> {
               meetingResult: '',
               notInterestedReason: '',
               contactNotification: null,
+              contactFollowUpType: null,
               archivedAt: null,
               createdAt: null,
             ),
@@ -1856,9 +1737,14 @@ List<_RealizationStageDefinition> _realizationStagesFor(Client client) {
       label: 'Zamontowany / po montażu',
     ),
     const _RealizationStageDefinition(
-      status: 'reported_to_grid_operator',
+      status: 'settled',
       number: '7',
-      label: 'Zgłoszony do ZEI',
+      label: 'Rozliczony',
+    ),
+    const _RealizationStageDefinition(
+      status: 'reported_to_grid_operator',
+      number: '8',
+      label: 'Zgłoszony do ZE',
     ),
     const _RealizationStageDefinition(
       status: 'subsidy_reported',

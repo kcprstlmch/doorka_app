@@ -27,7 +27,7 @@ class _DashboardPageState extends State<DashboardPage> {
   late Future<_DashboardData> _dashboardFuture;
   _CalendarDayKind _todayCalendarKind = _CalendarDayKind.off;
   bool _isCalendarConfigured = false;
-  String? _activeDashboardMeetingId;
+  final Map<int, _CalendarDayKind> _currentMonthDayKinds = {};
   List<String> _dashboardMeetingOrderIds = [];
   List<String> _dashboardContactOrderIds = [];
 
@@ -36,9 +36,6 @@ class _DashboardPageState extends State<DashboardPage> {
     super.initState();
     _dashboardFuture = _fetchDashboardData();
     _loadCalendarState();
-    _loadDashboardPinnedClientIds().then((ids) {
-      _dashboardPinnedClientIdsNotifier.value = ids;
-    });
     _loadDashboardOrderIds();
     _calendarLayoutRefreshNotifier.addListener(_loadCalendarState);
   }
@@ -54,11 +51,37 @@ class _DashboardPageState extends State<DashboardPage> {
     final today = DateTime(now.year, now.month, now.day);
     final kind = await _calendarDayKindForDate(today);
     final configured = await _isCurrentMonthCalendarConfigured();
+    final monthKinds = await _loadDashboardCurrentMonthKinds(today);
     if (!mounted) return;
     setState(() {
       _todayCalendarKind = kind;
       _isCalendarConfigured = configured;
+      _currentMonthDayKinds
+        ..clear()
+        ..addAll(monthKinds);
     });
+  }
+
+  Future<Map<int, _CalendarDayKind>> _loadDashboardCurrentMonthKinds(
+    DateTime date,
+  ) async {
+    final preferences = await _sharedPreferences();
+    final month = DateTime(date.year, date.month);
+    final raw = preferences.getString(_calendarLayoutPreferenceKeyFor(month));
+    final daysInMonth = DateTime(date.year, date.month + 1, 0).day;
+    final result = <int, _CalendarDayKind>{
+      for (var day = 1; day <= daysInMonth; day++) day: _CalendarDayKind.off,
+    };
+    if (raw == null || raw.isEmpty) return result;
+    try {
+      final decoded = Map<String, dynamic>.from(jsonDecode(raw));
+      for (final entry in decoded.entries) {
+        final day = int.tryParse(entry.key);
+        if (day == null || day < 1 || day > daysInMonth) continue;
+        result[day] = _calendarDayKindFromStoredValue(entry.value?.toString());
+      }
+    } catch (_) {}
+    return result;
   }
 
   Future<void> _loadDashboardOrderIds() async {
@@ -169,6 +192,29 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
+  void _updateDashboardClient(Client updatedClient) {
+    _dashboardFuture.then((data) {
+      if (!mounted) return;
+      final nextClients = data.clients
+          .map(
+            (client) => client.id == updatedClient.id ? updatedClient : client,
+          )
+          .where(_isActiveRealization)
+          .toList();
+      setState(() {
+        _dashboardFuture = Future.value(
+          _DashboardData(
+            contacts: data.contacts,
+            statsContacts: data.statsContacts,
+            clients: nextClients,
+            contactEvents: data.contactEvents,
+            leadSessions: data.leadSessions,
+          ),
+        );
+      });
+    });
+  }
+
   bool _isDashboardMeetingOnDay(Contact contact, DateTime day) {
     if (!_isCurrentOrUpcomingMeeting(contact) || contact.contactDate == null) {
       return false;
@@ -176,94 +222,49 @@ class _DashboardPageState extends State<DashboardPage> {
     return _isSameDay(contact.contactDate!, day);
   }
 
-  bool _isDashboardWeeklyFollowUp(
-    Contact contact,
-    DateTime weekStart,
-    DateTime nextWeekStart,
-  ) {
-    if (_isMeetingStatus(contact.status) ||
-        contact.contactNotification == null) {
-      return false;
-    }
-    final reminder = contact.contactNotification!;
-    return !reminder.isBefore(weekStart) && reminder.isBefore(nextWeekStart);
-  }
-
-  Future<void> _runDashboardMeetingAction(
-    Future<void> Function() action,
-  ) async {
-    await action();
-    if (!mounted) return;
-    setState(() => _activeDashboardMeetingId = null);
-    await _reload();
-  }
-
-  Future<void> _handleDashboardSold(Contact meeting) async {
-    await _runDashboardMeetingAction(
-      () => _sellUnprocessedMeeting(context, meeting),
-    );
-  }
-
-  Future<void> _handleDashboardNotSold(Contact meeting) async {
-    await _runDashboardMeetingAction(
-      () => _finishNotSoldMeetingFromDashboard(context, meeting),
-    );
-  }
-
-  Future<void> _handleDashboardPostponed(Contact meeting) async {
-    await _runDashboardMeetingAction(
-      () => _postponeUnprocessedMeetingWithPicker(context, meeting),
-    );
-  }
-
-  Future<void> _handleDashboardLost(Contact meeting) async {
-    await _runDashboardMeetingAction(
-      () => _deleteUnprocessedMeeting(context, meeting),
-    );
-  }
-
   Future<void> _deleteDashboardContact(Contact contact) async {
+    if (_isMeetingStatus(contact.status)) {
+      final removeFromStats = await _askRemoveMeetingFromStats(contact);
+      if (removeFromStats == null) return;
+      if (removeFromStats) {
+        await _setContactStatsCounting(contact: contact, countInStats: false);
+        _statsRefreshNotifier.value++;
+      }
+    }
     await _hideContactFromActiveWork(contact, 'Kontakt usunięty z dashboardu.');
     _reload();
   }
 
-  Future<void> _addDashboardContact() async {
-    final saved = await showAddContactSheet(
-      context,
-      initialStatus: 'contact',
-      addToMeetingDefault: true,
+  void _openDashboardMeetingsDay(DateTime day) {
+    _meetingsRequestedDayNotifier.value = DateTime(
+      day.year,
+      day.month,
+      day.day,
     );
-    if (saved == true) _reload();
+    _BottomNavController.maybeOf(context)?.jumpTo(2);
   }
 
-  Future<void> _reorderDashboardMeetings(
-    List<Contact> visibleContacts,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    final nextVisible = [...visibleContacts];
-    if (oldIndex < 0 || oldIndex >= nextVisible.length) return;
-    final targetIndex = newIndex.clamp(0, nextVisible.length - 1).toInt();
-    final movedContact = nextVisible.removeAt(oldIndex);
-    nextVisible.insert(targetIndex, movedContact);
-    final nextIds = nextVisible.map((contact) => contact.id).toList();
-    setState(() => _dashboardMeetingOrderIds = nextIds);
-    await _saveSavedOrderIds(_dashboardMeetingOrderPreferenceKey, nextIds);
-  }
-
-  Future<void> _reorderDashboardContacts(
-    List<Contact> visibleContacts,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    final nextVisible = [...visibleContacts];
-    if (oldIndex < 0 || oldIndex >= nextVisible.length) return;
-    final targetIndex = newIndex.clamp(0, nextVisible.length - 1).toInt();
-    final movedContact = nextVisible.removeAt(oldIndex);
-    nextVisible.insert(targetIndex, movedContact);
-    final nextIds = nextVisible.map((contact) => contact.id).toList();
-    setState(() => _dashboardContactOrderIds = nextIds);
-    await _saveSavedOrderIds(_dashboardContactOrderPreferenceKey, nextIds);
+  Future<bool?> _askRemoveMeetingFromStats(Contact meeting) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Usunąć ze statystyk?'),
+        content: Text(
+          'Czy spotkanie ${meeting.contactName.isEmpty ? '' : 'z ${meeting.contactName} '}ma zostać odjęte od statystyk?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Zostaw w statystykach'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: appDanger),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Usuń ze statystyk'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -297,8 +298,6 @@ class _DashboardPageState extends State<DashboardPage> {
           final today = DateTime.now();
           final todayOnly = DateTime(today.year, today.month, today.day);
           final tomorrowOnly = todayOnly.add(const Duration(days: 1));
-          final weekStart = _weekStart(today);
-          final nextWeekStart = weekStart.add(const Duration(days: 7));
           final todayMeetings =
               data.contacts
                   .where(
@@ -320,13 +319,18 @@ class _DashboardPageState extends State<DashboardPage> {
                   (a, b) =>
                       _compareContactsByDateAndTime(a, b, newestFirst: false),
                 );
-          final collectedContacts = data.contacts
+          final plannedContacts = data.contacts
               .where(
-                (contact) => _isDashboardWeeklyFollowUp(
-                  contact,
-                  weekStart,
-                  nextWeekStart,
-                ),
+                (contact) =>
+                    !_isMeetingStatus(contact.status) &&
+                    contact.status != 'signed_contract' &&
+                    contact.archivedAt == null &&
+                    contact.contactNotification != null &&
+                    !DateTime(
+                      contact.contactNotification!.year,
+                      contact.contactNotification!.month,
+                      contact.contactNotification!.day,
+                    ).isAfter(todayOnly),
               )
               .toList();
           final overdueMeetings = data.contacts.where((contact) {
@@ -338,38 +342,31 @@ class _DashboardPageState extends State<DashboardPage> {
           final pulseStats = _buildDashboardPulseStats(data);
           final showTodayMeetings =
               _todayCalendarKind == _CalendarDayKind.sales;
-          final dashboardMeetings = showTodayMeetings
-              ? _sortItemsBySavedOrder(
-                  todayMeetings,
-                  _dashboardMeetingOrderIds,
-                  (contact) => contact.id,
-                )
-              : _sortItemsBySavedOrder(
-                  tomorrowMeetings,
-                  _dashboardMeetingOrderIds,
-                  (contact) => contact.id,
-                );
-          final dashboardMeetingsTitle = showTodayMeetings
-              ? 'Umówione na dzisiaj'
-              : 'Umówione na jutro';
+          final dashboardMeetings = _sortItemsBySavedOrder(
+            showTodayMeetings ? todayMeetings : tomorrowMeetings,
+            _dashboardMeetingOrderIds,
+            (contact) => contact.id,
+          );
+          const dashboardMeetingsTitle = 'Umówione spotkania';
+          final dashboardMeetingsDay = showTodayMeetings
+              ? todayOnly
+              : tomorrowOnly;
           final dashboardMeetingsEmptyText = showTodayMeetings
               ? 'Brak umówionych spotkań na dzisiaj.'
               : 'Brak umówionych spotkań na jutro.';
-          Contact? activeMeeting;
-          for (final meeting in todayMeetings) {
-            if (meeting.id == _activeDashboardMeetingId) {
-              activeMeeting = meeting;
-              break;
-            }
-          }
+          plannedContacts.sort(
+            (a, b) => (b.createdAt ?? DateTime(1900)).compareTo(
+              a.createdAt ?? DateTime(1900),
+            ),
+          );
           final dashboardContacts = _sortItemsBySavedOrder(
-            collectedContacts,
+            plannedContacts,
             _dashboardContactOrderIds,
             (contact) => contact.id,
           );
-          final activeRealizationsCount = data.clients
+          final activeRealizations = data.clients
               .where(_isActiveRealization)
-              .length;
+              .toList();
 
           return RefreshIndicator(
             onRefresh: _reload,
@@ -377,30 +374,48 @@ class _DashboardPageState extends State<DashboardPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 96),
               children: [
+                const SizedBox(height: 16),
                 _DashboardBodyPadding(
-                  child: _DashboardQuickActionsTile(
-                    dayKind: _todayCalendarKind,
-                    calendarConfigured: _isCalendarConfigured,
-                    activeMeeting: activeMeeting,
-                    nextMeeting: todayMeetings.isEmpty
-                        ? null
-                        : todayMeetings.first,
-                    todayMeetingCount: todayMeetings.length,
-                    todayScheduledCount: pulseStats.today.value,
-                    todaySecondaryCount: pulseStats.today.secondaryValue,
-                    onAddContact: _addDashboardContact,
-                    onSold: activeMeeting == null
-                        ? null
-                        : () => _handleDashboardSold(activeMeeting!),
-                    onNotSold: activeMeeting == null
-                        ? null
-                        : () => _handleDashboardNotSold(activeMeeting!),
-                    onPostpone: activeMeeting == null
-                        ? null
-                        : () => _handleDashboardPostponed(activeMeeting!),
-                    onLost: activeMeeting == null
-                        ? null
-                        : () => _handleDashboardLost(activeMeeting!),
+                  child: _isCalendarConfigured
+                      ? _DashboardPulseTile(stats: pulseStats)
+                      : const _DashboardCalendarNotConfiguredTile(),
+                ),
+                const SizedBox(height: 16),
+                _DashboardBodyPadding(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () =>
+                            _openDashboardMeetingsDay(dashboardMeetingsDay),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _DashboardSectionTitle(
+                                  dashboardMeetingsTitle,
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                                color: appTextSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _DashboardList(
+                        title: dashboardMeetingsTitle,
+                        emptyText: dashboardMeetingsEmptyText,
+                        contacts: dashboardMeetings,
+                        onDelete: _deleteDashboardContact,
+                        onContactChanged: _updateDashboardContact,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -408,110 +423,48 @@ class _DashboardPageState extends State<DashboardPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (showTodayMeetings) ...[
-                        _DashboardSectionTitle(dashboardMeetingsTitle),
-                        const SizedBox(height: 6),
-                      ],
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () =>
+                            _BottomNavController.maybeOf(context)?.jumpTo(1),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _DashboardSectionTitle(
+                                  'Dzisiaj do zrobienia',
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                                color: appTextSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       _DashboardList(
-                        title: dashboardMeetingsTitle,
-                        emptyText: dashboardMeetingsEmptyText,
-                        contacts: dashboardMeetings,
-                        activeMeetingId: _activeDashboardMeetingId,
-                        onToggleActiveMeeting: (meeting) {
-                          setState(() {
-                            _activeDashboardMeetingId =
-                                _activeDashboardMeetingId == meeting.id
-                                ? null
-                                : meeting.id;
-                          });
-                        },
+                        title: 'Dzisiaj do zrobienia',
+                        emptyText: 'Brak zaplanowanych kontaktów na dzisiaj.',
+                        contacts: dashboardContacts,
+                        leadingIcon: Icons.groups_outlined,
                         onDelete: _deleteDashboardContact,
                         onContactChanged: _updateDashboardContact,
-                        onReorder: (oldIndex, newIndex) =>
-                            _reorderDashboardMeetings(
-                              dashboardMeetings,
-                              oldIndex,
-                              newIndex,
-                            ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
                 _DashboardBodyPadding(
-                  child: _isCalendarConfigured
-                      ? _DashboardPulseTile(stats: pulseStats)
-                      : const _DashboardCalendarNotConfiguredTile(),
-                ),
-                ValueListenableBuilder<Set<String>>(
-                  valueListenable: _dashboardPinnedClientIdsNotifier,
-                  builder: (context, pinnedClientIds, _) {
-                    final pinnedClients = data.clients
-                        .where(
-                          (client) =>
-                              pinnedClientIds.contains(client.id) &&
-                              _isActiveRealization(client),
-                        )
-                        .toList();
-                    if (pinnedClients.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-
-                    return Column(
-                      children: [
-                        const SizedBox(height: 16),
-                        _DashboardBodyPadding(
-                          child: Column(
-                            children: [
-                              for (final client in pinnedClients)
-                                _ClientTile(
-                                  key: ValueKey(
-                                    'dashboard-pinned-${client.id}',
-                                  ),
-                                  client: client,
-                                  onClientChanged: (_) => unawaited(_reload()),
-                                  onClientRemoved: (_) => unawaited(_reload()),
-                                  onRestoredToMeeting: () =>
-                                      unawaited(_reload()),
-                                  pinnedToDashboard: true,
-                                  onToggleDashboardPin: () async {
-                                    final nextIds = {
-                                      ..._dashboardPinnedClientIdsNotifier
-                                          .value,
-                                    }..remove(client.id);
-                                    await _saveDashboardPinnedClientIds(
-                                      nextIds,
-                                    );
-                                  },
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                _DashboardBodyPadding(
-                  child: _DashboardList(
-                    title: 'Kontakty na ten tydzień',
-                    emptyText: 'Brak ostatnio dodanych kontaktów',
-                    contacts: dashboardContacts,
-                    leadingIcon: Icons.groups_outlined,
-                    onDelete: _deleteDashboardContact,
-                    onContactChanged: _updateDashboardContact,
-                    onReorder: (oldIndex, newIndex) =>
-                        _reorderDashboardContacts(
-                          dashboardContacts,
-                          oldIndex,
-                          newIndex,
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _DashboardBodyPadding(
-                  child: _DashboardRealizationsTile(
-                    count: activeRealizationsCount,
+                  child: _DashboardRealizationsSection(
+                    clients: activeRealizations,
+                    onOpen: () =>
+                        _BottomNavController.maybeOf(context)?.jumpTo(3),
+                    onRefresh: _reload,
+                    onClientChanged: _updateDashboardClient,
                   ),
                 ),
               ],
@@ -539,16 +492,9 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return _DashboardPulseStats(
       dayType: dayType,
-      primaryLabel:
-          (_todayCalendarKind == _CalendarDayKind.sales ||
-              _todayCalendarKind == _CalendarDayKind.mixed)
+      primaryLabel: (_todayCalendarKind == _CalendarDayKind.sales)
           ? 'Odbyte spotkania'
           : 'Umówione spotkania',
-      secondaryLabel:
-          (_todayCalendarKind == _CalendarDayKind.sales ||
-              _todayCalendarKind == _CalendarDayKind.mixed)
-          ? 'Spisane umowy'
-          : 'Zebrane kontakty',
       today: _pulseMetricForPeriod(data, todayStart, tomorrowStart),
       week: _pulseMetricForPeriod(data, thisWeekStart, nextWeekStart),
       month: _pulseMetricForPeriod(data, thisMonthStart, nextMonthStart),
@@ -560,22 +506,54 @@ class _DashboardPageState extends State<DashboardPage> {
     DateTime start,
     DateTime end,
   ) {
-    if (_todayCalendarKind == _CalendarDayKind.sales ||
-        _todayCalendarKind == _CalendarDayKind.mixed) {
-      return _DashboardPulseMetric(
-        value: _eventsInPeriod(data, start, end, {
-          'meeting_not_sold',
-          'meeting_missed',
-          'contract_signed',
-        }),
-        secondaryValue: _eventsInPeriod(data, start, end, {'contract_signed'}),
-      );
-    }
-
+    final tracksCompleted = _todayCalendarKind == _CalendarDayKind.sales;
     return _DashboardPulseMetric(
-      value: _scheduledMeetingsInPeriod(data, start, end),
-      secondaryValue: _eventsInPeriod(data, start, end, {'contact_created'}),
+      value: tracksCompleted
+          ? _eventsInPeriod(data, start, end, {
+              'meeting_not_sold',
+              'contract_signed',
+            })
+          : _scheduledMeetingsInPeriod(data, start, end),
+      secondaryValue: tracksCompleted
+          ? _workdayGoalForPeriod(
+              start,
+              end,
+              kinds: const {_CalendarDayKind.sales, _CalendarDayKind.mixed},
+              dailyGoal: 4,
+            )
+          : _workdayGoalForPeriod(
+              start,
+              end,
+              kinds: const {_CalendarDayKind.lead, _CalendarDayKind.mixed},
+              dailyGoal: 9,
+            ),
     );
+  }
+
+  int _workdayGoalForPeriod(
+    DateTime start,
+    DateTime end, {
+    required Set<_CalendarDayKind> kinds,
+    required int dailyGoal,
+  }) {
+    var days = 0;
+    for (
+      var day = DateTime(start.year, start.month, start.day);
+      day.isBefore(end);
+      day = day.add(const Duration(days: 1))
+    ) {
+      final kind = _calendarKindForLoadedDate(day);
+      if (kinds.contains(kind)) days++;
+    }
+    return days * dailyGoal;
+  }
+
+  _CalendarDayKind _calendarKindForLoadedDate(DateTime date) {
+    final now = DateTime.now();
+    if (date.year != now.year || date.month != now.month) {
+      return _CalendarDayKind.off;
+    }
+    return _currentMonthDayKinds[date.day] ?? _CalendarDayKind.off;
   }
 
   int _scheduledMeetingsInPeriod(
@@ -583,10 +561,44 @@ class _DashboardPageState extends State<DashboardPage> {
     DateTime start,
     DateTime end,
   ) {
-    final scheduled = _eventsInPeriod(data, start, end, {
-      'meeting_scheduled',
-      'meeting_rescheduled',
-    });
+    final scheduledEventContactIds = data.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              {
+                'meeting_scheduled',
+                'meeting_rescheduled',
+              }.contains(event.eventType),
+        )
+        .map((event) => event.contactId)
+        .toSet();
+    final scheduledContactIds = data.statsContacts
+        .where(
+          (contact) =>
+              !_isContactExcludedFromStatsByEvents(
+                contact,
+                data.contactEvents,
+              ) &&
+              _isStatsScheduledMeetingRecord(contact) &&
+              !scheduledEventContactIds.contains(contact.id) &&
+              _isDateInPeriod(contact.createdAt, start, end),
+        )
+        .map((contact) => contact.id)
+        .toSet();
+    final scheduled =
+        scheduledContactIds.length +
+        data.contactEvents
+            .where(
+              (event) =>
+                  _contactEventCountsInStats(event) &&
+                  {
+                    'meeting_scheduled',
+                    'meeting_rescheduled',
+                  }.contains(event.eventType) &&
+                  !scheduledContactIds.contains(event.contactId) &&
+                  _isDateInPeriod(event.createdAt, start, end),
+            )
+            .length;
     final removed = _eventsInPeriod(data, start, end, {
       'meeting_returned_to_contact',
     });
@@ -604,9 +616,30 @@ class _DashboardPageState extends State<DashboardPage> {
           (event) =>
               _contactEventCountsInStats(event) &&
               eventTypes.contains(event.eventType) &&
-              _isDateInPeriod(event.createdAt, start, end),
+              _isDateInPeriod(
+                _eventDateForDashboardStats(data, event),
+                start,
+                end,
+              ),
         )
         .length;
+  }
+
+  DateTime? _eventDateForDashboardStats(
+    _DashboardData data,
+    ContactEvent event,
+  ) {
+    final metadataDate = DateTime.tryParse(
+      event.metadata['contact_date']?.toString() ?? '',
+    );
+    if (metadataDate != null) return metadataDate;
+
+    for (final contact in data.statsContacts) {
+      if (contact.id == event.contactId && contact.contactDate != null) {
+        return contact.contactDate;
+      }
+    }
+    return event.createdAt;
   }
 
   bool _isDateInPeriod(DateTime? date, DateTime start, DateTime end) {
@@ -653,362 +686,10 @@ class _DashboardSectionTitle extends StatelessWidget {
   }
 }
 
-class _DashboardQuickActionsTile extends StatelessWidget {
-  const _DashboardQuickActionsTile({
-    required this.dayKind,
-    required this.calendarConfigured,
-    required this.activeMeeting,
-    required this.nextMeeting,
-    required this.todayMeetingCount,
-    required this.todayScheduledCount,
-    required this.todaySecondaryCount,
-    required this.onAddContact,
-    required this.onSold,
-    required this.onNotSold,
-    required this.onPostpone,
-    required this.onLost,
-  });
-
-  final _CalendarDayKind dayKind;
-  final bool calendarConfigured;
-  final Contact? activeMeeting;
-  final Contact? nextMeeting;
-  final int todayMeetingCount;
-  final int todayScheduledCount;
-  final int todaySecondaryCount;
-  final VoidCallback onAddContact;
-  final VoidCallback? onSold;
-  final VoidCallback? onNotSold;
-  final VoidCallback? onPostpone;
-  final VoidCallback? onLost;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        height: 245,
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.black,
-            border: Border.all(color: appBorderStrong),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Image.asset(
-                  'assets/images/active-lead-session-bg.webp',
-                  fit: BoxFit.cover,
-                ),
-              ),
-              Positioned.fill(
-                child: Container(color: Colors.black.withValues(alpha: 0.74)),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 60, 10, 40),
-                child: _DashboardDayTileContent(
-                  dayKind: dayKind,
-                  calendarConfigured: calendarConfigured,
-                  activeMeeting: activeMeeting,
-                  nextMeeting: nextMeeting,
-                  todayMeetingCount: todayMeetingCount,
-                  todayScheduledCount: todayScheduledCount,
-                  todaySecondaryCount: todaySecondaryCount,
-                  onAddContact: onAddContact,
-                  onSold: onSold,
-                  onNotSold: onNotSold,
-                  onPostpone: onPostpone,
-                  onLost: onLost,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DashboardDayTileContent extends StatelessWidget {
-  const _DashboardDayTileContent({
-    required this.dayKind,
-    required this.calendarConfigured,
-    required this.activeMeeting,
-    required this.nextMeeting,
-    required this.todayMeetingCount,
-    required this.todayScheduledCount,
-    required this.todaySecondaryCount,
-    required this.onAddContact,
-    required this.onSold,
-    required this.onNotSold,
-    required this.onPostpone,
-    required this.onLost,
-  });
-
-  final _CalendarDayKind dayKind;
-  final bool calendarConfigured;
-  final Contact? activeMeeting;
-  final Contact? nextMeeting;
-  final int todayMeetingCount;
-  final int todayScheduledCount;
-  final int todaySecondaryCount;
-  final VoidCallback onAddContact;
-  final VoidCallback? onSold;
-  final VoidCallback? onNotSold;
-  final VoidCallback? onPostpone;
-  final VoidCallback? onLost;
-
-  String _meetingTime(Contact meeting) {
-    final time = meeting.contactTime.trim();
-    if (time.length >= 5) return time.substring(0, 5);
-    return time.isEmpty ? '--:--' : time;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!calendarConfigured) {
-      return const _DashboardDayMessage(
-        title: 'Skonfiguruj kalendarz pracy',
-        subtitle:
-            'Ustaw kalendarz, żeby Dashboard wiedział, co robisz dzisiaj.',
-      );
-    }
-
-    if (dayKind == _CalendarDayKind.off || dayKind == _CalendarDayKind.empty) {
-      return const _DashboardDayMessage(
-        title: 'Dzisiaj dzień wolny',
-        subtitle: 'Odpocznij spokojnie. Praca wróci w kolejnym dniu roboczym.',
-      );
-    }
-
-    if (dayKind == _CalendarDayKind.lead) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 300),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Dzisiaj leadowanie',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  height: 1.05,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '$todayScheduledCount umówionych • $todaySecondaryCount kontaktów',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: 190,
-                child: _DashboardQuickActionButton(
-                  label: 'Dodaj kontakt',
-                  icon: Icons.person_add_alt_1_outlined,
-                  onPressed: onAddContact,
-                  backgroundColor: const Color(0xFFCFE9D6),
-                  foregroundColor: const Color(0xFF1E6B36),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (activeMeeting != null) {
-      return Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 330),
-          child: Row(
-            children: [
-              Expanded(
-                child: _DashboardQuickActionButton(
-                  label: 'Spisana umowa',
-                  icon: Icons.check_circle_outline,
-                  onPressed: onSold,
-                  backgroundColor: const Color(0xFFCFE9D6),
-                  foregroundColor: const Color(0xFF1E6B36),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _DashboardQuickActionButton(
-                  label: 'Nie sprzedane',
-                  icon: Icons.warning_amber_rounded,
-                  onPressed: onNotSold,
-                  backgroundColor: const Color(0xFFF7E7AE),
-                  foregroundColor: const Color(0xFF755400),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _DashboardQuickActionButton(
-                  label: 'Przełożone',
-                  icon: Icons.redo_rounded,
-                  onPressed: onPostpone,
-                  backgroundColor: const Color(0xFFCFE0F4),
-                  foregroundColor: const Color(0xFF1D5E9D),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: _DashboardQuickActionButton(
-                  label: 'Spad',
-                  icon: Icons.close_rounded,
-                  onPressed: onLost,
-                  backgroundColor: const Color(0xFFF1CACA),
-                  foregroundColor: const Color(0xFF9E2B2B),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final meeting = nextMeeting;
-    if (meeting == null) {
-      return const _DashboardDayMessage(
-        title: 'Dzisiaj spotkania',
-        subtitle: 'Nie masz jeszcze spotkania na dzisiaj.',
-      );
-    }
-
-    return _DashboardDayMessage(
-      title: 'Dzisiaj spotkania',
-      subtitle:
-          'Najbliższe: ${_meetingTime(meeting)} • ${meeting.contactName.isEmpty ? 'Bez nazwy' : meeting.contactName}',
-      footer: '$todayMeetingCount spotkań na dzisiaj',
-    );
-  }
-}
-
-class _DashboardDayMessage extends StatelessWidget {
-  const _DashboardDayMessage({
-    required this.title,
-    required this.subtitle,
-    this.footer,
-  });
-
-  final String title;
-  final String subtitle;
-  final String? footer;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                height: 1.05,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                height: 1.18,
-              ),
-            ),
-            if (footer != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                footer!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DashboardQuickActionButton extends StatelessWidget {
-  const _DashboardQuickActionButton({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-    required this.backgroundColor,
-    required this.foregroundColor,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final Color backgroundColor;
-  final Color foregroundColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(58),
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      onPressed: onPressed,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: foregroundColor),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                height: 1.05,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _DashboardPulseStats {
   const _DashboardPulseStats({
     required this.dayType,
     required this.primaryLabel,
-    required this.secondaryLabel,
     required this.today,
     required this.week,
     required this.month,
@@ -1016,7 +697,6 @@ class _DashboardPulseStats {
 
   final String dayType;
   final String primaryLabel;
-  final String secondaryLabel;
   final _DashboardPulseMetric today;
   final _DashboardPulseMetric week;
   final _DashboardPulseMetric month;
@@ -1032,34 +712,73 @@ class _DashboardPulseMetric {
   final int secondaryValue;
 }
 
-class _DashboardRealizationsTile extends StatelessWidget {
-  const _DashboardRealizationsTile({required this.count});
+class _DashboardRealizationsSection extends StatelessWidget {
+  const _DashboardRealizationsSection({
+    required this.clients,
+    required this.onOpen,
+    required this.onRefresh,
+    required this.onClientChanged,
+  });
 
-  final int count;
+  final List<Client> clients;
+  final VoidCallback onOpen;
+  final Future<void> Function() onRefresh;
+  final ValueChanged<Client> onClientChanged;
 
   @override
   Widget build(BuildContext context) {
-    final hasRealizations = count > 0;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(5),
-      decoration: appPixelPanelDecoration(),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              hasRealizations ? 'Realizacji' : 'Nie ma realizacji w tym czasie',
-              style: const TextStyle(color: appTextSecondary, fontSize: 13),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                Expanded(child: _DashboardSectionTitle('Realizacje')),
+                const Icon(
+                  Icons.chevron_right,
+                  size: 18,
+                  color: appTextSecondary,
+                ),
+              ],
             ),
           ),
-          if (hasRealizations)
-            Text(
-              count.toString(),
-              style: const TextStyle(color: appTextSecondary, fontSize: 13),
+        ),
+        const SizedBox(height: 6),
+        if (clients.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: appPixelPanelDecoration(),
+            child: const Text(
+              'Brak realizacji w trakcie',
+              style: TextStyle(color: appTextSecondary, fontSize: 13),
             ),
-        ],
-      ),
+          )
+        else
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(5),
+            decoration: appPixelPanelDecoration(),
+            child: Column(
+              children: [
+                for (var index = 0; index < clients.length; index++) ...[
+                  if (index > 0) const Divider(height: 10, color: appBorder),
+                  _ClientTile(
+                    key: ValueKey('dashboard-realization-${clients[index].id}'),
+                    client: clients[index],
+                    onClientChanged: onClientChanged,
+                    onClientRemoved: (_) => unawaited(onRefresh()),
+                    onRestoredToMeeting: () {},
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1097,7 +816,6 @@ class _DashboardPulseTile extends StatelessWidget {
           _DashboardPulsePrimary(
             label: stats.primaryLabel,
             value: stats.today.value,
-            secondaryLabel: stats.secondaryLabel,
             secondaryValue: stats.today.secondaryValue,
           ),
           const SizedBox(height: 10),
@@ -1130,13 +848,11 @@ class _DashboardPulsePrimary extends StatelessWidget {
   const _DashboardPulsePrimary({
     required this.label,
     required this.value,
-    required this.secondaryLabel,
     required this.secondaryValue,
   });
 
   final String label;
   final int value;
-  final String secondaryLabel;
   final int secondaryValue;
 
   @override
@@ -1173,8 +889,17 @@ class _DashboardPulsePrimary extends StatelessWidget {
               ],
             ),
           ),
-          Container(width: 1, height: 42, color: appBorderStrong),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
+          const Text(
+            '/',
+            style: TextStyle(
+              color: appTextSecondary,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
+          const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -1188,10 +913,10 @@ class _DashboardPulsePrimary extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                secondaryLabel,
+              const Text(
+                'Cel',
                 textAlign: TextAlign.right,
-                style: const TextStyle(
+                style: TextStyle(
                   color: appTextSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
@@ -1223,26 +948,69 @@ class _DashboardPulseMini extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: appInsetPanelDecoration(),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: appTextSecondary,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: appTextSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value.toString(),
+                  style: const TextStyle(
+                    color: appTextPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(
-            '$value / $secondaryValue',
-            style: const TextStyle(
-              color: appTextPrimary,
-              fontSize: 14,
+          const SizedBox(width: 8),
+          const Text(
+            '/',
+            style: TextStyle(
+              color: appTextSecondary,
+              fontSize: 18,
               fontWeight: FontWeight.w900,
+              height: 1,
             ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                secondaryValue.toString(),
+                style: const TextStyle(
+                  color: appTextPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(height: 3),
+              const Text(
+                'Cel',
+                style: TextStyle(
+                  color: appTextSecondary,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  height: 1,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1257,10 +1025,7 @@ class _DashboardList extends StatelessWidget {
     required this.contacts,
     required this.onDelete,
     this.onContactChanged,
-    this.activeMeetingId,
-    this.onToggleActiveMeeting,
     this.leadingIcon,
-    this.onReorder,
   });
 
   final String title;
@@ -1268,10 +1033,7 @@ class _DashboardList extends StatelessWidget {
   final List<Contact> contacts;
   final ValueChanged<Contact> onDelete;
   final ValueChanged<Contact>? onContactChanged;
-  final String? activeMeetingId;
-  final ValueChanged<Contact>? onToggleActiveMeeting;
   final IconData? leadingIcon;
-  final ReorderCallback? onReorder;
 
   @override
   Widget build(BuildContext context) {
@@ -1289,7 +1051,7 @@ class _DashboardList extends StatelessWidget {
                 style: const TextStyle(color: appTextSecondary),
               ),
             )
-          else if (onReorder == null)
+          else
             for (var index = 0; index < contacts.length; index++) ...[
               if (index > 0)
                 const Divider(height: 10, thickness: 1, color: appBorder),
@@ -1298,47 +1060,8 @@ class _DashboardList extends StatelessWidget {
                 onDelete: () => onDelete(contacts[index]),
                 onContactChanged: onContactChanged,
                 canDelete: true,
-                meetingActive: contacts[index].id == activeMeetingId,
-                onToggleMeetingActive: onToggleActiveMeeting == null
-                    ? null
-                    : () => onToggleActiveMeeting!(contacts[index]),
               ),
-            ]
-          else
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              onReorderItem: onReorder!,
-              proxyDecorator: _reorderProxyDecorator,
-              itemCount: contacts.length,
-              itemBuilder: (context, index) {
-                final contact = contacts[index];
-                return Stack(
-                  key: ValueKey('dashboard-reorder-${contact.id}'),
-                  children: [
-                    _RecentContactTile(
-                      contact: contact,
-                      onDelete: () => onDelete(contact),
-                      onContactChanged: onContactChanged,
-                      canDelete: true,
-                      meetingActive: contact.id == activeMeetingId,
-                      onToggleMeetingActive: onToggleActiveMeeting == null
-                          ? null
-                          : () => onToggleActiveMeeting!(contact),
-                    ),
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: ReorderableDragStartListener(
-                        index: index,
-                        child: const _ReorderDragHandle(),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+            ],
         ],
       ),
     );
@@ -1351,16 +1074,12 @@ class _RecentContactTile extends StatefulWidget {
     required this.onDelete,
     this.onContactChanged,
     this.canDelete = true,
-    this.meetingActive = false,
-    this.onToggleMeetingActive,
   });
 
   final Contact contact;
   final VoidCallback onDelete;
   final ValueChanged<Contact>? onContactChanged;
   final bool canDelete;
-  final bool meetingActive;
-  final VoidCallback? onToggleMeetingActive;
 
   @override
   State<_RecentContactTile> createState() => _RecentContactTileState();
@@ -1402,15 +1121,6 @@ class _RecentContactTileState extends State<_RecentContactTile> {
     final tile = _ContactDashboardTileContent(
       contact: contact,
       trailingText: trailingText,
-      trailingActionIcon: isMeeting && widget.onToggleMeetingActive != null
-          ? (widget.meetingActive
-                ? Icons.stop_rounded
-                : Icons.play_arrow_rounded)
-          : null,
-      trailingActionTooltip: widget.meetingActive
-          ? 'Zakończ rozliczanie'
-          : 'Rozlicz spotkanie',
-      onTrailingAction: widget.onToggleMeetingActive,
     );
 
     return LayoutBuilder(
@@ -1505,16 +1215,10 @@ class _ContactDashboardTileContent extends StatelessWidget {
   const _ContactDashboardTileContent({
     required this.contact,
     required this.trailingText,
-    this.trailingActionIcon,
-    this.trailingActionTooltip,
-    this.onTrailingAction,
   });
 
   final Contact contact;
   final String trailingText;
-  final IconData? trailingActionIcon;
-  final String? trailingActionTooltip;
-  final VoidCallback? onTrailingAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1565,32 +1269,6 @@ class _ContactDashboardTileContent extends StatelessWidget {
                 child: _DashboardContactText(contact: contact),
               ),
             ),
-            if (isMeeting &&
-                trailingActionIcon != null &&
-                onTrailingAction != null) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 15,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: IconButton(
-                      tooltip: trailingActionTooltip,
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      onPressed: onTrailingAction,
-                      icon: Icon(
-                        trailingActionIcon,
-                        color: const Color(0xFF1E6B36),
-                        size: 26,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
             if (!isMeeting && trailingText.isNotEmpty) ...[
               const SizedBox(width: 8),
               Text(
@@ -1599,26 +1277,6 @@ class _ContactDashboardTileContent extends StatelessWidget {
                   color: appBrand,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-            if (!isMeeting &&
-                trailingActionIcon != null &&
-                onTrailingAction != null) ...[
-              const SizedBox(width: 4),
-              SizedBox(
-                width: 34,
-                height: 34,
-                child: IconButton(
-                  tooltip: trailingActionTooltip,
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  onPressed: onTrailingAction,
-                  icon: Icon(
-                    trailingActionIcon,
-                    color: appTextPrimary,
-                    size: 24,
-                  ),
                 ),
               ),
             ],
@@ -1639,6 +1297,7 @@ class _DashboardContactText extends StatelessWidget {
     final subtitle = _dashboardContactSubtitle(context, contact);
     final isMeeting = _isMeetingStatus(contact.status);
     final city = isMeeting ? _addressCity(contact.address) : '';
+    final qualityStars = _contactQualityStarsFromRaw(contact.contactQuality);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1658,6 +1317,25 @@ class _DashboardContactText extends StatelessWidget {
                 ),
               ),
             ),
+            if (qualityStars > 0) ...[
+              const SizedBox(width: 5),
+              _ContactQualityStars(
+                value: qualityStars,
+                size: 13,
+                showEmptyStars: false,
+              ),
+            ],
+            if (!isMeeting && contact.contactNotification != null) ...[
+              const SizedBox(width: 6),
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: appDanger,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
             if (city.isNotEmpty) ...[
               const SizedBox(width: 6),
               Container(width: 1, height: 14, color: appBorderStrong),

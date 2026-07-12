@@ -161,6 +161,9 @@ bool _isCurrentOrUpcomingMeeting(Contact contact) {
       contact.status == 'signed_contract') {
     return false;
   }
+  if (contact.status == 'meeting_done') {
+    return contact.archivedAt == null;
+  }
   return !_isUnprocessedMeeting(contact);
 }
 
@@ -195,6 +198,83 @@ List<ContactEvent> _contactEventsFromSupabaseData(Object? data) {
 
 bool _contactEventCountsInStats(ContactEvent event) {
   return event.metadata['count_in_stats'] != false;
+}
+
+bool _isStatsScheduledMeetingRecord(Contact contact) {
+  if (contact.contactDate == null) return false;
+  if (_isMeetingStatus(contact.status)) return true;
+  return contact.contactTime.trim().isNotEmpty ||
+      contact.contactQuality.trim().isNotEmpty;
+}
+
+bool _isContactExcludedFromStatsByEvents(
+  Contact contact,
+  List<ContactEvent> events,
+) {
+  final eventType = _isStatsScheduledMeetingRecord(contact)
+      ? 'meeting_scheduled'
+      : 'contact_created';
+  final matchingEvents =
+      events
+          .where(
+            (event) =>
+                event.contactId == contact.id && event.eventType == eventType,
+          )
+          .toList()
+        ..sort((a, b) {
+          final aDate = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final bDate = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+          return bDate.compareTo(aDate);
+        });
+  if (matchingEvents.isEmpty) return false;
+  return !_contactEventCountsInStats(matchingEvents.first);
+}
+
+Future<void> _setContactStatsCounting({
+  required Contact contact,
+  required bool countInStats,
+}) async {
+  final eventType = _isStatsScheduledMeetingRecord(contact)
+      ? 'meeting_scheduled'
+      : 'contact_created';
+  try {
+    final data = await _supabase
+        .from('contact_events')
+        .select()
+        .eq('contact_id', contact.id)
+        .eq('event_type', eventType)
+        .order('created_at', ascending: false)
+        .limit(1);
+    if (data.isNotEmpty) {
+      final event = ContactEvent.fromMap(Map<String, dynamic>.from(data.first));
+      await _supabase
+          .from('contact_events')
+          .update({
+            'metadata': {
+              ...event.metadata,
+              'count_in_stats': countInStats,
+              'contact_date': contact.contactDate?.toIso8601String(),
+              'contact_time': contact.contactTime,
+            },
+          })
+          .eq('id', event.id);
+      return;
+    }
+  } catch (_) {}
+
+  await _logContactEvent(
+    contact: contact,
+    eventType: eventType,
+    eventNote: eventType == 'meeting_scheduled'
+        ? 'Ustawiono liczenie spotkania w statystykach.'
+        : 'Ustawiono liczenie kontaktu w statystykach.',
+    metadata: {
+      'status': contact.status,
+      'contact_date': contact.contactDate?.toIso8601String(),
+      'contact_time': contact.contactTime,
+      'count_in_stats': countInStats,
+    },
+  );
 }
 
 Future<void> _logContactEvent({
@@ -320,11 +400,14 @@ Future<List<Contact>> _movePostponedMeetingsToTomorrow(
 }
 
 const _notSoldReasons = [
-  'Cena',
-  'Brak osoby decyzyjnej',
+  'Otwarty',
+  'Brak osób decyzyjnych',
   'Nie teraz',
-  'Czeka na decyzję',
-  'Inne',
+  'BZK',
+  'Brak kontaktu',
+  'BMM',
+  'ABC',
+  'Niezainteresowane',
 ];
 
 ContactStatus _statusByValue(String value) {
@@ -712,41 +795,6 @@ Future<void> _callPhone(BuildContext context, String phone) async {
 
 String _normalizePhone(String phone) {
   return phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
-}
-
-Future<String> _businessCardSmsText() async {
-  final preferences = await _sharedPreferences();
-  final saved = preferences.getString(_businessCardSmsPreferenceKey)?.trim();
-  return saved == null || saved.isEmpty ? _defaultBusinessCardSms : saved;
-}
-
-Future<void> _openSmsComposer(
-  BuildContext context, {
-  required String phone,
-  required String message,
-}) async {
-  if (phone.trim().isEmpty) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('Ten kontakt nie ma numeru telefonu.')),
-      );
-    return;
-  }
-
-  final uri = Uri(
-    scheme: 'sms',
-    path: _normalizePhone(phone),
-    queryParameters: {'body': message},
-  );
-  final launched = await launchUrl(uri);
-  if (launched || !context.mounted) return;
-
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      const SnackBar(content: Text('Nie udało się otworzyć wiadomości SMS.')),
-    );
 }
 
 Future<void> _openMap(BuildContext context, String address) async {

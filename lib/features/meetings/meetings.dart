@@ -12,7 +12,6 @@ class _MeetingsPageState extends State<MeetingsPage> {
   List<Contact> _meetingsCache = [];
   int _meetingTilesResetSignal = 0;
   DateTime? _selectedMeetingDay;
-  _CalendarDayKind _todayCalendarKind = _CalendarDayKind.off;
   List<String> _meetingOrderIds = [];
 
   @override
@@ -20,23 +19,25 @@ class _MeetingsPageState extends State<MeetingsPage> {
     super.initState();
     _meetingsFuture = _fetchMeetings();
     _loadMeetingOrderIds();
-    _loadTodayCalendarKind();
-    _calendarLayoutRefreshNotifier.addListener(_loadTodayCalendarKind);
+    _meetingsRequestedDayNotifier.addListener(_applyRequestedMeetingDay);
   }
 
   @override
   void dispose() {
-    _calendarLayoutRefreshNotifier.removeListener(_loadTodayCalendarKind);
+    _meetingsRequestedDayNotifier.removeListener(_applyRequestedMeetingDay);
     super.dispose();
   }
 
-  Future<void> _loadTodayCalendarKind() async {
-    final now = DateTime.now();
-    final kind = await _calendarDayKindForDate(
-      DateTime(now.year, now.month, now.day),
-    );
-    if (!mounted) return;
-    setState(() => _todayCalendarKind = kind);
+  void _applyRequestedMeetingDay() {
+    final requestedDay = _meetingsRequestedDayNotifier.value;
+    if (requestedDay == null || !mounted) return;
+    setState(() {
+      _selectedMeetingDay = DateTime(
+        requestedDay.year,
+        requestedDay.month,
+        requestedDay.day,
+      );
+    });
   }
 
   Future<void> _loadMeetingOrderIds() async {
@@ -44,12 +45,14 @@ class _MeetingsPageState extends State<MeetingsPage> {
     if (!mounted) return;
     setState(() {
       _meetingOrderIds = ids;
-      _meetingsCache = _sortItemsBySavedOrder(
-        _meetingsCache,
-        ids,
-        (meeting) => meeting.id,
-      );
-      _meetingsFuture = Future.value(_meetingsCache);
+      if (_meetingsCache.isNotEmpty) {
+        _meetingsCache = _sortItemsBySavedOrder(
+          _meetingsCache,
+          ids,
+          (meeting) => meeting.id,
+        );
+        _meetingsFuture = Future.value(_meetingsCache);
+      }
     });
   }
 
@@ -69,7 +72,10 @@ class _MeetingsPageState extends State<MeetingsPage> {
       _meetingOrderIds,
       (meeting) => meeting.id,
     );
-    _selectedMeetingDay = _normalizedSelectedMeetingDay(meetings);
+    final requestedDay = _meetingsRequestedDayNotifier.value;
+    _selectedMeetingDay = requestedDay == null
+        ? _normalizedSelectedMeetingDay(meetings)
+        : DateTime(requestedDay.year, requestedDay.month, requestedDay.day);
     return _meetingsCache;
   }
 
@@ -99,7 +105,8 @@ class _MeetingsPageState extends State<MeetingsPage> {
   }
 
   void _updateMeetingInList(Contact updatedContact) {
-    if (updatedContact.status == 'signed_contract') {
+    if (updatedContact.status == 'signed_contract' ||
+        updatedContact.status == 'meeting_done') {
       final nextMeetings = _meetingsCache
           .where((contact) => contact.id != updatedContact.id)
           .toList();
@@ -111,7 +118,16 @@ class _MeetingsPageState extends State<MeetingsPage> {
     }
 
     if (!_isMeetingStatus(updatedContact.status)) {
-      _reload();
+      final nextMeetings = _meetingsCache
+          .where((contact) => contact.id != updatedContact.id)
+          .toList();
+      if (mounted) {
+        setState(() {
+          _meetingsCache = nextMeetings;
+          _meetingsFuture = Future.value(nextMeetings);
+        });
+      }
+      _contactsRefreshNotifier.value++;
       return;
     }
 
@@ -268,32 +284,6 @@ class _MeetingsPageState extends State<MeetingsPage> {
     });
   }
 
-  Future<void> _reorderVisibleMeetings(
-    List<Contact> visibleMeetings,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    final nextVisible = [...visibleMeetings];
-    if (oldIndex < 0 || oldIndex >= nextVisible.length) return;
-    final targetIndex = newIndex.clamp(0, nextVisible.length - 1).toInt();
-    final movedMeeting = nextVisible.removeAt(oldIndex);
-    nextVisible.insert(targetIndex, movedMeeting);
-    final nextIds = nextVisible.map((meeting) => meeting.id).toList();
-    final visibleIds = nextIds.toSet();
-    final nextMeetings = [
-      for (final meeting in nextVisible) meeting,
-      for (final meeting in _meetingsCache)
-        if (!visibleIds.contains(meeting.id)) meeting,
-    ];
-
-    setState(() {
-      _meetingOrderIds = nextMeetings.map((meeting) => meeting.id).toList();
-      _meetingsCache = nextMeetings;
-      _meetingsFuture = Future.value(nextMeetings);
-    });
-    await _saveSavedOrderIds(_meetingOrderPreferenceKey, _meetingOrderIds);
-  }
-
   @override
   Widget build(BuildContext context) {
     return _PageShell(
@@ -334,8 +324,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
             (meeting) => meeting.id,
           );
           final selectedDayMeetingCount = visibleMeetings.length;
-          final showMeetingActions =
-              _todayCalendarKind == _CalendarDayKind.sales;
+          const showMeetingActions = true;
 
           if (meetings.isEmpty) {
             return Stack(
@@ -415,12 +404,6 @@ class _MeetingsPageState extends State<MeetingsPage> {
                         else
                           _ReorderableContactTileList(
                             contacts: visibleMeetings,
-                            onReorder: (oldIndex, newIndex) =>
-                                _reorderVisibleMeetings(
-                                  visibleMeetings,
-                                  oldIndex,
-                                  newIndex,
-                                ),
                             itemBuilder: (meeting) => _ContactTile(
                               key: ValueKey(meeting.id),
                               contact: meeting,
@@ -493,6 +476,47 @@ class _MeetingDayFilterHeader extends StatefulWidget {
 
 class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
   final _anchorKey = GlobalKey();
+  DateTime? _nextSalesDay;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadNextSalesDay());
+  }
+
+  @override
+  void didUpdateWidget(covariant _MeetingDayFilterHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.days != widget.days) {
+      unawaited(_loadNextSalesDay());
+    }
+  }
+
+  Future<void> _loadNextSalesDay() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = [...widget.days]..sort();
+    DateTime? nextSalesDay;
+    for (final day in days) {
+      final normalized = DateTime(day.year, day.month, day.day);
+      if (normalized.isBefore(today)) continue;
+      final kind = await _calendarDayKindForDate(normalized);
+      if (kind == _CalendarDayKind.sales || kind == _CalendarDayKind.mixed) {
+        nextSalesDay = normalized;
+        break;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _nextSalesDay = nextSalesDay);
+  }
+
+  bool _isNextSalesDay(DateTime day) {
+    final nextSalesDay = _nextSalesDay;
+    if (nextSalesDay == null) return false;
+    return day.year == nextSalesDay.year &&
+        day.month == nextSalesDay.month &&
+        day.day == nextSalesDay.day;
+  }
 
   Future<void> _showDayMenu(List<DateTime> menuDays) async {
     final anchorContext = _anchorKey.currentContext;
@@ -532,33 +556,42 @@ class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
             value: menuDays[index],
             height: 42,
             padding: EdgeInsets.zero,
-            child: Container(
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              color: appSurfaceSoft,
-              child: Center(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${_shortDate(menuDays[index])} | ${_weekdayNameFull(menuDays[index])}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: appTextPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+            child: Builder(
+              builder: (context) {
+                final highlighted = _isNextSalesDay(menuDays[index]);
+                return Container(
+                  height: 42,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  color: highlighted ? appBrand : appSurfaceSoft,
+                  child: Center(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_shortDate(menuDays[index])} | ${_weekdayNameFull(menuDays[index])}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: highlighted
+                                  ? Colors.white
+                                  : appTextPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        _MeetingCountBadge(
+                          count:
+                              widget.meetingCountsByDay[menuDays[index]] ?? 0,
+                          highlighted: highlighted,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    _MeetingCountBadge(
-                      count: widget.meetingCountsByDay[menuDays[index]] ?? 0,
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           ),
           if (index + 1 < menuDays.length)
@@ -576,8 +609,7 @@ class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final visibleDays = [...widget.days]..sort((a, b) => b.compareTo(a));
-    final menuDays = visibleDays.take(5).toList();
+    final menuDays = [...widget.days]..sort();
     return Padding(
       padding: EdgeInsets.zero,
       child: Material(
@@ -631,9 +663,10 @@ class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
 }
 
 class _MeetingCountBadge extends StatelessWidget {
-  const _MeetingCountBadge({required this.count});
+  const _MeetingCountBadge({required this.count, this.highlighted = false});
 
   final int count;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -642,16 +675,20 @@ class _MeetingCountBadge extends StatelessWidget {
       height: 26,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: appSurface,
+        color: highlighted ? Colors.white.withValues(alpha: 0.18) : appSurface,
         shape: BoxShape.circle,
-        border: Border.all(color: appBorderStrong),
+        border: Border.all(
+          color: highlighted
+              ? Colors.white.withValues(alpha: 0.72)
+              : appBorderStrong,
+        ),
       ),
       child: Text(
         count.toString(),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: appTextPrimary,
+        style: TextStyle(
+          color: highlighted ? Colors.white : appTextPrimary,
           fontSize: 11,
           fontWeight: FontWeight.w900,
           height: 1,

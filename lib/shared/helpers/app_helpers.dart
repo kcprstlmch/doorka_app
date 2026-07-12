@@ -49,19 +49,26 @@ Future<bool> _isCalendarMonthConfigured(DateTime month) async {
   final preferences = await _sharedPreferences();
   final configured =
       preferences.getBool(_calendarConfiguredPreferenceKeyFor(month)) ?? false;
-  if (!configured) return false;
 
   final raw = preferences.getString(_calendarLayoutPreferenceKeyFor(month));
   if (raw == null || raw.isEmpty) return false;
 
   try {
     final decoded = Map<String, dynamic>.from(jsonDecode(raw));
-    return decoded.values.any((value) {
+    final hasWorkingDay = decoded.values.any((value) {
       final kind = _calendarDayKindFromStoredValue(value?.toString());
       return kind == _CalendarDayKind.lead ||
           kind == _CalendarDayKind.sales ||
           kind == _CalendarDayKind.mixed;
     });
+    if (!hasWorkingDay) return false;
+    if (!configured) {
+      await preferences.setBool(
+        _calendarConfiguredPreferenceKeyFor(month),
+        true,
+      );
+    }
+    return true;
   } catch (_) {
     return false;
   }
@@ -144,45 +151,6 @@ List<T> _sortItemsBySavedOrder<T>(
     return aIndex.compareTo(bIndex);
   });
   return sorted;
-}
-
-Widget _reorderProxyDecorator(
-  Widget child,
-  int index,
-  Animation<double> animation,
-) {
-  return ScaleTransition(
-    scale: Tween<double>(begin: 1, end: 1.02).animate(animation),
-    child: Material(
-      elevation: 8,
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: child,
-    ),
-  );
-}
-
-class _ReorderDragHandle extends StatelessWidget {
-  const _ReorderDragHandle();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 34,
-      height: 34,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: appSurface.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorderStrong),
-      ),
-      child: Icon(
-        Icons.drag_indicator_rounded,
-        size: 20,
-        color: appTextPrimary.withValues(alpha: 0.5),
-      ),
-    );
-  }
 }
 
 void _ignoreManualRefreshError(Object error) {}

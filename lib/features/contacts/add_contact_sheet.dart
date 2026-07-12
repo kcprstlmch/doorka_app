@@ -327,7 +327,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                 ),
                 const SizedBox(height: 8),
                 _ContactQualityOptionTile(
-                  label: 'Mocny kontakt',
+                  label: 'Dobry kontakt',
                   stars: 2,
                   selected: _contactQualityStars == 2,
                 ),
@@ -339,7 +339,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                 ),
                 const SizedBox(height: 8),
                 _ContactQualityOptionTile(
-                  label: 'Bez jakości',
+                  label: 'Słaby kontakt',
                   stars: 0,
                   selected: _contactQualityStars == 0,
                 ),

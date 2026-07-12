@@ -138,7 +138,7 @@ Przełożone pyta o nowy termin. Jeśli termin jest znany, spotkanie zostaje w U
 Nieodbyte pyta `Przekładamy?`. Jeśli tak, agent wybiera nowy termin umówionego spotkania. Jeśli nie, aplikacja pyta `Co robimy?` i agent wybiera `Usuń` albo `Zapamiętaj spotkanie`.
 
 Nieodbyte spotkanie, np. klient nie odebrał telefonu, nie jest tym samym co `Niezainteresowany`.
-Niezainteresowany / beton / zła relacja może być usuwany, bo taki kontakt nie powinien zaśmiecać pracy agenta.
+Niezainteresowany / brak kontaktu / zła relacja może być usuwany, bo taki kontakt nie powinien zaśmiecać pracy agenta.
 
 ## Przelozone
 `postponed` oznacza przelozone spotkanie.

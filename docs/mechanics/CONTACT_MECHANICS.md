@@ -259,7 +259,7 @@ Znaczenie:
 
 Osobna sytuacja:
 - Nieodbyte / klient nie odebral telefonu nie jest tym samym co Niezainteresowany.
-- Niezainteresowany / beton / zla relacja powinien byc usuwany, bo nie jest wart dalszego prowadzenia.
+- Niezainteresowany / brak kontaktu / zla relacja powinien byc usuwany, bo nie jest wart dalszego prowadzenia.
 
 ## Zapamietaj spotkanie
 
@@ -283,7 +283,7 @@ Zapamietane spotkanie powinno przechowywac:
 - informacje, czy spotkanie wynikalo np. z `karteczki`.
 
 `Zapamietaj spotkanie` jest czym innym niz usuniecie kontaktu.
-Usuniecie dotyczy kontaktow martwych, np. Niezainteresowany / beton / zla energia.
+Usuniecie dotyczy kontaktow martwych, np. Niezainteresowany / brak kontaktu / zla energia.
 
 ## Archiwum
 
@@ -381,3 +381,19 @@ W ustawieniach docelowo moze powstac zbiorczy widok historii kontaktow, gdzie ag
 
 Nie projektujemy aplikacji jako zbioru przypadkowych statusow.
 Projektujemy ja jako cykl zycia kontaktu, ktory ma pomagac agentowi zarabiac wiecej przez mniej zgubionych spraw.
+
+## Opis kontaktu i historia zdarzen
+
+Pole `contacts.note` jest jednym polem opisu:
+- dla zwyklego kontaktu wyswietla sie jako `Opis kontaktu`,
+- dla umowionego spotkania wyswietla sie jako `Opis spotkania`.
+
+Opis pozostaje przy kontakcie, gdy spotkanie wraca do zwyklej rotacji kontaktow.
+Historia zdarzen pokazuje tylko informacje operacyjne wazne dla agenta: umowienie,
+przelozenie, nieodbyte spotkanie, wynik spotkania, przywrocenie i przejscie do realizacji.
+Zwykle zmiany danych kontaktu, takie jak imie, telefon, adres albo automatyczny zapis,
+nie powinny zasmiecac historii.
+
+Kazde wazne zdarzenie moze miec osobna krotka notatke wyswietlana pod komunikatem
+mniejsza czcionka. Wpis historii pokazuje date zdarzenia i czynność w jednym wierszu,
+bez godziny. Notatka zdarzenia nie nadpisuje `Opis kontaktu` ani `Opis spotkania`.

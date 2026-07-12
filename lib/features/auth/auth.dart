@@ -467,6 +467,21 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+class _BottomNavController extends InheritedWidget {
+  const _BottomNavController({required this.jumpTo, required super.child});
+
+  final ValueChanged<int> jumpTo;
+
+  static _BottomNavController? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_BottomNavController>();
+  }
+
+  @override
+  bool updateShouldNotify(covariant _BottomNavController oldWidget) {
+    return jumpTo != oldWidget.jumpTo;
+  }
+}
+
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   int _contactsRefresh = 0;
@@ -488,6 +503,10 @@ class _HomeScreenState extends State<HomeScreen> {
         preferences.getInt(_weeklyCompletedGoalPreferenceKey) ?? 8;
     _weeklySignedGoalNotifier.value =
         preferences.getInt(_weeklySignedGoalPreferenceKey) ?? 1;
+    _displayNameOverrideNotifier.value = preferences.getString(
+      _displayNamePreferenceKey,
+    );
+    _displayNameRefreshNotifier.value++;
     await _loadCustomContactStatuses();
   }
 
@@ -530,39 +549,46 @@ class _HomeScreenState extends State<HomeScreen> {
       const StatisticsPage(),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        centerTitle: false,
-        title: InkWell(
-          borderRadius: BorderRadius.circular(appRadius),
-          onTap: () => setState(() => _currentIndex = 0),
-          child: Image.asset('assets/images/app-sidebar-logo.png', height: 34),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 2),
-            child: Center(child: _TopAccountName()),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: IconButton(
-              tooltip: 'Konto',
-              onPressed: _openAccountPanel,
-              icon: const _TopAccountAvatar(),
+    return _BottomNavController(
+      jumpTo: (index) => setState(() => _currentIndex = index),
+      child: Scaffold(
+        appBar: AppBar(
+          centerTitle: false,
+          title: InkWell(
+            borderRadius: BorderRadius.circular(appRadius),
+            onTap: () => setState(() => _currentIndex = 0),
+            child: Image.asset(
+              'assets/images/app-sidebar-logo.png',
+              height: 34,
             ),
           ),
-        ],
-      ),
-      body: pages[_currentIndex],
-      floatingActionButton: null,
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: _BottomNavBar(
-        currentIndex: _currentIndex,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1, thickness: 1, color: appBorder),
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: Center(child: _TopAccountName()),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: IconButton(
+                tooltip: 'Konto',
+                onPressed: _openAccountPanel,
+                icon: const _TopAccountAvatar(),
+              ),
+            ),
+          ],
+        ),
+        body: pages[_currentIndex],
+        floatingActionButton: null,
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+        bottomNavigationBar: _BottomNavBar(
+          currentIndex: _currentIndex,
+          onDestinationSelected: (index) =>
+              setState(() => _currentIndex = index),
+        ),
       ),
     );
   }
@@ -688,7 +714,10 @@ class _SalesAgentOnboardingOverlayState
   int _step = 0;
   String? _experience;
   String? _workMode;
-  String? _workSystem;
+  final Map<int, _CalendarDayKind> _weekWorkPlan = {
+    for (var weekday = DateTime.monday; weekday <= DateTime.sunday; weekday++)
+      weekday: _CalendarDayKind.off,
+  };
   final Set<String> _goals = {};
   bool _showNicknameError = false;
 
@@ -774,7 +803,7 @@ class _SalesAgentOnboardingOverlayState
     setState(() => _step--);
   }
 
-  void _next() {
+  Future<void> _next() async {
     if (_step == 0 && _nicknameController.text.trim().isEmpty) {
       setState(() => _showNicknameError = true);
       return;
@@ -786,12 +815,13 @@ class _SalesAgentOnboardingOverlayState
       });
       return;
     }
+    await _saveOnboardingWeekPlan();
     widget.onFinish(
       _SalesAgentOnboardingResult(
         nickname: _nicknameController.text.trim(),
         experience: _experience ?? '',
         workMode: _workMode ?? '',
-        workSystem: _workSystem ?? '',
+        workSystem: _workSystemFromWeekPlan(),
         goal: _goals.join(', '),
         dailyScheduledGoal: _goalValue(_dailyScheduledGoalController),
         dailyCompletedGoal: _goalValue(_dailyCompletedGoalController),
@@ -799,6 +829,86 @@ class _SalesAgentOnboardingOverlayState
         skipped: false,
       ),
     );
+  }
+
+  Future<void> _saveOnboardingWeekPlan() async {
+    final now = DateTime.now();
+    final weekStart = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - DateTime.monday));
+    final preferences = await _sharedPreferences();
+    final monthData = <String, Map<String, String>>{};
+
+    for (var offset = 0; offset < 7; offset++) {
+      final date = weekStart.add(Duration(days: offset));
+      final month = DateTime(date.year, date.month);
+      final key = _calendarLayoutPreferenceKeyFor(month);
+      final raw = preferences.getString(key);
+      final data = monthData.putIfAbsent(key, () {
+        if (raw == null || raw.isEmpty) return <String, String>{};
+        try {
+          return Map<String, dynamic>.from(
+            jsonDecode(raw),
+          ).map((key, value) => MapEntry(key, value.toString()));
+        } catch (_) {
+          return <String, String>{};
+        }
+      });
+      data[date.day.toString()] =
+          (_weekWorkPlan[date.weekday] ?? _CalendarDayKind.off).name;
+    }
+
+    for (final entry in monthData.entries) {
+      await preferences.setString(entry.key, jsonEncode(entry.value));
+    }
+
+    final months = <DateTime>{
+      for (var offset = 0; offset < 7; offset++)
+        DateTime(
+          weekStart.add(Duration(days: offset)).year,
+          weekStart.add(Duration(days: offset)).month,
+        ),
+    };
+    final hasWorkingDay = _weekWorkPlan.values.any(
+      (kind) =>
+          kind == _CalendarDayKind.lead ||
+          kind == _CalendarDayKind.sales ||
+          kind == _CalendarDayKind.mixed,
+    );
+    for (final month in months) {
+      if (hasWorkingDay) {
+        await _setCalendarMonthConfigured(month);
+      } else {
+        await _setCalendarMonthUnconfigured(month);
+      }
+    }
+    _calendarLayoutRefreshNotifier.value++;
+  }
+
+  String _workSystemFromWeekPlan() {
+    final hasLead = _weekWorkPlan.values.contains(_CalendarDayKind.lead);
+    final hasSales = _weekWorkPlan.values.contains(_CalendarDayKind.sales);
+    final hasMixed = _weekWorkPlan.values.contains(_CalendarDayKind.mixed);
+    if (hasMixed) return 'Mieszany';
+    if (hasLead && hasSales) return 'Cyklami';
+    if (hasLead) return 'Umawianie spotkań';
+    if (hasSales) return 'Odbywanie spotkań';
+    return '';
+  }
+
+  void _toggleWeekDay(DateTime date) {
+    setState(() {
+      final current = _weekWorkPlan[date.weekday] ?? _CalendarDayKind.off;
+      _weekWorkPlan[date.weekday] = switch (current) {
+        _CalendarDayKind.empty => _CalendarDayKind.off,
+        _CalendarDayKind.off => _CalendarDayKind.lead,
+        _CalendarDayKind.lead => _CalendarDayKind.sales,
+        _CalendarDayKind.sales => _CalendarDayKind.mixed,
+        _CalendarDayKind.mixed => _CalendarDayKind.off,
+      };
+    });
   }
 
   @override
@@ -945,20 +1055,9 @@ class _SalesAgentOnboardingOverlayState
           ('Z kimś', 'Pracuję razem z drugą osobą lub zespołem'),
         ],
       ),
-      4 => _OnboardingChoiceStep(
-        title: 'Tryb pracy',
-        selected: _workSystem,
-        onSelected: (value) {
-          setState(() => _workSystem = value);
-          _next();
-        },
-        options: const [
-          (
-            'Cyklami',
-            'Osobno dzień umawiania spotkań i dzień odbywania spotkań',
-          ),
-          ('Mieszany', 'Umawiam i odbywam spotkania w tym samym dniu'),
-        ],
+      4 => _OnboardingWeekPlanStep(
+        dayKinds: _weekWorkPlan,
+        onDayTap: _toggleWeekDay,
       ),
       5 => _OnboardingMultiChoiceStep(
         title: 'Co Cię tutaj przyprowadziło?',
@@ -1344,6 +1443,103 @@ class _OnboardingDailyGoalStep extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class _OnboardingWeekPlanStep extends StatelessWidget {
+  const _OnboardingWeekPlanStep({
+    required this.dayKinds,
+    required this.onDayTap,
+  });
+
+  final Map<int, _CalendarDayKind> dayKinds;
+  final ValueChanged<DateTime> onDayTap;
+
+  List<DateTime> get _currentWeekDates {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    return [
+      for (var index = 0; index < 7; index++) monday.add(Duration(days: index)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = _currentWeekDates;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Jak pracujesz w tym tygodniu?',
+          style: TextStyle(
+            color: appTextPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Kliknij dni i ustaw, kiedy umawiasz spotkania, kiedy je odbywasz, a kiedy robisz jedno i drugie.',
+          style: TextStyle(
+            color: appTextSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            height: 1.25,
+          ),
+        ),
+        const SizedBox(height: 12),
+        const _CalendarLegend(),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final label in const [
+              'Pn',
+              'Wt',
+              'Śr',
+              'Cz',
+              'Pt',
+              'Sb',
+              'Nd',
+            ])
+              Expanded(child: _CalendarWeekdayLabel(label)),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            for (var index = 0; index < dates.length; index++) ...[
+              Expanded(
+                child: _GoalCalendarDay(
+                  day: dates[index].day,
+                  kind: dayKinds[dates[index].weekday] ?? _CalendarDayKind.off,
+                  contactGoal: null,
+                  scheduledGoal: null,
+                  completedGoal: null,
+                  signedGoal: null,
+                  selected: false,
+                  anyDaySelected: false,
+                  today: _isToday(dates[index]),
+                  editing: true,
+                  historical: false,
+                  editable: true,
+                  onTap: () => onDayTap(dates[index]),
+                ),
+              ),
+              if (index + 1 < dates.length) const SizedBox(width: 5),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  bool _isToday(DateTime date) {
+    final now = DateTime.now();
+    return now.year == date.year &&
+        now.month == date.month &&
+        now.day == date.day;
   }
 }
 

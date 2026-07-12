@@ -156,21 +156,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 contactEvents: [],
                 leadSessions: [],
               );
-          final excludedContactIds = data.contactEvents
-              .where(
-                (event) =>
-                    !_contactEventCountsInStats(event) &&
-                    {
-                      'contact_created',
-                      'meeting_scheduled',
-                    }.contains(event.eventType),
-              )
-              .map((event) => event.contactId)
-              .toSet();
           final contacts = data.contacts
               .where(
                 (contact) =>
-                    !excludedContactIds.contains(contact.id) &&
+                    !_isContactExcludedFromStatsByEvents(
+                      contact,
+                      data.contactEvents,
+                    ) &&
                     _isContactInRange(contact, _range),
               )
               .toList();
@@ -188,6 +180,14 @@ class _StatisticsPageState extends State<StatisticsPage> {
             contacts,
             clients,
           );
+          final scheduledPhones = data.contacts
+              .where(
+                (contact) =>
+                    contact.contactFollowUpType == 'phone' &&
+                    contact.contactNotification != null &&
+                    !_isMeetingStatus(contact.status),
+              )
+              .length;
           return RefreshIndicator(
             onRefresh: _reload,
             child: ListView(
@@ -231,6 +231,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       id: 'clients',
                       displayTitle: 'W realizacji',
                       value: clients.length.toString(),
+                    ),
+                    _StatsTileData(
+                      id: 'scheduled_phones',
+                      displayTitle: 'Zaplanowane telefony',
+                      value: scheduledPhones.toString(),
                     ),
                   ],
                 ),
@@ -287,7 +292,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final completedContacts = contacts
         .where(
           (contact) =>
-              contact.status == 'meeting_done' ||
+              (contact.status == 'meeting_done' &&
+                  contact.meetingResult != 'missed') ||
               contact.status == 'signed_contract' ||
               _isStatsScheduledMeetingInPast(contact),
         )
@@ -305,16 +311,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
     return completedContacts.length + signedClients;
   }
 
-  bool _isStatsScheduledMeetingRecord(Contact contact) {
-    if (contact.contactDate == null) return false;
-    if (_isMeetingStatus(contact.status)) return true;
-    return contact.contactTime.trim().isNotEmpty ||
-        contact.contactQuality.trim().isNotEmpty;
-  }
-
   bool _isStatsScheduledMeetingInPast(Contact contact) {
     if (!_isStatsScheduledMeetingRecord(contact) ||
-        contact.status == 'signed_contract') {
+        contact.status == 'signed_contract' ||
+        contact.meetingResult == 'missed') {
       return false;
     }
 
@@ -450,6 +450,11 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   void _selectCalendarDay(int day) {
     if (_selectedDay == day) return;
     setState(() => _selectedDay = day);
+  }
+
+  void _resetSelectedCalendarDay() {
+    if (_selectedDay == null) return;
+    setState(() => _selectedDay = null);
   }
 
   bool _isHistoricalDay(int day) {
@@ -633,12 +638,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   int? _manualScheduledMeetingsOnDay(int day) {
     if (!_isAdminUser(_supabase.auth.currentUser)) return null;
     if (_visibleMonth.year != 2026) return null;
-    if (_visibleMonth.month == 7) {
-      return switch (day) {
-        1 => 7,
-        _ => null,
-      };
-    }
     if (_visibleMonth.month != 6) return null;
     return switch (day) {
       22 => 7,
@@ -662,10 +661,14 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
 
     final scheduledContactIds = widget.contacts
         .where((contact) {
-          if (_isContactExcludedFromStats(contact)) return false;
+          if (_isContactExcludedFromStatsByEvents(
+            contact,
+            widget.contactEvents,
+          )) {
+            return false;
+          }
           if (!_isStatsScheduledMeetingRecord(contact)) return false;
-          return _isDateInVisibleMonth(contact.createdAt) ||
-              _isDateInVisibleMonth(contact.contactDate);
+          return _isDateInVisibleMonth(contact.contactDate);
         })
         .map((contact) => contact.id)
         .toSet();
@@ -702,12 +705,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   int? _manualCompletedMeetingsOnDay(int day) {
     if (!_isAdminUser(_supabase.auth.currentUser)) return null;
     if (_visibleMonth.year != 2026) return null;
-    if (_visibleMonth.month == 7) {
-      return switch (day) {
-        1 => 4,
-        _ => null,
-      };
-    }
     if (_visibleMonth.month != 6) return null;
     return switch (day) {
       23 => 4,
@@ -720,12 +717,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   int? _manualSignedContractsOnDay(int day) {
     if (!_isAdminUser(_supabase.auth.currentUser)) return null;
     if (_visibleMonth.year != 2026) return null;
-    if (_visibleMonth.month == 7) {
-      return switch (day) {
-        1 => 1,
-        _ => null,
-      };
-    }
     if (_visibleMonth.month != 6) return null;
     return switch (day) {
       23 => 0,
@@ -737,12 +728,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   }
 
   bool _isContactExcludedFromStats(Contact contact) {
-    return widget.contactEvents.any(
-      (event) =>
-          event.contactId == contact.id &&
-          !_contactEventCountsInStats(event) &&
-          {'contact_created', 'meeting_scheduled'}.contains(event.eventType),
-    );
+    return _isContactExcludedFromStatsByEvents(contact, widget.contactEvents);
   }
 
   bool get _usesManualSignedContractsForVisibleMonth {
@@ -899,13 +885,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
         local.month == _visibleMonth.month;
   }
 
-  bool _isStatsScheduledMeetingRecord(Contact contact) {
-    if (contact.contactDate == null) return false;
-    if (_isMeetingStatus(contact.status)) return true;
-    return contact.contactTime.trim().isNotEmpty ||
-        contact.contactQuality.trim().isNotEmpty;
-  }
-
   bool _isDateOnVisibleDay(DateTime? date, int day) {
     if (date == null) return false;
     final local = date.toLocal();
@@ -941,11 +920,48 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   }
 
   List<_StatDrilldownItem> _monthlyCompletedMeetingItems() {
-    return widget.contacts
+    final contactsById = {
+      for (final contact in widget.contacts) contact.id: contact,
+    };
+    final eventContactIds = <String>{};
+    final outcomeItems = widget.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              {
+                'meeting_not_sold',
+                'contract_signed',
+              }.contains(event.eventType) &&
+              _isDateInVisibleMonth(
+                _eventDateForStats(event, preferContactDate: true),
+              ),
+        )
+        .map((event) {
+          eventContactIds.add(event.contactId);
+          final contact = contactsById[event.contactId];
+          final date = _eventDateForStats(event, preferContactDate: true);
+          return _StatDrilldownItem(
+            title: contact?.contactName.isNotEmpty == true
+                ? contact!.contactName
+                : 'Bez nazwy',
+            middle: contact?.address ?? '',
+            detail: date == null
+                ? 'Brak daty'
+                : _statDrilldownDate(date, contact?.contactTime ?? ''),
+            sortDate: _dateWithContactTime(date, contact?.contactTime ?? ''),
+          );
+        })
+        .toList();
+
+    // Older outcome events may not contain contact_date in metadata. Use the
+    // contact record as a fallback so the drilldown matches the calendar day.
+    final contactFallbackItems = widget.contacts
         .where(
           (contact) =>
               contact.status == 'meeting_done' &&
-              contact.meetingResult.trim().isNotEmpty &&
+              contact.contactDate != null &&
+              contact.notInterestedReason.trim() != 'Nieodbyte' &&
+              !eventContactIds.contains(contact.id) &&
               _isDateInVisibleMonth(contact.contactDate),
         )
         .map(
@@ -954,16 +970,18 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                 ? 'Bez nazwy'
                 : contact.contactName,
             middle: contact.address,
-            detail: contact.contactDate == null
-                ? 'Brak daty'
-                : _statDrilldownDate(contact.contactDate!, contact.contactTime),
+            detail: _statDrilldownDate(
+              contact.contactDate!,
+              contact.contactTime,
+            ),
             sortDate: _dateWithContactTime(
               contact.contactDate,
               contact.contactTime,
             ),
           ),
-        )
-        .toList()
+        );
+
+    return [...outcomeItems, ...contactFallbackItems]
       ..sort((a, b) => _compareNullableDates(b.sortDate, a.sortDate));
   }
 
@@ -1187,7 +1205,11 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
               ),
               itemBuilder: (context, index) {
                 if (index < leadingEmptyDays) {
-                  return const SizedBox.shrink();
+                  return GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: _resetSelectedCalendarDay,
+                    child: const SizedBox.expand(),
+                  );
                 }
                 final day = index - leadingEmptyDays + 1;
                 final kind = _dayKinds[day] ?? _CalendarDayKind.empty;
@@ -1231,51 +1253,65 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
               selectedDay: _selectedDay,
               isHistoricalDay: _isHistoricalDay,
               onDayTap: _selectCalendarDay,
+              onEmptyTap: _resetSelectedCalendarDay,
             ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              IconButton(
-                tooltip: 'Informacje o kalendarzu',
-                visualDensity: VisualDensity.compact,
-                onPressed: _showCalendarInfo,
-                icon: const Icon(Icons.info_outline),
-                color: appTextSecondary,
-              ),
-              IconButton(
-                tooltip: _isEditingCalendar
-                    ? 'Zapisz układ dni'
-                    : 'Edytuj układ dni',
-                visualDensity: VisualDensity.compact,
-                onPressed: _isEditingCalendar
-                    ? _confirmCalendarLayout
-                    : _startCalendarEditing,
-                icon: Icon(
-                  _isEditingCalendar ? Icons.check : Icons.edit,
-                  size: 20,
-                  color: _isEditingCalendar ? appTextPrimary : appTextSecondary,
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              _resetSelectedCalendarDay();
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Informacje o kalendarzu',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _showCalendarInfo,
+                      icon: const Icon(Icons.info_outline),
+                      color: appTextSecondary,
+                    ),
+                    IconButton(
+                      tooltip: _isEditingCalendar
+                          ? 'Zapisz układ dni'
+                          : 'Edytuj układ dni',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _isEditingCalendar
+                          ? _confirmCalendarLayout
+                          : _startCalendarEditing,
+                      icon: Icon(
+                        _isEditingCalendar ? Icons.check : Icons.edit,
+                        size: 20,
+                        color: _isEditingCalendar
+                            ? appTextPrimary
+                            : appTextSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Łącznie',
-            style: TextStyle(
-              color: appTextPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
+                const SizedBox(height: 18),
+                const Text(
+                  'Łącznie',
+                  style: TextStyle(
+                    color: appTextPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _MonthlyCalendarSummary(
+                  scheduled: summaryScheduled,
+                  completed: summaryCompleted,
+                  signed: summarySigned,
+                  scheduledItems: summaryScheduledItems,
+                  completedItems: summaryCompletedItems,
+                  signedItems: summarySignedItems,
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-          _MonthlyCalendarSummary(
-            scheduled: summaryScheduled,
-            completed: summaryCompleted,
-            signed: summarySigned,
-            scheduledItems: summaryScheduledItems,
-            completedItems: summaryCompletedItems,
-            signedItems: summarySignedItems,
           ),
         ],
       ),
@@ -1306,7 +1342,7 @@ class _CalendarLegend extends StatelessWidget {
           label: 'Dzień sprzedażowy',
         ),
         SizedBox(height: 6),
-        _CalendarLegendItem(color: appTextPrimary, label: 'Dzień mieszany'),
+        _CalendarLegendItem(label: 'Dzień mieszany', mixed: true),
         SizedBox(height: 6),
         _CalendarLegendItem(color: Color(0xFFD4A017), label: 'Spisane umowy'),
       ],
@@ -1315,21 +1351,28 @@ class _CalendarLegend extends StatelessWidget {
 }
 
 class _CalendarLegendItem extends StatelessWidget {
-  const _CalendarLegendItem({required this.color, required this.label});
+  const _CalendarLegendItem({
+    required this.label,
+    this.color,
+    this.mixed = false,
+  });
 
-  final Color color;
+  final Color? color;
   final String label;
+  final bool mixed;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 9,
-          height: 9,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
+        mixed
+            ? const _MixedWorkDayDot(size: 9)
+            : Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
         const SizedBox(width: 6),
         Text(
           label,
@@ -1340,6 +1383,28 @@ class _CalendarLegendItem extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MixedWorkDayDot extends StatelessWidget {
+  const _MixedWorkDayDot({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipOval(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Column(
+          children: const [
+            Expanded(child: ColoredBox(color: Color(0xFF2374AB))),
+            Expanded(child: ColoredBox(color: appSuccess)),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1356,6 +1421,7 @@ class _CycleCalendarGrid extends StatelessWidget {
     required this.selectedDay,
     required this.isHistoricalDay,
     required this.onDayTap,
+    required this.onEmptyTap,
   });
 
   final DateTime visibleMonth;
@@ -1368,6 +1434,7 @@ class _CycleCalendarGrid extends StatelessWidget {
   final int? selectedDay;
   final bool Function(int day) isHistoricalDay;
   final ValueChanged<int> onDayTap;
+  final VoidCallback onEmptyTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1394,13 +1461,17 @@ class _CycleCalendarGrid extends StatelessWidget {
     }
 
     final weekRows = _weekRows();
-    return Column(
-      children: [
-        for (var rowIndex = 0; rowIndex < weekRows.length; rowIndex++) ...[
-          _buildWeekRow(weekRows[rowIndex]),
-          if (rowIndex + 1 < weekRows.length) const SizedBox(height: 10),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: onEmptyTap,
+      child: Column(
+        children: [
+          for (var rowIndex = 0; rowIndex < weekRows.length; rowIndex++) ...[
+            _buildWeekRow(weekRows[rowIndex]),
+            if (rowIndex + 1 < weekRows.length) const SizedBox(height: 10),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -1438,9 +1509,13 @@ class _CycleCalendarGrid extends StatelessWidget {
               SizedBox(
                 width: tileWidth,
                 child: rowDays[index] == null
-                    ? const AspectRatio(
-                        aspectRatio: 0.82,
-                        child: SizedBox.shrink(),
+                    ? GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: onEmptyTap,
+                        child: const AspectRatio(
+                          aspectRatio: 0.82,
+                          child: SizedBox.shrink(),
+                        ),
                       )
                     : _buildDay(rowDays[index]!),
               ),
@@ -1583,7 +1658,7 @@ class _GoalCalendarDay extends StatelessWidget {
         : isSalesDay
         ? const Color(0xFF2374AB)
         : isMixedDay
-        ? appTextPrimary
+        ? appBrand
         : appTextPrimary;
     final activeWorkDay =
         isLeadDay || isSalesDay || isMixedDay || hasSignedContract;
@@ -1601,7 +1676,7 @@ class _GoalCalendarDay extends StatelessWidget {
         : isSalesDay
         ? const Color(0xFF2374AB).withValues(alpha: 0.14)
         : isMixedDay
-        ? appTextPrimary.withValues(alpha: 0.12)
+        ? appBrandSoft.withValues(alpha: 0.78)
         : isOffDay
         ? appTextPrimary.withValues(alpha: 0.12)
         : appSurfaceSoft;
@@ -1618,7 +1693,7 @@ class _GoalCalendarDay extends StatelessWidget {
         : historical && isSalesDay
         ? const Color(0xFF2374AB).withValues(alpha: 0.48)
         : historical && isMixedDay
-        ? appTextPrimary.withValues(alpha: 0.44)
+        ? appBrand.withValues(alpha: 0.5)
         : historical
         ? appTextPrimary.withValues(alpha: 0.18)
         : isLeadDay
@@ -1626,7 +1701,7 @@ class _GoalCalendarDay extends StatelessWidget {
         : isSalesDay
         ? const Color(0xFF2374AB).withValues(alpha: 0.48)
         : isMixedDay
-        ? appTextPrimary.withValues(alpha: 0.5)
+        ? appBrand.withValues(alpha: 0.68)
         : isOffDay
         ? appTextPrimary.withValues(alpha: 0.18)
         : appBorder;
@@ -1665,6 +1740,12 @@ class _GoalCalendarDay extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  if (isMixedDay)
+                    const Positioned(
+                      top: 5,
+                      right: 5,
+                      child: _MixedWorkDayDot(size: 13),
+                    ),
                   Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

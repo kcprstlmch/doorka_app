@@ -6,16 +6,19 @@ final ValueNotifier<int> _weeklyScheduledGoalNotifier = ValueNotifier<int>(18);
 final ValueNotifier<int> _weeklyCompletedGoalNotifier = ValueNotifier<int>(8);
 final ValueNotifier<int> _weeklySignedGoalNotifier = ValueNotifier<int>(1);
 final ValueNotifier<int> _authRefreshNotifier = ValueNotifier<int>(0);
+final ValueNotifier<int> _displayNameRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<String?> _displayNameOverrideNotifier =
     ValueNotifier<String?>(null);
 final ValueNotifier<int> _unprocessedMeetingsNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _statsRefreshNotifier = ValueNotifier<int>(0);
+final ValueNotifier<int> _contactsRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _calendarLayoutRefreshNotifier = ValueNotifier<int>(0);
-final ValueNotifier<Set<String>> _dashboardPinnedClientIdsNotifier =
-    ValueNotifier<Set<String>>({});
+final ValueNotifier<DateTime?> _meetingsRequestedDayNotifier =
+    ValueNotifier<DateTime?>(null);
 final ValueNotifier<List<ContactStatus>> _customContactStatusesNotifier =
     ValueNotifier<List<ContactStatus>>([]);
 const _avatarPathPreferenceKey = 'doorka.avatar_path';
+const _displayNamePreferenceKey = 'doorka.display_name';
 const _weeklyScheduledGoalPreferenceKey = 'doorka.weekly_scheduled_goal';
 const _weeklyCompletedGoalPreferenceKey = 'doorka.weekly_completed_goal';
 const _weeklySignedGoalPreferenceKey = 'doorka.weekly_signed_goal';
@@ -29,9 +32,6 @@ const _waitingContactOrderPreferenceKey = 'doorka.waiting_contact_order';
 const _meetingOrderPreferenceKey = 'doorka.meeting_order';
 const _dashboardMeetingOrderPreferenceKey = 'doorka.dashboard_meeting_order';
 const _dashboardContactOrderPreferenceKey = 'doorka.dashboard_contact_order';
-const _dashboardPinnedClientsPreferenceKey = 'doorka.dashboard_pinned_clients';
-const _businessCardSmsPreferenceKey = 'doorka.business_card_sms';
-const _defaultBusinessCardSms = 'PRO-NETWORK Kacper S';
 const _rememberLoginPreferenceKey = 'doorka.remember_login';
 const _rememberedEmailPreferenceKey = 'doorka.remembered_email';
 const _rememberedPasswordPreferenceKey = 'doorka.remembered_password';
@@ -75,23 +75,6 @@ Future<_CalendarDayKind> _calendarDayKindForDate(DateTime date) async {
   return _CalendarDayKind.off;
 }
 
-Future<Set<String>> _loadDashboardPinnedClientIds() async {
-  final preferences = await _sharedPreferences();
-  return preferences
-          .getStringList(_dashboardPinnedClientsPreferenceKey)
-          ?.toSet() ??
-      <String>{};
-}
-
-Future<void> _saveDashboardPinnedClientIds(Set<String> ids) async {
-  final preferences = await _sharedPreferences();
-  await preferences.setStringList(
-    _dashboardPinnedClientsPreferenceKey,
-    ids.toList(),
-  );
-  _dashboardPinnedClientIdsNotifier.value = {...ids};
-}
-
 Future<List<String>> _loadSavedOrderIds(String preferenceKey) async {
   final preferences = await _sharedPreferences();
   final raw = preferences.getString(preferenceKey);
@@ -105,9 +88,4 @@ Future<List<String>> _loadSavedOrderIds(String preferenceKey) async {
     return const [];
   }
   return const [];
-}
-
-Future<void> _saveSavedOrderIds(String preferenceKey, List<String> ids) async {
-  final preferences = await _sharedPreferences();
-  await preferences.setString(preferenceKey, jsonEncode(ids));
 }

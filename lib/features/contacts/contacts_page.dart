@@ -14,9 +14,11 @@ class _ContactsPageState extends State<ContactsPage> {
   List<Contact> _contactsCache = [];
   final Set<String> _selectedContactIds = {};
   int _contactTilesResetSignal = 0;
-  bool _sortContactsByQuality = true;
+  String _contactSortMode = 'latest';
   List<String> _contactOrderIds = [];
   List<String> _waitingContactOrderIds = [];
+  bool _scheduledPhonesExpanded = true;
+  bool _scheduledVisitsExpanded = true;
 
   @override
   void initState() {
@@ -24,23 +26,31 @@ class _ContactsPageState extends State<ContactsPage> {
     _loadContactSortPreference();
     _loadContactOrderIds();
     _contactsFuture = _fetchContacts();
+    _contactsRefreshNotifier.addListener(_handleExternalRefresh);
+  }
+
+  void _handleExternalRefresh() {
+    unawaited(_reload());
+  }
+
+  @override
+  void dispose() {
+    _contactsRefreshNotifier.removeListener(_handleExternalRefresh);
+    super.dispose();
   }
 
   Future<void> _loadContactSortPreference() async {
     final preferences = await _sharedPreferences();
     if (!mounted) return;
     final mode = preferences.getString(_contactSortModePreferenceKey);
-    setState(() => _sortContactsByQuality = mode != 'latest');
+    setState(() => _contactSortMode = mode ?? 'latest');
   }
 
-  Future<void> _setContactSortMode(bool sortByQuality) async {
+  Future<void> _setContactSortMode(String mode) async {
     final preferences = await _sharedPreferences();
-    await preferences.setString(
-      _contactSortModePreferenceKey,
-      sortByQuality ? 'quality' : 'latest',
-    );
+    await preferences.setString(_contactSortModePreferenceKey, mode);
     if (!mounted) return;
-    setState(() => _sortContactsByQuality = sortByQuality);
+    setState(() => _contactSortMode = mode);
   }
 
   Future<void> _loadContactOrderIds() async {
@@ -68,7 +78,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final visibleContacts = contacts
         .where((contact) => !_isMeetingStatus(contact.status))
         .toList();
-    visibleContacts.sort(_compareContactsByFavorite);
+    visibleContacts.sort(_compareContactsByLatest);
     _contactsCache = visibleContacts;
     return visibleContacts;
   }
@@ -108,7 +118,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final nextContacts = _contactsCache
         .where((item) => item.id != contact.id)
         .toList();
-    nextContacts.sort(_compareContactsByFavorite);
+    nextContacts.sort(_compareContactsByLatest);
     setState(() => _contactsCache = nextContacts);
   }
 
@@ -159,7 +169,7 @@ class _ContactsPageState extends State<ContactsPage> {
       final nextContacts = _contactsCache
           .where((contact) => contact.id != updatedContact.id)
           .toList();
-      nextContacts.sort(_compareContactsByFavorite);
+      nextContacts.sort(_compareContactsByLatest);
       setState(() => _contactsCache = nextContacts);
       return;
     }
@@ -174,30 +184,42 @@ class _ContactsPageState extends State<ContactsPage> {
           ]
         : [..._contactsCache, updatedContact];
 
-    nextContacts.sort(_compareContactsByFavorite);
+    nextContacts.sort(_compareContactsByLatest);
     setState(() => _contactsCache = nextContacts);
   }
 
   List<Contact> _sortedContacts(List<Contact> contacts) {
-    final sortedContacts = [...contacts];
-    final contactTypes = _statusesForStage('contact_type');
-    sortedContacts.sort((a, b) {
-      final typeCompare = _contactTypeOrderIndex(
-        a,
-        contactTypes,
-      ).compareTo(_contactTypeOrderIndex(b, contactTypes));
-      if (typeCompare != 0) return typeCompare;
+    final typeFilter = _contactSortMode.startsWith('type:')
+        ? _contactSortMode.substring('type:'.length)
+        : null;
+    final sortedContacts = contacts.where((contact) {
+      if (typeFilter == null || typeFilter.isEmpty) return true;
+      return _contactTypeValuesFromRaw(
+        contact.contactType,
+      ).contains(typeFilter);
+    }).toList();
 
-      return _sortContactsByQuality
-          ? _compareContactsByFavorite(a, b)
-          : (b.createdAt ?? DateTime(1900)).compareTo(
-              a.createdAt ?? DateTime(1900),
-            );
-    });
+    if (_contactSortMode != 'quality') {
+      sortedContacts.sort(_compareContactsByLatest);
+      return sortedContacts;
+    }
+
+    sortedContacts.sort(_compareContactsByFavorite);
     return sortedContacts;
   }
 
+  int _compareContactsByLatest(Contact a, Contact b) {
+    final dateCompare = (b.createdAt ?? DateTime(1900)).compareTo(
+      a.createdAt ?? DateTime(1900),
+    );
+    if (dateCompare != 0) return dateCompare;
+    return b.id.compareTo(a.id);
+  }
+
   List<Contact> _sortedActiveContacts(List<Contact> contacts) {
+    if (_contactSortMode == 'latest') {
+      return _sortedContacts(contacts);
+    }
     return _sortItemsBySavedOrder(
       _sortedContacts(contacts),
       _contactOrderIds,
@@ -211,109 +233,6 @@ class _ContactsPageState extends State<ContactsPage> {
       _waitingContactOrderIds,
       (contact) => contact.id,
     );
-  }
-
-  Future<void> _reorderVisibleContacts(
-    List<Contact> visibleContacts,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    await _reorderContactsWithPreference(
-      visibleContacts,
-      oldIndex,
-      newIndex,
-      _contactOrderPreferenceKey,
-      (ids) => _contactOrderIds = ids,
-    );
-  }
-
-  Future<void> _reorderWaitingContacts(
-    List<Contact> visibleContacts,
-    int oldIndex,
-    int newIndex,
-  ) async {
-    await _reorderContactsWithPreference(
-      visibleContacts,
-      oldIndex,
-      newIndex,
-      _waitingContactOrderPreferenceKey,
-      (ids) => _waitingContactOrderIds = ids,
-    );
-  }
-
-  Future<void> _reorderContactsWithPreference(
-    List<Contact> visibleContacts,
-    int oldIndex,
-    int newIndex,
-    String preferenceKey,
-    void Function(List<String> ids) updateOrderIds,
-  ) async {
-    final nextVisible = [...visibleContacts];
-    if (oldIndex < 0 || oldIndex >= nextVisible.length) return;
-    final targetIndex = newIndex.clamp(0, nextVisible.length - 1).toInt();
-    final movedContact = nextVisible.removeAt(oldIndex);
-    nextVisible.insert(targetIndex, movedContact);
-    final nextIds = nextVisible.map((contact) => contact.id).toList();
-    setState(() => updateOrderIds(nextIds));
-    await _saveSavedOrderIds(preferenceKey, nextIds);
-  }
-
-  int _contactTypeOrderIndex(
-    Contact contact,
-    List<ContactStatus> contactTypes,
-  ) {
-    final values = _contactTypeValuesFromRaw(contact.contactType);
-    if (values.isEmpty) return contactTypes.length + 1;
-    final index = contactTypes.indexWhere((type) => type.value == values.first);
-    return index == -1 ? contactTypes.length + 1 : index;
-  }
-
-  Future<void> _reorderContactTypePriority(int oldIndex, int newIndex) async {
-    final types = _statusesForStage('contact_type');
-    if (oldIndex < 0 ||
-        oldIndex >= types.length ||
-        newIndex < 0 ||
-        newIndex >= types.length ||
-        oldIndex == newIndex) {
-      return;
-    }
-
-    final movedValue = types[oldIndex].value;
-    final targetValue = types[newIndex].value;
-    final previousStatuses = [..._customContactStatusesNotifier.value];
-    final contactTypes = previousStatuses
-        .where((status) => status.stage == 'contact_type')
-        .toList();
-    final movedIndex = contactTypes.indexWhere(
-      (status) => status.value == movedValue,
-    );
-    final targetIndex = contactTypes.indexWhere(
-      (status) => status.value == targetValue,
-    );
-    if (movedIndex == -1 || targetIndex == -1) return;
-
-    final movedType = contactTypes.removeAt(movedIndex);
-    contactTypes.insert(targetIndex, movedType);
-
-    var typeIndex = 0;
-    final nextStatuses = previousStatuses.map((status) {
-      if (status.stage != 'contact_type') return status;
-      return contactTypes[typeIndex++];
-    }).toList();
-
-    try {
-      await _saveCustomContactStatuses(nextStatuses);
-      if (!mounted) return;
-      setState(() {});
-    } catch (error) {
-      _customContactStatusesNotifier.value = previousStatuses;
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Nie udało się zapisać kolejności: $error')),
-        );
-    }
   }
 
   @override
@@ -339,7 +258,24 @@ class _ContactsPageState extends State<ContactsPage> {
             contacts.where((contact) => !_isWaitingContact(contact)).toList(),
           );
           final waitingContacts = _sortedWaitingContacts(
-            contacts.where(_isWaitingContact).toList(),
+            contacts
+                .where(
+                  (contact) =>
+                      _isWaitingContact(contact) &&
+                      (contact.contactFollowUpType == null ||
+                          contact.contactFollowUpType!.isEmpty),
+                )
+                .toList(),
+          );
+          final scheduledPhones = _sortedWaitingContacts(
+            contacts
+                .where((contact) => contact.contactFollowUpType == 'phone')
+                .toList(),
+          );
+          final scheduledVisits = _sortedWaitingContacts(
+            contacts
+                .where((contact) => contact.contactFollowUpType == 'visit')
+                .toList(),
           );
 
           if (contacts.isEmpty) {
@@ -393,22 +329,12 @@ class _ContactsPageState extends State<ContactsPage> {
                       padding: const EdgeInsets.only(bottom: 96),
                       children: [
                         _ContactSortBar(
-                          sortByQuality: _sortContactsByQuality,
+                          selectedMode: _contactSortMode,
                           contactCount: contacts.length,
-                          onSelectQuality: () => _setContactSortMode(true),
-                          onSelectLatest: () => _setContactSortMode(false),
-                        ),
-                        _ContactTypeOrderTabs(
-                          onReorder: _reorderContactTypePriority,
+                          onChanged: _setContactSortMode,
                         ),
                         _ReorderableContactTileList(
                           contacts: activeContacts,
-                          onReorder: (oldIndex, newIndex) =>
-                              _reorderVisibleContacts(
-                                activeContacts,
-                                oldIndex,
-                                newIndex,
-                              ),
                           itemBuilder: (contact) => _ContactTile(
                             key: ValueKey(contact.id),
                             contact: contact,
@@ -418,6 +344,7 @@ class _ContactsPageState extends State<ContactsPage> {
                             isSelectionMode: _selectedContactIds.isNotEmpty,
                             primaryActionIcon: Icons.event_available_outlined,
                             primaryActionLabel: 'Umów',
+                            showContactTypePill: false,
                             onPrimaryAction: () =>
                                 _moveContactToMeeting(contact),
                             onDelete: () => _deleteContact(contact),
@@ -427,18 +354,84 @@ class _ContactsPageState extends State<ContactsPage> {
                             resetSignal: _contactTilesResetSignal,
                           ),
                         ),
+                        if (scheduledPhones.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _ContactDetailsToggle(
+                            title: 'Zaplanowane telefony',
+                            expanded: _scheduledPhonesExpanded,
+                            onTap: () => setState(() {
+                              _scheduledPhonesExpanded =
+                                  !_scheduledPhonesExpanded;
+                            }),
+                          ),
+                          if (_scheduledPhonesExpanded) ...[
+                            const SizedBox(height: 8),
+                            _ReorderableContactTileList(
+                              contacts: scheduledPhones,
+                              itemBuilder: (contact) => _ContactTile(
+                                key: ValueKey('phone-${contact.id}'),
+                                contact: contact,
+                                isSelected: _selectedContactIds.contains(
+                                  contact.id,
+                                ),
+                                isSelectionMode: _selectedContactIds.isNotEmpty,
+                                primaryActionIcon:
+                                    Icons.event_available_outlined,
+                                primaryActionLabel: 'Umów',
+                                showContactTypePill: false,
+                                onPrimaryAction: () =>
+                                    _moveContactToMeeting(contact),
+                                onDelete: () => _deleteContact(contact),
+                                onContactChanged: _updateContactInList,
+                                onToggleSelection: () =>
+                                    _toggleContactSelection(contact),
+                                resetSignal: _contactTilesResetSignal,
+                              ),
+                            ),
+                          ],
+                        ],
+                        if (scheduledVisits.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _ContactDetailsToggle(
+                            title: 'Zaplanowane podjechania',
+                            expanded: _scheduledVisitsExpanded,
+                            onTap: () => setState(() {
+                              _scheduledVisitsExpanded =
+                                  !_scheduledVisitsExpanded;
+                            }),
+                          ),
+                          if (_scheduledVisitsExpanded) ...[
+                            const SizedBox(height: 8),
+                            _ReorderableContactTileList(
+                              contacts: scheduledVisits,
+                              itemBuilder: (contact) => _ContactTile(
+                                key: ValueKey('visit-${contact.id}'),
+                                contact: contact,
+                                isSelected: _selectedContactIds.contains(
+                                  contact.id,
+                                ),
+                                isSelectionMode: _selectedContactIds.isNotEmpty,
+                                primaryActionIcon:
+                                    Icons.event_available_outlined,
+                                primaryActionLabel: 'Umów',
+                                showContactTypePill: false,
+                                onPrimaryAction: () =>
+                                    _moveContactToMeeting(contact),
+                                onDelete: () => _deleteContact(contact),
+                                onContactChanged: _updateContactInList,
+                                onToggleSelection: () =>
+                                    _toggleContactSelection(contact),
+                                resetSignal: _contactTilesResetSignal,
+                              ),
+                            ),
+                          ],
+                        ],
                         if (waitingContacts.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           const _ContactDetailsSectionTitle('Do przeczekania'),
                           const SizedBox(height: 8),
                           _ReorderableContactTileList(
                             contacts: waitingContacts,
-                            onReorder: (oldIndex, newIndex) =>
-                                _reorderWaitingContacts(
-                                  waitingContacts,
-                                  oldIndex,
-                                  newIndex,
-                                ),
                             itemBuilder: (contact) => _ContactTile(
                               key: ValueKey('waiting-${contact.id}'),
                               contact: contact,
@@ -448,6 +441,7 @@ class _ContactsPageState extends State<ContactsPage> {
                               isSelectionMode: _selectedContactIds.isNotEmpty,
                               primaryActionIcon: Icons.event_available_outlined,
                               primaryActionLabel: 'Umów',
+                              showContactTypePill: false,
                               onPrimaryAction: () =>
                                   _moveContactToMeeting(contact),
                               onDelete: () => _deleteContact(contact),
@@ -481,42 +475,24 @@ class _ContactsPageState extends State<ContactsPage> {
 class _ReorderableContactTileList extends StatelessWidget {
   const _ReorderableContactTileList({
     required this.contacts,
-    required this.onReorder,
     required this.itemBuilder,
   });
 
   final List<Contact> contacts;
-  final ReorderCallback onReorder;
   final Widget Function(Contact contact) itemBuilder;
 
   @override
   Widget build(BuildContext context) {
     if (contacts.isEmpty) return const SizedBox.shrink();
 
-    return ReorderableListView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      buildDefaultDragHandles: false,
-      proxyDecorator: _reorderProxyDecorator,
-      onReorderItem: onReorder,
-      itemCount: contacts.length,
-      itemBuilder: (context, index) {
-        final contact = contacts[index];
-        return Stack(
-          key: ValueKey('contact-reorder-${contact.id}'),
-          children: [
-            itemBuilder(contact),
-            Positioned(
-              top: 6,
-              right: 6,
-              child: ReorderableDragStartListener(
-                index: index,
-                child: const _ReorderDragHandle(),
-              ),
-            ),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        for (final contact in contacts)
+          KeyedSubtree(
+            key: ValueKey('contact-${contact.id}'),
+            child: itemBuilder(contact),
+          ),
+      ],
     );
   }
 }
