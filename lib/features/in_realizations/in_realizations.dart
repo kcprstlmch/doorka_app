@@ -1441,6 +1441,7 @@ class _ClientDetailsSheetState extends State<ClientDetailsSheet> {
               notInterestedReason: '',
               contactNotification: null,
               contactFollowUpType: null,
+              agentIntuition: null,
               archivedAt: null,
               createdAt: null,
             ),

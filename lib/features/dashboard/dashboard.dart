@@ -223,14 +223,6 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _deleteDashboardContact(Contact contact) async {
-    if (_isMeetingStatus(contact.status)) {
-      final removeFromStats = await _askRemoveMeetingFromStats(contact);
-      if (removeFromStats == null) return;
-      if (removeFromStats) {
-        await _setContactStatsCounting(contact: contact, countInStats: false);
-        _statsRefreshNotifier.value++;
-      }
-    }
     await _hideContactFromActiveWork(contact, 'Kontakt usunięty z dashboardu.');
     _reload();
   }
@@ -834,6 +826,7 @@ class _DashboardPulseTile extends StatelessWidget {
                   label: 'Miesiąc',
                   value: stats.month.value,
                   secondaryValue: stats.month.secondaryValue,
+                  showProgress: true,
                 ),
               ),
             ],
@@ -868,61 +861,21 @@ class _DashboardPulsePrimary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: appTextSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                Text(label, style: const TextStyle(color: appTextSecondary, fontSize: 12, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
-                Text(
-                  value.toString(),
-                  style: const TextStyle(
-                    color: appTextPrimary,
-                    fontSize: 36,
-                    fontWeight: FontWeight.w900,
-                    height: 1,
-                  ),
-                ),
+                Text(value.toString(), style: const TextStyle(color: appTextPrimary, fontSize: 36, fontWeight: FontWeight.w900, height: 1)),
               ],
             ),
           ),
           const SizedBox(width: 10),
-          const Text(
-            '/',
-            style: TextStyle(
-              color: appTextSecondary,
-              fontSize: 28,
-              fontWeight: FontWeight.w900,
-              height: 1,
-            ),
-          ),
+          const Text('/', style: TextStyle(color: appTextSecondary, fontSize: 28, fontWeight: FontWeight.w900, height: 1)),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                secondaryValue.toString(),
-                style: const TextStyle(
-                  color: appTextPrimary,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  height: 1,
-                ),
-              ),
+              Text(secondaryValue.toString(), style: const TextStyle(color: appTextPrimary, fontSize: 20, fontWeight: FontWeight.w900, height: 1)),
               const SizedBox(height: 4),
-              const Text(
-                'Cel',
-                textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: appTextSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  height: 1.1,
-                ),
-              ),
+              const Text('Cel', style: TextStyle(color: appTextSecondary, fontSize: 10, fontWeight: FontWeight.w700, height: 1.1)),
             ],
           ),
         ],
@@ -936,20 +889,29 @@ class _DashboardPulseMini extends StatelessWidget {
     required this.label,
     required this.value,
     required this.secondaryValue,
+    this.showProgress = false,
   });
 
   final String label;
   final int value;
   final int secondaryValue;
+  final bool showProgress;
 
   @override
   Widget build(BuildContext context) {
+    final progress = secondaryValue <= 0
+        ? 0.0
+        : (value / secondaryValue).clamp(0.0, 1.0);
+    final progressPercent = (progress * 100).round();
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: appInsetPanelDecoration(),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1012,6 +974,35 @@ class _DashboardPulseMini extends StatelessWidget {
               ),
             ],
           ),
+            ],
+          ),
+          if (showProgress) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 5,
+                      backgroundColor: appBorder.withValues(alpha: 0.45),
+                      valueColor: const AlwaysStoppedAnimation<Color>(appBrand),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '$progressPercent%',
+                  style: const TextStyle(
+                    color: appTextSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1189,10 +1180,9 @@ class _RecentContactTileState extends State<_RecentContactTile> {
       builder: (context) => AlertDialog(
         titlePadding: const EdgeInsets.fromLTRB(24, 18, 12, 8),
         title: _DialogTitleWithClose(
-          title: 'Usunąć kontakt na stałe?',
+          title: 'Czy na pewno chcesz usunąć?',
           onClose: () => Navigator.of(context).pop(false),
         ),
-        content: const Text('Kontakt zostanie usunięty z aplikacji.'),
         actions: [
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: appDanger),
@@ -1297,7 +1287,7 @@ class _DashboardContactText extends StatelessWidget {
     final subtitle = _dashboardContactSubtitle(context, contact);
     final isMeeting = _isMeetingStatus(contact.status);
     final city = isMeeting ? _addressCity(contact.address) : '';
-    final qualityStars = _contactQualityStarsFromRaw(contact.contactQuality);
+    final intuition = contact.agentIntuition ?? 'unknown';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1317,13 +1307,9 @@ class _DashboardContactText extends StatelessWidget {
                 ),
               ),
             ),
-            if (qualityStars > 0) ...[
+            if (intuition != 'unknown') ...[
               const SizedBox(width: 5),
-              _ContactQualityStars(
-                value: qualityStars,
-                size: 13,
-                showEmptyStars: false,
-              ),
+              _DashboardIntuitionLabel(value: intuition),
             ],
             if (!isMeeting && contact.contactNotification != null) ...[
               const SizedBox(width: 6),
@@ -1365,6 +1351,31 @@ class _DashboardContactText extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _DashboardIntuitionLabel extends StatelessWidget {
+  const _DashboardIntuitionLabel({required this.value});
+
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (value) {
+      'will_sell' => 'Tak',
+      'likely_will_sell' => 'Raczej tak',
+      'likely_will_not_sell' => 'Raczej nie',
+      'will_not_sell' => 'Nie',
+      _ => 'Nie wiem',
+    };
+    return Text(
+      label,
+      style: const TextStyle(
+        color: appTextSecondary,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+      ),
     );
   }
 }

@@ -15,13 +15,13 @@ class _ContactTile extends StatefulWidget {
     required this.resetSignal,
     this.showContactTypePill = true,
     this.showMeetingHeader = false,
-    this.showMeetingActions = true,
+    this.showMeetingActions = false,
+    this.primaryActionColor = appBrand,
     this.secondaryActionIcon = Icons.delete_outline,
     this.secondaryActionLabel = 'Usuń',
     this.secondaryActionColor = appDanger,
-    this.secondaryConfirmationTitle = 'Usunąć kontakt na stałe?',
-    this.secondaryConfirmationMessage =
-        'Kontakt zostanie usunięty z aplikacji.',
+    this.secondaryConfirmationTitle = 'Czy na pewno chcesz usunąć?',
+    this.secondaryConfirmationMessage = '',
   });
 
   final Contact contact;
@@ -37,6 +37,7 @@ class _ContactTile extends StatefulWidget {
   final bool showContactTypePill;
   final bool showMeetingHeader;
   final bool showMeetingActions;
+  final Color primaryActionColor;
   final IconData secondaryActionIcon;
   final String secondaryActionLabel;
   final Color secondaryActionColor;
@@ -421,15 +422,18 @@ class _ContactTileState extends State<_ContactTile> {
         widget.showMeetingHeader &&
         _stageForContactStatus(contact.status) == 'meeting';
     final showContactHeader = !isMeetingTile && widget.showContactTypePill;
-    final qualityStars = _contactQualityStarsFromRaw(contact.contactQuality);
+    final intuition = contact.agentIntuition ?? 'unknown';
     final isWaitingContact = contact.contactNotification != null;
     final swipeEnabled = !widget.isSelectionMode;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final deleteActionWidth = constraints.maxWidth * 0.3;
-          final primaryActionWidth = widget.showMeetingActions ? 86.0 : 0.0;
+          final actionThreshold = constraints.maxWidth * 0.3;
+          final deleteActionWidth = actionThreshold;
+          final primaryActionWidth = widget.showMeetingActions
+              ? actionThreshold
+              : 0.0;
           return GestureDetector(
             onHorizontalDragUpdate: (details) {
               if (!swipeEnabled) return;
@@ -445,16 +449,19 @@ class _ContactTileState extends State<_ContactTile> {
             },
             onHorizontalDragEnd: (details) async {
               if (!swipeEnabled) return;
-              final velocity = details.primaryVelocity ?? 0;
-              if (widget.showMeetingActions &&
-                  (_dragOffset > 72 || velocity > 1100)) {
+              if (widget.showMeetingActions && _dragOffset >= actionThreshold) {
                 setState(() {
                   _dragOffset = primaryActionWidth;
                   _leftActionsOpen = true;
                   _rightActionsOpen = false;
                 });
-              } else if (_dragOffset <= -deleteActionWidth ||
-                  velocity < -1100) {
+                await _confirmPrimaryAction(context);
+                if (!mounted) return;
+                setState(() {
+                  _dragOffset = 0;
+                  _leftActionsOpen = false;
+                });
+              } else if (_dragOffset <= -deleteActionWidth) {
                 setState(() {
                   _dragOffset = 0;
                   _leftActionsOpen = false;
@@ -484,7 +491,7 @@ class _ContactTileState extends State<_ContactTile> {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: _SwipeActionButton(
-                        color: appBrand,
+                        color: widget.primaryActionColor,
                         icon: widget.primaryActionIcon,
                         label: widget.primaryActionLabel,
                         onPressed: () => _confirmPrimaryAction(context),
@@ -652,12 +659,10 @@ class _ContactTileState extends State<_ContactTile> {
                                           ),
                                         ),
                                       ),
-                                      if (!isMeetingTile) ...[
-                                        const SizedBox(width: 5),
-                                        _ContactQualityStars(
-                                          value: qualityStars,
-                                          size: 16,
-                                        ),
+                                      if (!isMeetingTile &&
+                                          intuition != 'unknown') ...[
+                                        const SizedBox(width: 8),
+                                        _AgentIntuitionLabel(value: intuition),
                                       ],
                                     ],
                                   ),
@@ -766,10 +771,18 @@ class _ContactTileState extends State<_ContactTile> {
   Future<void> _confirmPrimaryAction(BuildContext context) async {
     final confirmed = await _confirmContactAction(
       context: context,
-      title: 'Umówić spotkanie?',
-      message: 'Kontakt zostanie przeniesiony do sekcji Umówione spotkania.',
-      actionLabel: widget.primaryActionLabel,
-      actionColor: appBrand,
+      title: widget.primaryActionLabel.isEmpty ||
+              widget.primaryActionLabel == 'Przywróć do kontaktów'
+          ? 'Czy na pewno chcesz przenieść do kontaktów?'
+          : 'Umówić spotkanie?',
+      message: widget.primaryActionLabel.isEmpty ||
+              widget.primaryActionLabel == 'Przywróć do kontaktów'
+          ? ''
+          : 'Kontakt zostanie przeniesiony do sekcji Umówione spotkania.',
+      actionLabel: widget.primaryActionLabel.isEmpty
+          ? 'Tak'
+          : widget.primaryActionLabel,
+      actionColor: widget.primaryActionColor,
     );
 
     if (confirmed == true) {
@@ -792,7 +805,7 @@ class _ContactTileState extends State<_ContactTile> {
           title: title,
           onClose: () => Navigator.of(context).pop(false),
         ),
-        content: Text(message),
+        content: message.isEmpty ? null : Text(message),
         actions: [
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: actionColor),
@@ -861,7 +874,7 @@ class _DialogTitleWithClose extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            child: Text(title, maxLines: 3),
           ),
           const SizedBox(width: 8),
           SizedBox(
@@ -1009,8 +1022,8 @@ class _FollowUpActionButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.transparent,
-        foregroundColor: appTextPrimary,
+        backgroundColor: selected ? appBrand : Colors.transparent,
+        foregroundColor: selected ? Colors.white : appTextPrimary,
         disabledForegroundColor: appTextPrimary,
         side: const BorderSide(color: appBrand),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
@@ -1022,11 +1035,70 @@ class _FollowUpActionButton extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: appTextPrimary,
+        style: TextStyle(
+          color: selected ? Colors.white : appTextPrimary,
           fontSize: 11,
           fontWeight: FontWeight.w800,
         ),
+      ),
+    );
+  }
+}
+
+class _AgentIntuitionSelector extends StatelessWidget {
+  const _AgentIntuitionSelector({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const options = [
+      ('will_sell', 'Tak'),
+      ('likely_will_sell', 'Raczej tak'),
+      ('unknown', 'Nie wiem'),
+      ('likely_will_not_sell', 'Raczej nie'),
+      ('will_not_sell', 'Nie'),
+    ];
+    return Row(
+      children: [
+        for (var index = 0; index < options.length; index++) ...[
+          if (index > 0) const SizedBox(width: 6),
+          Expanded(
+            child: _FollowUpActionButton(
+              label: options[index].$2,
+              selected: value == options[index].$1,
+              onPressed: () => onChanged(options[index].$1),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _AgentIntuitionLabel extends StatelessWidget {
+  const _AgentIntuitionLabel({required this.value});
+
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (value) {
+      'will_sell' => 'Tak',
+      'likely_will_sell' => 'Raczej tak',
+      'likely_will_not_sell' => 'Raczej nie',
+      'will_not_sell' => 'Nie',
+      _ => 'Nie wiem',
+    };
+    return Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: appTextSecondary,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
       ),
     );
   }
@@ -1715,18 +1787,24 @@ class _SwipeActionButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: appSurface, size: 24),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: appSurface,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
+              Icon(
+                icon,
+                color: appSurface,
+                size: label.isEmpty ? 36 : 24,
               ),
+              if (label.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: appSurface,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1803,6 +1881,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
   late DateTime _contactDate;
   late TimeOfDay _contactTime;
   int _contactQualityStars = 0;
+  String _agentIntuition = 'unknown';
   bool _isWaitingContact = false;
   String? _followUpType;
   String? _savedFollowUpType;
@@ -1845,6 +1924,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         contact.contactDate ?? DateTime.now().add(const Duration(days: 1));
     _contactTime = _timeOfDayFromText(contact.contactTime);
     _contactQualityStars = _contactQualityStarsFromRaw(contact.contactQuality);
+    _agentIntuition = contact.agentIntuition ?? 'unknown';
     _isWaitingContact = contact.contactNotification != null;
     _followUpType =
         contact.contactFollowUpType ??
@@ -1905,6 +1985,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
           ? null
           : _contactTypeValuesToRaw(_contactTypes),
       'contact_quality': _contactQualityRawFromStars(_contactQualityStars),
+      'agent_intuition': _agentIntuition,
     };
 
     if (schedulesMeeting) {
@@ -1978,10 +2059,15 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         updatedContact.contactQuality,
       );
       final qualityChanged = previousQuality != nextQuality;
+      final previousIntuition = currentContact.agentIntuition ?? 'unknown';
+      final nextIntuition = updatedContact.agentIntuition ?? 'unknown';
+      final intuitionChanged = previousIntuition != nextIntuition;
       await _logContactEvent(
         contact: updatedContact,
         eventType: 'contact_updated',
-        eventNote: qualityChanged
+        eventNote: intuitionChanged
+            ? 'Zmieniono przewidywanie na ${_agentIntuitionLabel(nextIntuition)}.'
+            : qualityChanged
             ? 'Zmieniono jakość na $nextQuality ${nextQuality == 1 ? 'gwiazdkę' : 'gwiazdki'}. '
             : 'Autozapis zmian w kontakcie.',
         metadata: {
@@ -1989,6 +2075,8 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
           'next_status': updatedContact.status,
           'previous_quality': previousQuality,
           'next_quality': nextQuality,
+          'previous_agent_intuition': previousIntuition,
+          'next_agent_intuition': nextIntuition,
           'contact_date': updatedContact.contactDate?.toIso8601String(),
           'contact_time': updatedContact.contactTime,
         },
@@ -2150,12 +2238,21 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     });
   }
 
-  void _changeFollowUpType(String type) {
+  Future<void> _toggleFollowUpType(String type) async {
+    if (_followUpType == type && _isWaitingContact) {
+      setState(() {
+        _followUpType = null;
+        _isWaitingContact = false;
+        _contactFollowUpDate = null;
+      });
+      await _saveContactDetailsInline();
+      return;
+    }
     setState(() {
       _followUpType = type;
       _isWaitingContact = true;
     });
-    unawaited(_pickFollowUpDateForContact());
+    await _pickFollowUpDateForContact();
   }
 
   Future<void> _pickFollowUpDateForContact() async {
@@ -2172,11 +2269,46 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
       lastDate: today.add(const Duration(days: 730)),
     );
     if (picked == null) return;
+    final initialTime = storedDate == null
+        ? const TimeOfDay(hour: 18, minute: 0)
+        : TimeOfDay.fromDateTime(storedDate);
+    final selectedTime = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+    );
+    if (selectedTime == null) return;
     setState(() {
       _isWaitingContact = true;
-      _contactFollowUpDate = DateTime(picked.year, picked.month, picked.day);
+      _contactFollowUpDate = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        selectedTime.hour,
+        selectedTime.minute,
+      );
     });
     await _saveContactDetailsInline();
+  }
+
+  Future<void> _toggleScheduleMeetingFromContact() async {
+    if (_scheduleMeetingFromContact) {
+      setState(() {
+        _scheduleMeetingFromContact = false;
+        _countInStats = false;
+        _contactDate = DateTime.now().add(const Duration(days: 1));
+        _contactTime = const TimeOfDay(hour: 18, minute: 0);
+      });
+      await _saveContactDetailsInline();
+      return;
+    }
+    setState(() {
+      _scheduleMeetingFromContact = true;
+      _isWaitingContact = false;
+      _followUpType = null;
+      _contactFollowUpDate = null;
+      _countInStats = true;
+    });
+    await _pickMeetingScheduleForContact();
   }
 
   Future<void> _pickMeetingScheduleForContact() async {
@@ -2204,7 +2336,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
           'meeting_time': null,
           'contact_notification': _dateOnly(date),
           'note': _mergeNote(
-            'Zaplanowany kontakt na ${_shortDate(date)} (${_weekdayName(date)}).',
+            'Zaplanowany kontakt na ${_shortDate(date)} ${_weekdayName(date)}.',
           ),
         },
         eventType: 'contact_follow_up_scheduled',
@@ -2228,7 +2360,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         'contact_quality': _contactQualityRawFromStars(_contactQualityStars),
         'contact_notification': null,
         'note': _mergeNote(
-          'Przełożone na ${_shortDate(date)} (${_weekdayName(date)}) o ${_timeOnly(postponedTime).substring(0, 5)}.',
+          'Przełożone na ${_shortDate(date)} ${_weekdayName(date)} o ${_timeOnly(postponedTime).substring(0, 5)}.',
         ),
       },
       eventType: 'meeting_rescheduled',
@@ -2429,7 +2561,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
   }
 
   Future<void> _pickContactDate() async {
-    if (!_isEditingDetails) return;
     final picked = await showDatePicker(
       context: context,
       initialDate: _contactDate,
@@ -2441,7 +2572,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
   }
 
   Future<void> _pickContactTime() async {
-    if (!_isEditingDetails) return;
     final picked = await showTimePicker(
       context: context,
       initialTime: _contactTime,
@@ -2479,457 +2609,388 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     return '$day.$month.${date.year}';
   }
 
+  String _formatFollowUpDateTime(DateTime? date) {
+    if (date == null) return 'Wybierz dzień i godzinę';
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '${_formatDetailsDate(date)} $hour:$minute';
+  }
+
+  Future<void> _saveAndCloseFromSwipe() async {
+    if (_isSaving) return;
+    if (_isEditingDetails) {
+      await _saveContactDetailsInline();
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(_latestSavedContact);
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = _statusByValue(_status);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     final isMeeting = _stageForContactStatus(_status) == 'meeting';
 
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.84,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, bottom + 24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+    return WillPopScope(
+      onWillPop: () async {
+        if (_isEditingDetails) {
+          await _saveContactDetailsInline();
+        }
+        return true;
+      },
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.84,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, bottom + 24),
+          child: NotificationListener<OverscrollNotification>(
+            onNotification: (notification) {
+              if (notification.overscroll < -24 && !_isSaving) {
+                unawaited(_saveAndCloseFromSwipe());
+                return true;
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              physics: _isEditingDetails
+                  ? const NeverScrollableScrollPhysics()
+                  : const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: status.color.withValues(alpha: 0.14),
-                    foregroundColor: status.color,
-                    child: Text(_initials(contact.contactName)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _nameController.text.trim().isEmpty
-                                    ? 'Bez nazwy'
-                                    : _nameController.text.trim(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.headlineSmall
-                                    ?.copyWith(fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
                   Row(
-                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      IconButton(
-                        tooltip: _isEditingDetails ? 'Zapisz' : 'Edytuj',
-                        onPressed: _isSaving
-                            ? null
-                            : () {
-                                if (_isEditingDetails) {
-                                  unawaited(_saveContactDetailsInline());
-                                } else {
-                                  setState(() {
-                                    _isEditingDetails = true;
-                                    _isContactDataExpanded = true;
-                                  });
-                                }
-                              },
-                        icon: Icon(
-                          _isEditingDetails ? Icons.check : Icons.edit,
-                          color: appTextPrimary,
-                        ),
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: status.color.withValues(alpha: 0.14),
+                        foregroundColor: status.color,
+                        child: Text(_initials(contact.contactName)),
                       ),
-                      IconButton(
-                        tooltip: 'Zamknij',
-                        onPressed: () async {
-                          if (!context.mounted) return;
-                          Navigator.of(context).pop(_latestSavedContact);
-                        },
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  if (_phoneController.text.trim().isNotEmpty)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () =>
-                            _callPhone(context, _phoneController.text.trim()),
-                        icon: const Icon(Icons.phone),
-                        label: const Text('Zadzwoń'),
-                      ),
-                    ),
-                  if (_phoneController.text.trim().isNotEmpty &&
-                      _addressController.text.trim().isNotEmpty)
-                    const SizedBox(width: 10),
-                  if (_addressController.text.trim().isNotEmpty)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () =>
-                            _openMap(context, _addressController.text.trim()),
-                        icon: const Icon(Icons.home),
-                        label: const Text('Nawiguj'),
-                      ),
-                    ),
-                ],
-              ),
-              if (!isMeeting && _isEditingDetails) ...[
-                const SizedBox(height: 10),
-                const _ContactDetailsSectionTitle('Typ kontaktu'),
-                const SizedBox(height: 6),
-                _ContactTypeSelector(
-                  selectedValues: _contactTypes,
-                  onToggle: _toggleContactType,
-                  onOpenSettings: () => _pushSettingsSubpage(
-                    context,
-                    const ContactStatusesPage(closeToContactDetails: true),
-                  ),
-                ),
-              ],
-              if (widget.allowMeetingActions && isMeeting) ...[
-                const SizedBox(height: 12),
-                _MeetingActionPanel(
-                  onSold: _finishSignedContract,
-                  onNotSold: _finishNotSold,
-                  onPostpone: _postponeMeeting,
-                  onMissed: _finishMissedMeeting,
-                ),
-              ],
-              const SizedBox(height: 2),
-              _ContactDetailsToggle(
-                title: 'Dane kontaktu',
-                expanded: _isContactDataExpanded,
-                onTap: () => setState(() {
-                  _isContactDataExpanded = !_isContactDataExpanded;
-                }),
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeInOut,
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.hardEdge,
-                child: _isContactDataExpanded
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: 6),
-                          if (_isEditingDetails) ...[
-                            TextField(
-                              controller: _nameController,
-                              decoration: const InputDecoration(
-                                hintText: 'Imię i nazwisko',
-                              ),
-                              onChanged: (_) {
-                                setState(() {});
-                                _queueContactDetailsAutosave();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _phoneController,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                hintText: 'Nr telefonu',
-                              ),
-                              onChanged: (_) {
-                                setState(() {});
-                                _queueContactDetailsAutosave();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _addressController,
-                              decoration: const InputDecoration(
-                                hintText: 'Adres',
-                              ),
-                              onChanged: (_) {
-                                setState(() {});
-                                _queueContactDetailsAutosave();
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _noteController,
-                              minLines: 3,
-                              maxLines: 6,
-                              decoration: InputDecoration(
-                                hintText: isMeeting
-                                    ? 'Opis spotkania'
-                                    : 'Opis kontaktu',
-                              ),
-                              onChanged: (_) => _queueContactDetailsAutosave(),
-                            ),
-                            if (isMeeting) ...[
-                              const SizedBox(height: 12),
-                              _MeetingFields(
-                                date: _contactDate,
-                                time: _contactTime,
-                                onPickDate: _pickContactDate,
-                                onPickTime: _pickContactTime,
-                              ),
-                            ],
-                          ] else ...[
-                            _ContactDetailsInfoRow(
-                              label: 'Imię i nazwisko',
-                              value: _nameController.text,
-                            ),
-                            _ContactDetailsInfoRow(
-                              label: 'Nr telefonu',
-                              value: _phoneController.text,
-                            ),
-                            _ContactDetailsInfoRow(
-                              label: 'Adres',
-                              value: _addressController.text,
-                            ),
-                            if (isMeeting) ...[
-                              _ContactDetailsInfoRow(
-                                label: 'Opis spotkania',
-                                value: _noteController.text,
-                              ),
-                              _ContactDetailsInfoRow(
-                                label: 'Data spotkania',
-                                value: _displayDateTime(
-                                  _contactDate,
-                                  _timeOnly(_contactTime),
-                                ),
-                              ),
-                            ] else ...[
-                              _ContactDetailsInfoRow(
-                                label: 'Opis kontaktu',
-                                value: _noteController.text,
-                              ),
-                              _ContactDetailsInfoRow(
-                                label: 'Typ kontaktu',
-                                value: _contactTypeDetailsLabel(),
-                              ),
-                            ],
-                          ],
-                        ],
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Jakość',
-                style: TextStyle(
-                  color: appTextSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              _ContactQualityStars(
-                value: _contactQualityStars,
-                onChanged: _isEditingDetails
-                    ? _changeContactQualityStars
-                    : null,
-                size: 20,
-                showEmptyStars: true,
-              ),
-              const SizedBox(height: 12),
-              _ContactDetailsToggle(
-                title: 'Działania',
-                expanded: _isQualityExpanded,
-                onTap: () => setState(() {
-                  _isQualityExpanded = !_isQualityExpanded;
-                }),
-              ),
-              if (_isQualityExpanded && !isMeeting)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: _FollowUpActionButton(
-                          label: 'Umów spotkanie',
-                          selected: _scheduleMeetingFromContact,
-                          onPressed: () {
-                            setState(() {
-                              _scheduleMeetingFromContact = true;
-                              _isWaitingContact = false;
-                              _followUpType = null;
-                              _countInStats = true;
-                            });
-                            unawaited(_pickMeetingScheduleForContact());
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      if (_phoneController.text.trim().isNotEmpty)
-                        Expanded(
-                          child: _FollowUpActionButton(
-                            label: 'Zaplanuj telefon',
-                            selected: _followUpType == 'phone',
-                            onPressed: () => _changeFollowUpType('phone'),
-                          ),
-                        ),
-                      if (_phoneController.text.trim().isNotEmpty &&
-                          _addressController.text.trim().isNotEmpty)
-                        const SizedBox(width: 6),
-                      if (_addressController.text.trim().isNotEmpty)
-                        Expanded(
-                          child: _FollowUpActionButton(
-                            label: 'Zaplanuj przyjazd',
-                            selected: _followUpType == 'visit',
-                            onPressed: () => _changeFollowUpType('visit'),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              if (_compactQualityLayoutEnabled && _isQualityExpanded)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Jakość',
-                            style: TextStyle(
-                              color: appTextSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          _ContactQualityStars(
-                            value: _contactQualityStars,
-                            onChanged: _isEditingDetails
-                                ? _changeContactQualityStars
-                                : null,
-                            size: 20,
-                            showEmptyStars: true,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!isMeeting)
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            CheckboxListTile(
-                              value: _scheduleMeetingFromContact,
-                              onChanged: _isEditingDetails
-                                  ? (value) =>
-                                        _changeScheduleMeetingFromContact(
-                                          value ?? false,
-                                        )
-                                  : null,
-                              dense: true,
-                              visualDensity: const VisualDensity(vertical: -4),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text('Umów spotkanie'),
-                            ),
-                            if (_scheduleMeetingFromContact)
-                              _MeetingFields(
-                                date: _contactDate,
-                                time: _contactTime,
-                                onPickDate: _isEditingDetails
-                                    ? _pickContactDate
-                                    : null,
-                                onPickTime: _isEditingDetails
-                                    ? _pickContactTime
-                                    : null,
-                              ),
-                            CheckboxListTile(
-                              value: _followUpType == 'phone',
-                              onChanged:
-                                  _isEditingDetails &&
-                                      _phoneController.text.trim().isNotEmpty
-                                  ? (value) {
-                                      if (value == true) {
-                                        _changeFollowUpType('phone');
-                                      }
-                                    }
-                                  : null,
-                              dense: true,
-                              visualDensity: const VisualDensity(vertical: -4),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text('Zaplanuj kontakt'),
-                            ),
-                            if (_isWaitingContact)
-                              OutlinedButton.icon(
-                                onPressed: _isEditingDetails
-                                    ? _pickFollowUpDateForContact
-                                    : null,
-                                icon: const Icon(Icons.event_outlined),
-                                label: Text(
-                                  _contactFollowUpDate == null
-                                      ? 'Wybierz dzień'
-                                      : _formatDetailsDate(
-                                          _contactFollowUpDate,
-                                        ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    _nameController.text.trim().isEmpty
+                                        ? 'Bez nazwy'
+                                        : _nameController.text.trim(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall
+                                        ?.copyWith(fontWeight: FontWeight.w900),
+                                  ),
                                 ),
-                              ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
-                  ],
-                ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeInOut,
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.hardEdge,
-                child: _isQualityExpanded
-                    ? Column(
+                      Row(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (_legacyQualityLayoutEnabled &&
-                              _statsCountingLocked)
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Jakość',
-                                  style: TextStyle(
-                                    color: appTextSecondary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
+                          IconButton(
+                            tooltip: _isEditingDetails ? 'Zapisz' : 'Edytuj',
+                            onPressed: _isSaving
+                                ? null
+                                : () {
+                                    if (_isEditingDetails) {
+                                      unawaited(_saveContactDetailsInline());
+                                    } else {
+                                      setState(() {
+                                        _isEditingDetails = true;
+                                        _isContactDataExpanded = true;
+                                      });
+                                    }
+                                  },
+                            icon: Icon(
+                              _isEditingDetails ? Icons.check : Icons.edit,
+                              color: appTextPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Zamknij',
+                            onPressed: () async {
+                              if (!context.mounted) return;
+                              Navigator.of(context).pop(_latestSavedContact);
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      if (_phoneController.text.trim().isNotEmpty)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _callPhone(
+                              context,
+                              _phoneController.text.trim(),
+                            ),
+                            icon: const Icon(Icons.phone),
+                            label: const Text('Zadzwoń'),
+                          ),
+                        ),
+                      if (_phoneController.text.trim().isNotEmpty &&
+                          _addressController.text.trim().isNotEmpty)
+                        const SizedBox(width: 10),
+                      if (_addressController.text.trim().isNotEmpty)
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _openMap(
+                              context,
+                              _addressController.text.trim(),
+                            ),
+                            icon: const Icon(Icons.home),
+                            label: const Text('Nawiguj'),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (!isMeeting && _isEditingDetails) ...[
+                    const SizedBox(height: 10),
+                    const _ContactDetailsSectionTitle('Typ kontaktu'),
+                    const SizedBox(height: 6),
+                    _ContactTypeSelector(
+                      selectedValues: _contactTypes,
+                      onToggle: _toggleContactType,
+                      onOpenSettings: () => _pushSettingsSubpage(
+                        context,
+                        const ContactStatusesPage(closeToContactDetails: true),
+                      ),
+                    ),
+                  ],
+                  if (widget.allowMeetingActions && isMeeting) ...[
+                    const SizedBox(height: 12),
+                    _MeetingActionPanel(
+                      onSold: _finishSignedContract,
+                      onNotSold: _finishNotSold,
+                      onPostpone: _postponeMeeting,
+                      onMissed: _finishMissedMeeting,
+                    ),
+                  ],
+                  const SizedBox(height: 2),
+                  _ContactDetailsToggle(
+                    title: 'Dane kontaktu',
+                    expanded: _isContactDataExpanded,
+                    onTap: () => setState(() {
+                      _isContactDataExpanded = !_isContactDataExpanded;
+                    }),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeInOut,
+                    alignment: Alignment.topCenter,
+                    clipBehavior: Clip.hardEdge,
+                    child: _isContactDataExpanded
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 6),
+                              if (_isEditingDetails) ...[
+                                TextField(
+                                  controller: _nameController,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Imię i nazwisko',
                                   ),
+                                  onChanged: (_) {
+                                    setState(() {});
+                                    _queueContactDetailsAutosave();
+                                  },
                                 ),
-                                const SizedBox(height: 4),
-                                _ContactQualityStars(
-                                  value: _contactQualityStars,
-                                  onChanged: _isEditingDetails
-                                      ? _changeContactQualityStars
-                                      : null,
-                                  size: 20,
-                                  showEmptyStars: true,
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _phoneController,
+                                  keyboardType: TextInputType.phone,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Nr telefonu',
+                                  ),
+                                  onChanged: (_) {
+                                    setState(() {});
+                                    _queueContactDetailsAutosave();
+                                  },
                                 ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _addressController,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Adres',
+                                  ),
+                                  onChanged: (_) {
+                                    setState(() {});
+                                    _queueContactDetailsAutosave();
+                                  },
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _noteController,
+                                  minLines: 3,
+                                  maxLines: 6,
+                                  decoration: InputDecoration(
+                                    hintText: isMeeting
+                                        ? 'Opis spotkania'
+                                        : 'Opis kontaktu',
+                                  ),
+                                  onChanged: (_) =>
+                                      _queueContactDetailsAutosave(),
+                                ),
+                                if (isMeeting) ...[
+                                  const SizedBox(height: 12),
+                                  _MeetingFields(
+                                    date: _contactDate,
+                                    time: _contactTime,
+                                    onPickDate: _pickContactDate,
+                                    onPickTime: _pickContactTime,
+                                  ),
+                                ],
+                              ] else ...[
+                                _ContactDetailsInfoRow(
+                                  label: 'Imię i nazwisko',
+                                  value: _nameController.text,
+                                ),
+                                _ContactDetailsInfoRow(
+                                  label: 'Nr telefonu',
+                                  value: _phoneController.text,
+                                ),
+                                _ContactDetailsInfoRow(
+                                  label: 'Adres',
+                                  value: _addressController.text,
+                                ),
+                                if (isMeeting) ...[
+                                  _ContactDetailsInfoRow(
+                                    label: 'Opis spotkania',
+                                    value: _noteController.text,
+                                  ),
+                                  _ContactDetailsInfoRow(
+                                    label: 'Data spotkania',
+                                    value: _displayDateTime(
+                                      _contactDate,
+                                      _timeOnly(_contactTime),
+                                    ),
+                                  ),
+                                ] else ...[
+                                  _ContactDetailsInfoRow(
+                                    label: 'Opis kontaktu',
+                                    value: _noteController.text,
+                                  ),
+                                  _ContactDetailsInfoRow(
+                                    label: 'Typ kontaktu',
+                                    value: _contactTypeDetailsLabel(),
+                                  ),
+                                ],
                               ],
-                            )
-                          else if (_legacyQualityLayoutEnabled &&
-                              _isQualityExpanded)
-                            Column(
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Czy klient kupi?',
+                    style: TextStyle(
+                      color: appTextSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  _AgentIntuitionSelector(
+                    value: _agentIntuition,
+                    onChanged: (value) async {
+                      setState(() => _agentIntuition = value);
+                      await _saveContactDetailsInline();
+                    },
+                  ),
+                  if (!isMeeting)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: _FollowUpActionButton(
+                              label: 'Umów spotkanie',
+                              selected: _scheduleMeetingFromContact,
+                              onPressed: () =>
+                                  _toggleScheduleMeetingFromContact(),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (_phoneController.text.trim().isNotEmpty)
+                            Expanded(
+                              child: _FollowUpActionButton(
+                                label: 'Zaplanuj telefon',
+                                selected: _followUpType == 'phone',
+                                onPressed: () =>
+                                    _toggleFollowUpType('phone'),
+                              ),
+                            ),
+                          if (_phoneController.text.trim().isNotEmpty &&
+                              _addressController.text.trim().isNotEmpty)
+                            const SizedBox(width: 6),
+                          if (_addressController.text.trim().isNotEmpty)
+                            Expanded(
+                              child: _FollowUpActionButton(
+                                label: 'Zaplanuj przyjazd',
+                                selected: _followUpType == 'visit',
+                                onPressed: () =>
+                                    _toggleFollowUpType('visit'),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (false &&
+                      _compactQualityLayoutEnabled &&
+                      _isQualityExpanded)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Jakość',
+                                style: TextStyle(
+                                  color: appTextSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              _ContactQualityStars(
+                                value: _contactQualityStars,
+                                onChanged: _isEditingDetails
+                                    ? _changeContactQualityStars
+                                    : null,
+                                size: 20,
+                                showEmptyStars: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!isMeeting)
+                          Expanded(
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 CheckboxListTile(
-                                  value: _countInStats,
+                                  value: _scheduleMeetingFromContact,
                                   onChanged: _isEditingDetails
                                       ? (value) =>
-                                            _changeCountInStats(value ?? true)
+                                            _changeScheduleMeetingFromContact(
+                                              value ?? false,
+                                            )
                                       : null,
                                   dense: true,
                                   visualDensity: const VisualDensity(
@@ -2938,15 +2999,75 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                   contentPadding: EdgeInsets.zero,
                                   controlAffinity:
                                       ListTileControlAffinity.leading,
-                                  title: const Text(
-                                    'Dolicz do statystyk',
-                                    style: TextStyle(
-                                      color: appTextPrimary,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
+                                  title: const Text('Umów spotkanie'),
+                                ),
+                                if (_scheduleMeetingFromContact)
+                                  _MeetingFields(
+                                    date: _contactDate,
+                                    time: _contactTime,
+                                    onPickDate: _isEditingDetails
+                                        ? _pickContactDate
+                                        : null,
+                                    onPickTime: _isEditingDetails
+                                        ? _pickContactTime
+                                        : null,
+                                  ),
+                                CheckboxListTile(
+                                  value: _followUpType == 'phone',
+                                  onChanged:
+                                      _isEditingDetails &&
+                                          _phoneController.text
+                                              .trim()
+                                              .isNotEmpty
+                                      ? (value) {
+                                          if (value == true) {
+                                            unawaited(
+                                              _toggleFollowUpType('phone'),
+                                            );
+                                          }
+                                        }
+                                      : null,
+                                  dense: true,
+                                  visualDensity: const VisualDensity(
+                                    vertical: -4,
+                                  ),
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: const Text('Zaplanuj kontakt'),
+                                ),
+                                if (_isWaitingContact)
+                                  OutlinedButton.icon(
+                                    onPressed: _isEditingDetails
+                                        ? _pickFollowUpDateForContact
+                                        : null,
+                                    icon: const Icon(Icons.event_outlined),
+                                    label: Text(
+                                      _contactFollowUpDate == null
+                                          ? 'Wybierz dzień'
+                                          : _formatFollowUpDateTime(
+                                              _contactFollowUpDate,
+                                            ),
                                     ),
                                   ),
-                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeInOut,
+                    alignment: Alignment.topCenter,
+                    clipBehavior: Clip.hardEdge,
+                    child: _isQualityExpanded
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (false &&
+                                  _legacyQualityLayoutEnabled &&
+                                  _statsCountingLocked)
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -2968,157 +3089,218 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       showEmptyStars: true,
                                     ),
                                   ],
-                                ),
-                              ],
-                            ),
-                          if (_compactQualityLayoutEnabled &&
-                              _isQualityExpanded &&
-                              !isMeeting) ...[
-                            CheckboxListTile(
-                              value: _scheduleMeetingFromContact,
-                              onChanged: _isEditingDetails
-                                  ? (value) =>
-                                        _changeScheduleMeetingFromContact(
-                                          value ?? false,
-                                        )
-                                  : null,
-                              dense: true,
-                              visualDensity: const VisualDensity(vertical: -4),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text(
-                                'Umów spotkanie',
-                                style: TextStyle(
-                                  color: appTextPrimary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            if (_scheduleMeetingFromContact) ...[
-                              const SizedBox(height: 8),
-                              _MeetingFields(
-                                date: _contactDate,
-                                time: _contactTime,
-                                onPickDate: _isEditingDetails
-                                    ? _pickContactDate
-                                    : null,
-                                onPickTime: _isEditingDetails
-                                    ? _pickContactTime
-                                    : null,
-                              ),
-                            ],
-                            if (_phoneController.text.trim().isNotEmpty)
-                              CheckboxListTile(
-                                value: _followUpType == 'phone',
-                                onChanged: _isEditingDetails
-                                    ? (value) {
-                                        if (value == true) {
-                                          _changeFollowUpType('phone');
-                                        }
-                                      }
-                                    : null,
-                                dense: true,
-                                visualDensity: const VisualDensity(
-                                  vertical: -4,
-                                ),
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                title: const Text(
-                                  'Zaplanuj telefon',
-                                  style: TextStyle(
-                                    color: appTextPrimary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            if (_addressController.text.trim().isNotEmpty)
-                              CheckboxListTile(
-                                value: _followUpType == 'visit',
-                                onChanged:
-                                    _isEditingDetails &&
-                                        _addressController.text
-                                            .trim()
-                                            .isNotEmpty
-                                    ? (value) {
-                                        if (value == true) {
-                                          _changeFollowUpType('visit');
-                                        }
-                                      }
-                                    : null,
-                                dense: true,
-                                visualDensity: const VisualDensity(
-                                  vertical: -4,
-                                ),
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                title: const Text(
-                                  'Zaplanuj przyjazd',
-                                  style: TextStyle(
-                                    color: appTextPrimary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            if (_isWaitingContact) ...[
-                              const SizedBox(height: 8),
-                              OutlinedButton.icon(
-                                onPressed: _isEditingDetails
-                                    ? _pickFollowUpDateForContact
-                                    : null,
-                                icon: const Icon(Icons.event_outlined),
-                                label: Text(
-                                  _contactFollowUpDate == null
-                                      ? 'Wybierz dzień'
-                                      : _formatDetailsDate(
-                                          _contactFollowUpDate,
+                                )
+                              else if (false &&
+                                  _legacyQualityLayoutEnabled &&
+                                  _isQualityExpanded)
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    CheckboxListTile(
+                                      value: _countInStats,
+                                      onChanged: _isEditingDetails
+                                          ? (value) => _changeCountInStats(
+                                              value ?? true,
+                                            )
+                                          : null,
+                                      dense: true,
+                                      visualDensity: const VisualDensity(
+                                        vertical: -4,
+                                      ),
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: const Text(
+                                        'Dolicz do statystyk',
+                                        style: TextStyle(
+                                          color: appTextPrimary,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
                                         ),
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Jakość',
+                                          style: TextStyle(
+                                            color: appTextSecondary,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        _ContactQualityStars(
+                                          value: _contactQualityStars,
+                                          onChanged: _isEditingDetails
+                                              ? _changeContactQualityStars
+                                              : null,
+                                          size: 20,
+                                          showEmptyStars: true,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
+                              if (_compactQualityLayoutEnabled &&
+                                  _isQualityExpanded &&
+                                  !isMeeting) ...[
+                                CheckboxListTile(
+                                  value: _scheduleMeetingFromContact,
+                                  onChanged: _isEditingDetails
+                                      ? (value) =>
+                                            _changeScheduleMeetingFromContact(
+                                              value ?? false,
+                                            )
+                                      : null,
+                                  dense: true,
+                                  visualDensity: const VisualDensity(
+                                    vertical: -4,
+                                  ),
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: const Text(
+                                    'Umów spotkanie',
+                                    style: TextStyle(
+                                      color: appTextPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                if (_scheduleMeetingFromContact) ...[
+                                  const SizedBox(height: 8),
+                                  _MeetingFields(
+                                    date: _contactDate,
+                                    time: _contactTime,
+                                    onPickDate: _isEditingDetails
+                                        ? _pickContactDate
+                                        : null,
+                                    onPickTime: _isEditingDetails
+                                        ? _pickContactTime
+                                        : null,
+                                  ),
+                                ],
+                                if (_phoneController.text.trim().isNotEmpty)
+                                  CheckboxListTile(
+                                    value: _followUpType == 'phone',
+                                    onChanged: _isEditingDetails
+                                        ? (value) {
+                                            if (value == true) {
+                                              unawaited(
+                                                _toggleFollowUpType('phone'),
+                                              );
+                                            }
+                                          }
+                                        : null,
+                                    dense: true,
+                                    visualDensity: const VisualDensity(
+                                      vertical: -4,
+                                    ),
+                                    contentPadding: EdgeInsets.zero,
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                    title: const Text(
+                                      'Zaplanuj telefon',
+                                      style: TextStyle(
+                                        color: appTextPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                if (_addressController.text.trim().isNotEmpty)
+                                  CheckboxListTile(
+                                    value: _followUpType == 'visit',
+                                    onChanged:
+                                        _isEditingDetails &&
+                                            _addressController.text
+                                                .trim()
+                                                .isNotEmpty
+                                        ? (value) {
+                                            if (value == true) {
+                                              unawaited(
+                                                _toggleFollowUpType('visit'),
+                                              );
+                                            }
+                                          }
+                                        : null,
+                                    dense: true,
+                                    visualDensity: const VisualDensity(
+                                      vertical: -4,
+                                    ),
+                                    contentPadding: EdgeInsets.zero,
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                    title: const Text(
+                                      'Zaplanuj przyjazd',
+                                      style: TextStyle(
+                                        color: appTextPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                if (_isWaitingContact) ...[
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: _isEditingDetails
+                                        ? _pickFollowUpDateForContact
+                                        : null,
+                                    icon: const Icon(Icons.event_outlined),
+                                    label: Text(
+                                      _contactFollowUpDate == null
+                                          ? 'Wybierz dzień'
+                                          : _formatFollowUpDateTime(
+                                              _contactFollowUpDate,
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  if (_isAutosaving) ...[
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(minHeight: 2),
+                  ],
+                  const SizedBox(height: 10),
+                  _ContactDetailsToggle(
+                    title: 'Historia zdarzeń kontaktu',
+                    expanded: _isContactHistoryExpanded,
+                    onTap: () {
+                      setState(() {
+                        _isContactHistoryExpanded = !_isContactHistoryExpanded;
+                      });
+                    },
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeInOut,
+                    alignment: Alignment.topCenter,
+                    clipBehavior: Clip.hardEdge,
+                    child: _isContactHistoryExpanded
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(height: 6),
+                              _ContactEventsTimeline(
+                                contactId: contact.id,
+                                contactName: contact.contactName,
+                                contactAddress: contact.address,
                               ),
                             ],
-                          ],
-                        ],
-                      )
-                    : const SizedBox.shrink(),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ),
-              if (_isAutosaving) ...[
-                const SizedBox(height: 10),
-                const LinearProgressIndicator(minHeight: 2),
-              ],
-              const SizedBox(height: 8),
-              _ContactDetailsToggle(
-                title: 'Historia zdarzeń kontaktu',
-                expanded: _isContactHistoryExpanded,
-                onTap: () {
-                  setState(() {
-                    _isContactHistoryExpanded = !_isContactHistoryExpanded;
-                  });
-                },
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeInOut,
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.hardEdge,
-                child: _isContactHistoryExpanded
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(height: 6),
-                          _ContactEventsTimeline(
-                            contactId: contact.id,
-                            contactName: contact.contactName,
-                            contactAddress: contact.address,
-                          ),
-                        ],
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -3417,6 +3599,16 @@ String _contactEventSecondaryNote(
   return '';
 }
 
+String _agentIntuitionLabel(String value) {
+  return switch (value) {
+    'will_sell' => 'Tak',
+    'likely_will_sell' => 'Raczej tak',
+    'likely_will_not_sell' => 'Raczej nie',
+    'will_not_sell' => 'Nie',
+    _ => 'Nie wiem',
+  };
+}
+
 String _contactEventMeetingDateNote(ContactEvent event) {
   if (event.eventType != 'meeting_scheduled' &&
       event.eventType != 'meeting_rescheduled') {
@@ -3432,6 +3624,14 @@ String _contactEventMeetingDateNote(ContactEvent event) {
 
 String _contactEventDisplayLabel(ContactEvent event) {
   if (event.eventNote.startsWith('Ustawiono liczenie')) return '';
+  // Typ i jakość były wcześniejszymi polami CRM. Nie pokazujemy ich
+  // historycznych wpisów po usunięciu tych pól z aktualnej mechaniki.
+  if (event.eventType == 'contact_type_changed') return '';
+  if (event.eventType == 'contact_waiting_changed') return '';
+  if (event.eventNote.startsWith('Zmieniono jakość') ||
+      event.eventNote.startsWith('Usunięto jakość')) {
+    return '';
+  }
   final previousStatus = event.metadata['previous_status']?.toString();
   final nextStatus = event.metadata['next_status']?.toString();
   if (event.eventType == 'contact_updated' &&
@@ -3447,11 +3647,16 @@ String _contactEventDisplayLabel(ContactEvent event) {
       previousQuality != null &&
       nextQuality != null &&
       previousQuality != nextQuality) {
-    final value = int.tryParse(nextQuality.toString()) ?? 0;
-    if (value == 0) return 'Usunięto jakość kontaktu.';
-    return 'Zmieniono jakość na $value ${value == 1 ? 'gwiazdkę' : 'gwiazdki'}.';
+    return '';
   }
-
+  final previousIntuition = event.metadata['previous_agent_intuition'];
+  final nextIntuition = event.metadata['next_agent_intuition'];
+  if (event.eventType == 'contact_updated' &&
+      previousIntuition != null &&
+      nextIntuition != null &&
+      previousIntuition != nextIntuition) {
+    return 'Przewidywanie: ${_agentIntuitionLabel(nextIntuition.toString())}.';
+  }
   if (event.eventType == 'contact_updated') return '';
 
   if (event.eventType == 'meeting_scheduled') return 'Umówione spotkanie.';

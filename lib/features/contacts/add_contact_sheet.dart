@@ -41,6 +41,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   TimeOfDay _contactTime = const TimeOfDay(hour: 10, minute: 0);
   String? _contactType;
   int _contactQualityStars = 0;
+  String _agentIntuition = 'unknown';
   late bool _addToMeeting;
   bool _countInStats = true;
   bool _meetingDateTouched = false;
@@ -94,6 +95,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
         'note': _noteController.text.trim(),
         'contact_type': _contactType,
         'contact_quality': _contactQualityRawFromStars(_contactQualityStars),
+        'agent_intuition': _agentIntuition,
       };
 
       if (isMeeting) {
@@ -353,17 +355,44 @@ class _AddContactSheetState extends State<AddContactSheet> {
     setState(() => _contactQualityStars = selected);
   }
 
+  Future<void> _pickAgentIntuition() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final option in const [
+              ('will_sell', 'Tak'),
+              ('likely_will_sell', 'Raczej tak'),
+              ('unknown', 'Nie wiem'),
+              ('likely_will_not_sell', 'Raczej nie'),
+              ('will_not_sell', 'Nie'),
+            ])
+              ListTile(
+                title: Text(option.$2),
+                onTap: () => Navigator.of(context).pop(option.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => _agentIntuition = selected);
+    }
+  }
+
   String get _formTitle {
     return 'Dodaj kontakt';
   }
 
   String get _contactTypeLabel {
     final selectedType = _contactType;
-    if (selectedType == null || selectedType.isEmpty) return 'Typ';
+    if (selectedType == null || selectedType.isEmpty) return 'Powód kontaktu';
     for (final type in _statusesForStage('contact_type')) {
       if (type.value == selectedType) return type.label;
     }
-    return 'Typ';
+    return 'Powód kontaktu';
   }
 
   String get _contactQualityLabel {
@@ -467,16 +496,22 @@ class _AddContactSheetState extends State<AddContactSheet> {
                   Expanded(
                     child: _AddContactMetaButton(
                       label: _contactTypeLabel,
-                      icon: Icons.sell_outlined,
+                      icon: Icons.label_outline,
                       onTap: _pickContactType,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _AddContactMetaButton(
-                      label: _contactQualityLabel,
-                      icon: Icons.star_rounded,
-                      onTap: _pickContactQuality,
+                      label: switch (_agentIntuition) {
+                        'will_sell' => 'Tak',
+                        'likely_will_sell' => 'Raczej tak',
+                        'likely_will_not_sell' => 'Raczej nie',
+                        'will_not_sell' => 'Nie',
+                        _ => 'Czy klient kupi?',
+                      },
+                      icon: Icons.psychology_outlined,
+                      onTap: _pickAgentIntuition,
                     ),
                   ),
                 ],

@@ -1293,22 +1293,33 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Łącznie',
-                  style: TextStyle(
-                    color: appTextPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
+                Visibility(
+                  visible: !_isEditingCalendar,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Łącznie',
+                        style: TextStyle(
+                          color: appTextPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _MonthlyCalendarSummary(
+                        scheduled: summaryScheduled,
+                        completed: summaryCompleted,
+                        signed: summarySigned,
+                        scheduledItems: summaryScheduledItems,
+                        completedItems: summaryCompletedItems,
+                        signedItems: summarySignedItems,
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                _MonthlyCalendarSummary(
-                  scheduled: summaryScheduled,
-                  completed: summaryCompleted,
-                  signed: summarySigned,
-                  scheduledItems: summaryScheduledItems,
-                  completedItems: summaryCompletedItems,
-                  signedItems: summarySignedItems,
                 ),
               ],
             ),

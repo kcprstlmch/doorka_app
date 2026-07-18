@@ -258,6 +258,23 @@ class _AccountPageState extends State<AccountPage> {
                                     label: 'Cel w aplikacji',
                                     value: goal,
                                   ),
+                                  _SettingsCategoryTile(
+                                    icon: Icons.sell_outlined,
+                                    title: 'Kontakty',
+                                    subtitle: 'Typy kontaktów',
+                                    onTap: () => _pushAccountPage(
+                                      const ContactStatusesPage(),
+                                    ),
+                                  ),
+                                  if (isAdmin)
+                                    _SettingsCategoryTile(
+                                      icon: Icons.admin_panel_settings_outlined,
+                                      title: 'Admin',
+                                      subtitle: 'Dodawanie kont agentów',
+                                      onTap: () => _pushAccountPage(
+                                        const AdminUsersPage(),
+                                      ),
+                                    ),
                                   _SettingsAction(
                                     icon: Icons.delete_forever_outlined,
                                     label: 'Usuń konto',
@@ -268,18 +285,11 @@ class _AccountPageState extends State<AccountPage> {
                               ),
                             ),
                             _SettingsCategoryTile(
-                              icon: Icons.report_problem_outlined,
-                              title: 'Nieodbyte',
-                              subtitle: 'Powody i wnioski ze spotkań',
+                              icon: Icons.menu_book_outlined,
+                              title: 'Centrum Wiedzy',
+                              subtitle: 'Podstawy instalacji i pracy w terenie',
                               onTap: () =>
-                                  _pushAccountPage(const NotSoldSettingsPage()),
-                            ),
-                            _SettingsCategoryTile(
-                              icon: Icons.sell_outlined,
-                              title: 'Kontakty',
-                              subtitle: 'Typy kontaktów',
-                              onTap: () =>
-                                  _pushAccountPage(const ContactStatusesPage()),
+                                  _pushAccountPage(const KnowledgeCenterPage()),
                             ),
                             _SettingsCategoryTile(
                               icon: Icons.support_agent_outlined,
@@ -294,21 +304,6 @@ class _AccountPageState extends State<AccountPage> {
                               onTap: () =>
                                   _pushAccountPage(const ArchiveSettingsPage()),
                             ),
-                            _SettingsCategoryTile(
-                              icon: Icons.delete_outline,
-                              title: 'Usunięte',
-                              subtitle: 'Kontakty i umówione spotkania',
-                              onTap: () =>
-                                  _pushAccountPage(const DeletedSettingsPage()),
-                            ),
-                            if (isAdmin)
-                              _SettingsCategoryTile(
-                                icon: Icons.admin_panel_settings_outlined,
-                                title: 'Admin',
-                                subtitle: 'Dodawanie kont agentów',
-                                onTap: () =>
-                                    _pushAccountPage(const AdminUsersPage()),
-                              ),
                             const _SettingsCategoryTile(
                               icon: Icons.info_outline,
                               title: 'Wersja aplikacji: 0.0.1',
@@ -1623,6 +1618,121 @@ class _GoalPreviewTile extends StatelessWidget {
               color: appTextSecondary,
               fontSize: 11,
               fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class KnowledgeCenterPage extends StatelessWidget {
+  const KnowledgeCenterPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: appBackground,
+      appBar: AppBar(
+        title: const Text('Centrum Wiedzy'),
+        leading: IconButton(
+          tooltip: 'Wróć',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back),
+        ),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: GridView.count(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 18,
+                    crossAxisSpacing: 18,
+                    childAspectRatio: 1.15,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: const [
+                      _KnowledgeTopic(
+                        icon: Icons.solar_power_outlined,
+                        title: 'Fotowoltaika',
+                      ),
+                      _KnowledgeTopic(
+                        icon: Icons.bolt_outlined,
+                        title: 'Instalacje elektryczne',
+                      ),
+                      _KnowledgeTopic(
+                        icon: Icons.battery_charging_full_outlined,
+                        title: 'Magazyny energii',
+                      ),
+                      _KnowledgeTopic(
+                        icon: Icons.rule_folder_outlined,
+                        title: 'Montaż i formalności',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: DecoratedBox(
+                decoration: appPixelPanelDecoration(),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Zapytaj o wiedzę techniczną...',
+                          style: TextStyle(color: appTextSecondary),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Nagraj pytanie',
+                        onPressed: null,
+                        icon: const Icon(Icons.mic_none_outlined),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KnowledgeTopic extends StatelessWidget {
+  const _KnowledgeTopic({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: appPixelPanelDecoration(),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 34, color: appBrand),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: appTextPrimary,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -3393,10 +3503,7 @@ Future<void> _deleteUnprocessedMeeting(
   );
 
   if (confirmed != true) return;
-  await _hideContactFromActiveWork(
-    contact,
-    'Nierozliczone spotkanie usunięte z aktywnej pracy.',
-  );
+  await _supabase.from('contacts').delete().eq('id', contact.id);
 }
 
 String _mergeContactNote(String currentNote, String addition) {

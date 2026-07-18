@@ -20,12 +20,18 @@ class _MeetingsPageState extends State<MeetingsPage> {
     _meetingsFuture = _fetchMeetings();
     _loadMeetingOrderIds();
     _meetingsRequestedDayNotifier.addListener(_applyRequestedMeetingDay);
+    _statsRefreshNotifier.addListener(_statsRefreshListener);
   }
 
   @override
   void dispose() {
     _meetingsRequestedDayNotifier.removeListener(_applyRequestedMeetingDay);
+    _statsRefreshNotifier.removeListener(_statsRefreshListener);
     super.dispose();
+  }
+
+  void _statsRefreshListener() {
+    unawaited(_reload());
   }
 
   void _applyRequestedMeetingDay() {
@@ -82,8 +88,27 @@ class _MeetingsPageState extends State<MeetingsPage> {
   Future<void> _reload() async {
     if (!mounted) return;
     try {
+      final previousIds = _meetingsCache.map((meeting) => meeting.id).toSet();
       final meetings = await _fetchMeetings().timeout(_manualRefreshTimeout);
       if (!mounted) return;
+      final newMeetings = meetings
+          .where((meeting) => !previousIds.contains(meeting.id))
+          .toList();
+      Contact? newMeeting;
+      for (final meeting in newMeetings) {
+        final latestDate = newMeeting?.contactDate ?? DateTime(1900);
+        final meetingDate = meeting.contactDate ?? DateTime(1900);
+        if (newMeeting == null || meetingDate.isAfter(latestDate)) {
+          newMeeting = meeting;
+        }
+      }
+      if (newMeeting?.contactDate != null) {
+        _selectedMeetingDay = DateTime(
+          newMeeting!.contactDate!.year,
+          newMeeting.contactDate!.month,
+          newMeeting.contactDate!.day,
+        );
+      }
       setState(() => _meetingsFuture = Future.value(meetings));
     } catch (error) {
       if (!mounted) return;
@@ -96,7 +121,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
       context,
       initialStatus: 'scheduled_meeting',
     );
-    if (saved == true) _reload();
+    if (saved == true) await _reload();
   }
 
   void _resetOpenMeetingTiles() {
@@ -269,10 +294,27 @@ class _MeetingsPageState extends State<MeetingsPage> {
   }
 
   Future<void> _deleteMeetingFromSchedule(Contact contact) async {
-    await _hideContactFromActiveWork(
-      contact,
-      'Umówione spotkanie usunięte z aktywnej listy.',
-    );
+    final today = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    final scheduledEvents = await _supabase
+        .from('contact_events')
+        .select('created_at')
+        .eq('contact_id', contact.id)
+        .eq('event_type', 'meeting_scheduled')
+        .order('created_at', ascending: false)
+        .limit(1);
+    if (scheduledEvents.isNotEmpty) {
+      final createdAt = DateTime.tryParse(
+        scheduledEvents.first['created_at']?.toString() ?? '',
+      )?.toLocal();
+      if (createdAt != null &&
+          DateTime(createdAt.year, createdAt.month, createdAt.day) ==
+              todayOnly) {
+        await _setContactStatsCounting(contact: contact, countInStats: false);
+        _statsRefreshNotifier.value++;
+      }
+    }
+    await _supabase.from('contacts').delete().eq('id', contact.id);
     final nextMeetings = _meetingsCache
         .where((item) => item.id != contact.id)
         .toList();
@@ -282,6 +324,45 @@ class _MeetingsPageState extends State<MeetingsPage> {
       _selectedMeetingDay = _normalizedSelectedMeetingDay(nextMeetings);
       _meetingsFuture = Future.value(nextMeetings);
     });
+  }
+
+  Future<void> _returnMeetingToContacts(Contact contact) async {
+    final updatedData = await _supabase
+        .from('contacts')
+        .update({
+          'status': 'contact',
+          'contact_date': null,
+          'contact_time': null,
+          'meeting_time': null,
+        })
+        .eq('id', contact.id)
+        .select()
+        .single();
+    final updatedContact = Contact.fromMap(
+      Map<String, dynamic>.from(updatedData),
+    );
+    await _logContactEvent(
+      contact: updatedContact,
+      eventType: 'meeting_returned_to_contact',
+      eventNote: 'Przywrócono spotkanie do kontaktów.',
+      metadata: {
+        'previous_status': contact.status,
+        'next_status': updatedContact.status,
+      },
+    );
+    if (!mounted) return;
+    setState(() {
+      _meetingsCache = _meetingsCache
+          .where((item) => item.id != contact.id)
+          .toList();
+      _meetingsFuture = Future.value(_meetingsCache);
+    });
+    _statsRefreshNotifier.value++;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Spotkanie przywrócono do kontaktów.')),
+      );
   }
 
   @override
@@ -412,16 +493,16 @@ class _MeetingsPageState extends State<MeetingsPage> {
                               showContactTypePill: false,
                               showMeetingHeader: true,
                               showMeetingActions: showMeetingActions,
-                              primaryActionIcon:
-                                  Icons.precision_manufacturing_outlined,
-                              primaryActionLabel: 'Realizacja',
+                              primaryActionIcon: Icons.arrow_back_outlined,
+                              primaryActionLabel: '',
                               onPrimaryAction: () =>
-                                  _moveMeetingToClients(meeting),
+                                  _returnMeetingToContacts(meeting),
+                              primaryActionColor: Colors.orange.shade700,
                               secondaryActionIcon: Icons.delete_outline,
                               secondaryActionLabel: 'Usuń',
-                              secondaryConfirmationTitle: 'Usunąć spotkanie?',
-                              secondaryConfirmationMessage:
-                                  'Spotkanie zniknie z aktywnej listy, ale zostanie w historii i statystykach.',
+                              secondaryConfirmationTitle:
+                                  'Czy na pewno chcesz usunąć?',
+                              secondaryConfirmationMessage: '',
                               secondaryActionColor: appDanger,
                               onDelete: () =>
                                   _deleteMeetingFromSchedule(meeting),

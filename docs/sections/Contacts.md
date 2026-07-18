@@ -93,21 +93,12 @@ Typy kontaktu nie są pokazywane w sekcji Umówione spotkania.
 Formularz `Dodaj kontakt` nie pokazuje pola typu kontaktu.
 Typ przypisuje się dopiero po utworzeniu kontaktu, z kafelka albo ze szczegółów kontaktu.
 
-## Jakość kontaktu
-Jakość kontaktu jest oznaczana gwiazdkami obok nazwy kontaktu.
-Nie jest inputem ani dropdownem.
-W kafelku kontaktu aplikacja pokazuje tylko wypełnione gwiazdki.
-Jeśli kontakt ma 0 gwiazdek, nie pokazujemy pustych gwiazdek.
-W szczegółach kontaktu gwiazdki są klikalne i pozwalają ustawić jakość.
-
-Skala:
-- 3 gwiazdki - TOP kontakt,
-- 2 gwiazdki - mocny kontakt,
-- 1 gwiazdka - średni kontakt,
-- 0 gwiazdek - słaby kontakt.
-
-Zmiana liczby gwiazdek zapisuje się automatycznie.
-Lista kontaktów sortuje kontakty najpierw po liczbie gwiazdek.
+## Przewidywanie agenta
+Agent odpowiada na pytanie `Czy klient kupi?`: `Tak`, `Raczej tak`, `Nie wiem`, `Raczej nie` albo `Nie`.
+Domyślnie ustawione jest `Nie wiem`.
+Przewidywanie jest widoczne na kafelku i w szczegółach kontaktu.
+Zmiana zapisuje się automatycznie i pojawia się w historii zdarzeń kontaktu.
+To osobista wskazówka agenta: nie zmienia statusu, statystyk ani kolejności kontaktów.
 Kontakty z 3 gwiazdkami są najwyżej, potem 2, potem 1, potem 0.
 W ramach tej samej liczby gwiazdek nowsze kontakty są wyżej.
 

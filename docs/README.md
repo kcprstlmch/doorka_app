@@ -39,7 +39,7 @@ Ktoś kogo agent pozyskał. Kontakt można dodać, usunąć z aktywnego widoku, 
 Aplikacja prowadzi rekord przez trzy ukryte etapy systemowe: Kontakt, Umówione i W realizacji.
 Te etapy nie są widocznym polem statusu dla agenta.
 Typ kontaktu jest osobną tekstową etykietą widoczną na kafelku kontaktu.
-Jakość kontaktu jest oznaczana gwiazdkami: 3 gwiazdki = TOP, 2 = mocny, 1 = średni, 0 = słaby.
+Agent może zapisać przy kontakcie własne przewidywanie: Sprzedam, Nie wiem albo Nie sprzedam. Jest to indywidualna wskazówka agenta i nie wpływa na statystyki ani sortowanie.
 Po dodaniu kontaktu do sekcji Moi Klienci kontakt automatycznie znika z listy kontaktów.
 
 Każdy kontakt jest indywidualnie przypisany do danego agenta.

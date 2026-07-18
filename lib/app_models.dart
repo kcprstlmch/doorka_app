@@ -15,6 +15,7 @@ class Contact {
     required this.notInterestedReason,
     required this.contactNotification,
     required this.contactFollowUpType,
+    required this.agentIntuition,
     required this.archivedAt,
     required this.createdAt,
   });
@@ -34,6 +35,7 @@ class Contact {
   final String notInterestedReason;
   final DateTime? contactNotification;
   final String? contactFollowUpType;
+  final String? agentIntuition;
   final DateTime? archivedAt;
   final DateTime? createdAt;
 
@@ -52,6 +54,7 @@ class Contact {
     String? notInterestedReason,
     DateTime? contactNotification,
     String? contactFollowUpType,
+    String? agentIntuition,
     DateTime? archivedAt,
     DateTime? createdAt,
   }) {
@@ -71,6 +74,7 @@ class Contact {
       notInterestedReason: notInterestedReason ?? this.notInterestedReason,
       contactNotification: contactNotification ?? this.contactNotification,
       contactFollowUpType: contactFollowUpType ?? this.contactFollowUpType,
+      agentIntuition: agentIntuition ?? this.agentIntuition,
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -95,6 +99,7 @@ class Contact {
         data['contact_notification']?.toString() ?? '',
       ),
       contactFollowUpType: data['contact_follow_up_type']?.toString(),
+      agentIntuition: data['agent_intuition']?.toString(),
       archivedAt: DateTime.tryParse(data['archived_at']?.toString() ?? ''),
       createdAt: DateTime.tryParse(data['created_at']?.toString() ?? ''),
     );

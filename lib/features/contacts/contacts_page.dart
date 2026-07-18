@@ -101,7 +101,7 @@ class _ContactsPageState extends State<ContactsPage> {
   Future<void> _addContact() async {
     final saved = await showAddContactSheet(context, initialStatus: 'contact');
     if (saved == true) {
-      _reload();
+      await _reload();
     }
   }
 
@@ -199,12 +199,7 @@ class _ContactsPageState extends State<ContactsPage> {
       ).contains(typeFilter);
     }).toList();
 
-    if (_contactSortMode != 'quality') {
-      sortedContacts.sort(_compareContactsByLatest);
-      return sortedContacts;
-    }
-
-    sortedContacts.sort(_compareContactsByFavorite);
+    sortedContacts.sort(_compareContactsByLatest);
     return sortedContacts;
   }
 
@@ -228,6 +223,9 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   List<Contact> _sortedWaitingContacts(List<Contact> contacts) {
+    if (_contactSortMode == 'latest') {
+      return _sortedContacts(contacts);
+    }
     return _sortItemsBySavedOrder(
       _sortedContacts(contacts),
       _waitingContactOrderIds,
