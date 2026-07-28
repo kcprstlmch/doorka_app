@@ -545,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen> {
       const DashboardPage(),
       ContactsPage(refreshSignal: _contactsRefresh),
       const MeetingsPage(),
-      ClientsPage(onContactRestored: () => setState(() => _contactsRefresh++)),
+      const FieldPage(),
       const StatisticsPage(),
     ];
 
@@ -761,23 +761,22 @@ class _SalesAgentOnboardingOverlayState
       focusLabel: 'Akcje spotkania',
     ),
     _SalesAgentOnboardingStep(
-      title: 'W realizacji',
+      title: 'Teren',
       message:
-          'Po podpisaniu umowy kontakt przechodzi do realizacji. Tam widzisz etap inwestycji i możesz pilnować dalszego procesu.',
+          'Tutaj widzisz mapę terenu. Na start możesz przybliżyć okolicę i pracować na mapie, a kolejne oznaczenia dodamy później.',
       asset: 'assets/images/onboarding/kciuk_do_gory.png',
-      focusLabel: 'Kolejka realizacji',
+      focusLabel: 'Mapa terenu',
     ),
     _SalesAgentOnboardingStep(
       title: 'Ustawienia i archiwum',
       message:
-          'W ustawieniach znajdziesz typy kontaktów, archiwum, historię i docelowo rozmowę z Agentem Sprzedaży D2D.',
+          'W ustawieniach znajdziesz typy kontaktów, archiwum, historię i podstawowe opcje konta.',
       asset: 'assets/images/onboarding/usmiechniety.png',
       focusLabel: 'Ustawienia',
     ),
     _SalesAgentOnboardingStep(
       title: 'Gotowe',
-      message:
-          'Świetnie. Kolejne kroki będą już prostsze. Gdy będziesz potrzebować wskazówki, wrócisz do mnie przez Agent Sprzedaży D2D.',
+      message: 'Świetnie. Kolejne kroki będą już prostsze.',
       asset: 'assets/images/onboarding/cieszacy_sie.png',
     ),
   ];

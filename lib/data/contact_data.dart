@@ -91,13 +91,31 @@ const _defaultEditableContactStatuses = <ContactStatus>[];
 const _defaultEditableContactTypes = [
   ContactStatus(
     'contact_type_subsidy',
-    'Dofinansowanie',
+    'Dofinansowania',
     Color(0xFF2374AB),
     stage: 'contact_type',
   ),
   ContactStatus(
-    'contact_type_installation_expansion',
-    'Rozbudowa instalacji',
+    'contact_type_law',
+    'Prawo',
+    Color(0xFF6D6A75),
+    stage: 'contact_type',
+  ),
+  ContactStatus(
+    'contact_type_health',
+    'Zdrowie',
+    Color(0xFF2F8F83),
+    stage: 'contact_type',
+  ),
+  ContactStatus(
+    'contact_type_subscriptions',
+    'Abonamenty',
+    Color(0xFFB7791F),
+    stage: 'contact_type',
+  ),
+  ContactStatus(
+    'contact_type_premium',
+    'Premium',
     Color(0xFFB7791F),
     stage: 'contact_type',
   ),
@@ -203,6 +221,7 @@ bool _contactEventCountsInStats(ContactEvent event) {
 bool _isStatsScheduledMeetingRecord(Contact contact) {
   if (contact.contactDate == null) return false;
   if (_isMeetingStatus(contact.status)) return true;
+  if (contact.status == 'contact') return false;
   return contact.contactTime.trim().isNotEmpty ||
       contact.contactQuality.trim().isNotEmpty;
 }
@@ -400,14 +419,17 @@ Future<List<Contact>> _movePostponedMeetingsToTomorrow(
 }
 
 const _notSoldReasons = [
-  'Otwarty',
-  'Brak osób decyzyjnych',
+  'Brak potrzeby',
+  'Wysoka cena',
+  'Brak zaufania',
   'Nie teraz',
-  'BZK',
   'Brak kontaktu',
-  'BMM',
-  'ABC',
-  'Niezainteresowane',
+  'Nie zainteresowany',
+  'Brak osoby decyzyjnej',
+  'Brak domknięcia',
+  'Brak zdolności kredytowej',
+  'Spotkanie się nie odbyło',
+  'Przełożone',
 ];
 
 ContactStatus _statusByValue(String value) {
@@ -580,7 +602,9 @@ List<ContactStatus> _seedDefaultEditableStatuses(List<ContactStatus> statuses) {
 bool _isRemovedDefaultContactType(ContactStatus status) {
   if (status.stage != 'contact_type') return false;
   return status.value == 'contact_type_panels_storage' ||
-      _normalizedStatusLabel(status.label) == 'panele z magazynem energii';
+      status.value == 'contact_type_installation_expansion' ||
+      _normalizedStatusLabel(status.label) == 'panele z magazynem energii' ||
+      _normalizedStatusLabel(status.label) == 'rozbudowa instalacji';
 }
 
 ContactStatus _normalizeEditableStatus(ContactStatus status) {
@@ -727,16 +751,94 @@ String _displayDateTime(DateTime date, String time) {
   return '${_shortDate(date)} (${_weekdayName(date)}), $shortTime';
 }
 
-String _addressCity(String address) {
-  final trimmedAddress = address.trim();
-  if (trimmedAddress.isEmpty) return '';
-  final parts = trimmedAddress
+String _meetingAddressLabel(Contact contact) {
+  return _formatAddressLabel(
+    address: contact.address,
+    mapAddress: contact.mapAddress,
+  );
+}
+
+String _formatAddressLabel({required String address, String? mapAddress}) {
+  final contactAddress = _cleanMapAddress(address.trim());
+  final cleanedMapAddress = _cleanMapAddress(mapAddress?.trim() ?? '');
+  final contactHasPostal = RegExp(r'\b\d{2}-\d{3}\b').hasMatch(contactAddress);
+  final raw = contactHasPostal || cleanedMapAddress.isEmpty
+      ? contactAddress
+      : cleanedMapAddress;
+  if (raw.isEmpty) return 'Brak adresu';
+  final parts = raw.split(',').map((part) => part.trim()).toList();
+  if (parts.isEmpty) return raw;
+  if (parts.length == 1) return _normalizeLocalityHouseOrder(parts.first);
+
+  final postal = parts.firstWhere(
+    (part) => _looksLikePostalCode(part),
+    orElse: () => '',
+  );
+  final addressParts = parts.where((part) => part != postal).toList();
+  final normalizedInlineAddressParts = addressParts
+      .map(_normalizeLocalityHouseOrder)
+      .toList();
+  final houseNumberIndex = normalizedInlineAddressParts.indexWhere(
+    _looksLikeHouseNumber,
+  );
+  if (houseNumberIndex >= 0) {
+    final houseNumber = normalizedInlineAddressParts[houseNumberIndex];
+    final localityParts = normalizedInlineAddressParts
+        .where((part) => part != houseNumber)
+        .where((part) => part.isNotEmpty)
+        .toList();
+    final locality = localityParts.isEmpty ? '' : localityParts.last;
+    if (locality.isNotEmpty) {
+      final formatted = '$locality $houseNumber';
+      return postal.isEmpty ? formatted : '$formatted, $postal';
+    }
+  }
+
+  final formatted = normalizedInlineAddressParts.join(', ');
+  return postal.isEmpty ? formatted : '$formatted, $postal';
+}
+
+String _displayContactAddress(Contact contact) {
+  return _meetingAddressLabel(contact);
+}
+
+String _displayTileContactAddress(Contact contact) {
+  final formatted = _meetingAddressLabel(contact);
+  if (formatted.isEmpty || formatted == 'Brak adresu') return formatted;
+  return formatted
       .split(',')
       .map((part) => part.trim())
-      .where((part) => part.isNotEmpty)
-      .toList();
-  if (parts.length >= 2) return parts.last;
-  return parts.first;
+      .where((part) => !_looksLikePostalCode(part))
+      .join(', ');
+}
+
+String _cleanMapAddress(String raw) {
+  final parts = raw.split(',').map((part) => part.trim()).where((part) {
+    final normalized = part.toLowerCase();
+    return part.isNotEmpty &&
+        normalized != 'polska' &&
+        !normalized.startsWith('gmina ') &&
+        !normalized.startsWith('powiat ') &&
+        !normalized.startsWith('województwo ');
+  }).toList();
+  return parts.join(', ');
+}
+
+bool _looksLikePostalCode(String value) {
+  return RegExp(r'^\d{2}-\d{3}$').hasMatch(value.trim());
+}
+
+bool _looksLikeHouseNumber(String value) {
+  return RegExp(r'^\d+[a-zA-Z]?/?\d*[a-zA-Z]?$').hasMatch(value.trim());
+}
+
+String _normalizeLocalityHouseOrder(String value) {
+  final trimmed = value.trim();
+  final match = RegExp(
+    r'^(\d+[a-zA-Z]?/?\d*[a-zA-Z]?)\s+(.+)$',
+  ).firstMatch(trimmed);
+  if (match == null) return trimmed;
+  return '${match.group(2)!.trim()} ${match.group(1)!.trim()}';
 }
 
 bool _isSameDay(DateTime first, DateTime second) {
@@ -791,6 +893,172 @@ Future<void> _callPhone(BuildContext context, String phone) async {
     ..showSnackBar(
       const SnackBar(content: Text('Nie udało się wykonać połączenia.')),
     );
+}
+
+Future<void> _sendSms(BuildContext context, String phone) async {
+  final uri = Uri(scheme: 'sms', path: _normalizePhone(phone));
+  final launched = await launchUrl(uri);
+  if (launched || !context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      const SnackBar(content: Text('Nie udało się otworzyć wiadomości SMS.')),
+    );
+}
+
+String _businessCardObjectPath(String userId) {
+  return '$userId/business_card.png';
+}
+
+Future<File> _businessCardLocalFile() async {
+  final directory = await getApplicationDocumentsDirectory();
+  return File('${directory.path}/doorka_business_card.png');
+}
+
+String _fileNameFromPath(String path) {
+  return path.split(RegExp(r'[/\\]')).last;
+}
+
+Future<String> _businessCardDisplayName(String path) async {
+  final preferences = await _sharedPreferences();
+  final savedName = preferences
+      .getString(_businessCardFileNamePreferenceKey)
+      ?.trim();
+  if (savedName != null && savedName.isNotEmpty) return savedName;
+  return _fileNameFromPath(path);
+}
+
+Future<String?> _loadBusinessCardPath() async {
+  final preferences = await _sharedPreferences();
+  final savedPath = preferences.getString(_businessCardPathPreferenceKey);
+  if (savedPath != null && savedPath.isNotEmpty) {
+    final savedFile = File(savedPath);
+    if (await savedFile.exists()) {
+      _businessCardPathNotifier.value = savedPath;
+      return savedPath;
+    }
+  }
+
+  final userId = _supabase.auth.currentUser?.id;
+  if (userId == null) return null;
+
+  try {
+    final bytes = await _supabase.storage
+        .from(_businessCardStorageBucket)
+        .download(_businessCardObjectPath(userId));
+    final file = await _businessCardLocalFile();
+    await file.writeAsBytes(bytes, flush: true);
+    await preferences.setString(_businessCardPathPreferenceKey, file.path);
+    _businessCardPathNotifier.value = file.path;
+    return file.path;
+  } catch (_) {
+    _businessCardPathNotifier.value = null;
+    return null;
+  }
+}
+
+class _BusinessCardUploadException implements Exception {
+  const _BusinessCardUploadException(this.message);
+
+  final String message;
+}
+
+Future<String?> _uploadBusinessCard(XFile image) async {
+  final userId = _supabase.auth.currentUser?.id;
+  if (userId == null) return null;
+
+  final lowerPath = image.path.toLowerCase();
+  if (!lowerPath.endsWith('.png')) {
+    throw const _BusinessCardUploadException('Wizytówka musi być plikiem PNG.');
+  }
+
+  final sourceFile = File(image.path);
+  final length = await sourceFile.length();
+  if (length > 2 * 1024 * 1024) {
+    throw const _BusinessCardUploadException('Wgrywany plik jest za duży.');
+  }
+
+  final bytes = await sourceFile.readAsBytes();
+  await _supabase.storage
+      .from(_businessCardStorageBucket)
+      .uploadBinary(
+        _businessCardObjectPath(userId),
+        bytes,
+        fileOptions: const FileOptions(contentType: 'image/png', upsert: true),
+      );
+
+  final localFile = await _businessCardLocalFile();
+  await localFile.writeAsBytes(bytes, flush: true);
+  final preferences = await _sharedPreferences();
+  await preferences.setString(_businessCardPathPreferenceKey, localFile.path);
+  await preferences.setString(
+    _businessCardFileNamePreferenceKey,
+    image.name.trim().isEmpty ? _fileNameFromPath(image.path) : image.name,
+  );
+  _businessCardPathNotifier.value = localFile.path;
+  return localFile.path;
+}
+
+Future<void> _sendBusinessCard(
+  BuildContext context, {
+  String phone = '',
+}) async {
+  if (phone.trim().isEmpty) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Kontakt nie ma numeru telefonu.')),
+      );
+    return;
+  }
+
+  final path = await _loadBusinessCardPath();
+  if (path == null || path.isEmpty) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Najpierw wgraj wizytówkę w ustawieniach.'),
+        ),
+      );
+    return;
+  }
+
+  try {
+    await const MethodChannel('doorka/messaging').invokeMethod<void>(
+      'sendBusinessCard',
+      {'phone': _normalizePhone(phone), 'path': path},
+    );
+  } on MissingPluginException catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Zainstaluj aplikację ponownie, żeby uruchomić wysyłkę wizytówki.',
+          ),
+        ),
+      );
+  } on PlatformException catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Nie udało się otworzyć wiadomości z wizytówką.'),
+        ),
+      );
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Nie udało się wysłać wizytówki.')),
+      );
+  }
 }
 
 String _normalizePhone(String phone) {

@@ -1,9 +1,14 @@
 part of '../../main.dart';
 
+const _pendingOfflineContactsKey = 'pending_offline_contacts_v1';
+
 Future<bool?> showAddContactSheet(
   BuildContext context, {
   String initialStatus = 'scheduled_meeting',
   bool addToMeetingDefault = false,
+  String? initialAddress,
+  double? initialLatitude,
+  double? initialLongitude,
 }) {
   return showModalBottomSheet<bool>(
     context: context,
@@ -12,8 +17,144 @@ Future<bool?> showAddContactSheet(
     builder: (_) => AddContactSheet(
       initialStatus: initialStatus,
       addToMeetingDefault: addToMeetingDefault,
+      initialAddress: initialAddress,
+      initialLatitude: initialLatitude,
+      initialLongitude: initialLongitude,
     ),
   );
+}
+
+Future<void> _syncPendingOfflineContacts() async {
+  final user = _supabase.auth.currentUser;
+  if (user == null) return;
+
+  final prefs = await _sharedPreferences();
+  final rawItems = prefs.getStringList(_pendingOfflineContactsKey) ?? const [];
+  if (rawItems.isEmpty) return;
+
+  final remaining = <String>[];
+  for (final rawItem in rawItems) {
+    try {
+      final decoded = jsonDecode(rawItem);
+      if (decoded is! Map) continue;
+      final item = Map<String, dynamic>.from(decoded);
+      final payload = Map<String, dynamic>.from(item['payload'] as Map);
+      if (payload['agent_id']?.toString() != user.id) {
+        remaining.add(rawItem);
+        continue;
+      }
+      final isMeeting = item['is_meeting'] == true;
+      final countInStats = item['count_in_stats'] != false;
+      final syncedPayload = await _withResolvedLocation(payload);
+      final data = await _supabase
+          .from('contacts')
+          .insert(syncedPayload)
+          .select()
+          .single();
+      final contact = Contact.fromMap(Map<String, dynamic>.from(data));
+      await _logContactEvent(
+        contact: contact,
+        eventType: isMeeting ? 'meeting_scheduled' : 'contact_created',
+        eventNote: isMeeting ? 'Umówiono spotkanie.' : 'Utworzono kontakt.',
+        metadata: {
+          'status': contact.status,
+          'contact_date': contact.contactDate?.toIso8601String(),
+          'contact_time': contact.contactTime,
+          'count_in_stats': countInStats,
+          'synced_from_offline_queue': true,
+        },
+      );
+    } catch (_) {
+      remaining.add(rawItem);
+    }
+  }
+
+  await prefs.setStringList(_pendingOfflineContactsKey, remaining);
+}
+
+Future<void> _queueOfflineContact({
+  required Map<String, dynamic> payload,
+  required bool isMeeting,
+  required bool countInStats,
+}) async {
+  final prefs = await _sharedPreferences();
+  final items = prefs.getStringList(_pendingOfflineContactsKey) ?? <String>[];
+  items.add(
+    jsonEncode({
+      'payload': payload,
+      'is_meeting': isMeeting,
+      'count_in_stats': countInStats,
+      'created_at': DateTime.now().toIso8601String(),
+    }),
+  );
+  await prefs.setStringList(_pendingOfflineContactsKey, items);
+}
+
+Future<Map<String, dynamic>> _withResolvedLocation(
+  Map<String, dynamic> payload,
+) async {
+  if (payload['latitude'] != null && payload['longitude'] != null) {
+    return payload;
+  }
+  final address = payload['address']?.toString().trim() ?? '';
+  if (address.length < 3) return payload;
+
+  try {
+    final suggestion = await _fetchContactAddressSuggestions(
+      address,
+      limit: 1,
+      timeout: const Duration(seconds: 8),
+    ).then((suggestions) => suggestions.isEmpty ? null : suggestions.first);
+    if (suggestion == null) return payload;
+    return {
+      ...payload,
+      'latitude': suggestion.latitude,
+      'longitude': suggestion.longitude,
+      'map_address': suggestion.label,
+      'geocoded_at': DateTime.now().toIso8601String(),
+    };
+  } catch (_) {
+    return payload;
+  }
+}
+
+Future<List<_FieldAddressSuggestion>> _fetchContactAddressSuggestions(
+  String query, {
+  required int limit,
+  Duration timeout = const Duration(seconds: 8),
+}) async {
+  final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
+    'q': '$query, Polska',
+    'format': 'jsonv2',
+    'limit': limit.toString(),
+    'countrycodes': 'pl',
+    'addressdetails': '1',
+  });
+  final response = await http
+      .get(
+        uri,
+        headers: const {
+          'User-Agent': 'Doorka/1.0 io.doorka.app',
+          'Accept': 'application/json',
+        },
+      )
+      .timeout(timeout);
+
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    return const [];
+  }
+
+  final decoded = jsonDecode(response.body);
+  if (decoded is! List) return const [];
+
+  return [
+        for (final item in decoded)
+          if (item is Map)
+            _FieldAddressSuggestion.fromMap(Map<String, dynamic>.from(item)),
+      ]
+      .where((suggestion) => suggestion != null)
+      .cast<_FieldAddressSuggestion>()
+      .toList();
 }
 
 class AddContactSheet extends StatefulWidget {
@@ -21,10 +162,16 @@ class AddContactSheet extends StatefulWidget {
     super.key,
     required this.initialStatus,
     required this.addToMeetingDefault,
+    this.initialAddress,
+    this.initialLatitude,
+    this.initialLongitude,
   });
 
   final String initialStatus;
   final bool addToMeetingDefault;
+  final String? initialAddress;
+  final double? initialLatitude;
+  final double? initialLongitude;
 
   @override
   State<AddContactSheet> createState() => _AddContactSheetState();
@@ -36,20 +183,27 @@ class _AddContactSheetState extends State<AddContactSheet> {
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
   final _noteController = TextEditingController();
+  Timer? _addressSearchDebounce;
   late String _status;
   DateTime _contactDate = DateTime.now().add(const Duration(days: 1));
-  TimeOfDay _contactTime = const TimeOfDay(hour: 10, minute: 0);
+  TimeOfDay _contactTime = const TimeOfDay(hour: 18, minute: 0);
   String? _contactType;
   int _contactQualityStars = 0;
   String _agentIntuition = 'unknown';
   late bool _addToMeeting;
+  bool _scheduleVisit = false;
+  bool _schedulePhone = false;
   bool _countInStats = true;
   bool _meetingDateTouched = false;
   bool _isSaving = false;
+  bool _isLoadingAddressSuggestions = false;
+  _FieldAddressSuggestion? _selectedAddressSuggestion;
+  List<_FieldAddressSuggestion> _addressSuggestions = [];
 
   @override
   void initState() {
     super.initState();
+    unawaited(_syncPendingOfflineContacts());
     final initialStage = _stageForContactStatus(widget.initialStatus);
     final stageStatuses = _statusesForStage(initialStage);
     _status = initialStage == 'contact'
@@ -57,7 +211,12 @@ class _AddContactSheetState extends State<AddContactSheet> {
         : stageStatuses.any((status) => status.value == widget.initialStatus)
         ? widget.initialStatus
         : stageStatuses.first.value;
-    _addToMeeting = initialStage == 'meeting' || widget.addToMeetingDefault;
+    _addToMeeting = true;
+    _contactType = _defaultEditableContactTypes.first.value;
+    final initialAddress = widget.initialAddress?.trim();
+    if (initialAddress != null && initialAddress.isNotEmpty) {
+      _addressController.text = initialAddress;
+    }
     if (_addToMeeting) {
       unawaited(_setDefaultMeetingDateFromCalendar());
     }
@@ -67,6 +226,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _addressSearchDebounce?.cancel();
     _addressController.dispose();
     _noteController.dispose();
     super.dispose();
@@ -79,32 +239,46 @@ class _AddContactSheetState extends State<AddContactSheet> {
     if (user == null) return;
 
     setState(() => _isSaving = true);
+    final isMeeting = _addToMeeting;
+    final isScheduledAction = _scheduleVisit || _schedulePhone;
+    final followUpType = _scheduleVisit ? 'visit' : 'phone';
+    final payload = <String, dynamic>{
+      'agent_id': user.id,
+      'contact_name': _nameController.text.trim(),
+      'phone': _phoneController.text.trim(),
+      'address': _addressController.text.trim(),
+      'status': isMeeting ? 'scheduled_meeting' : 'contact',
+      'note': _noteController.text.trim(),
+      'contact_type': _contactType,
+      'contact_quality': _contactQualityRawFromStars(_contactQualityStars),
+      'agent_intuition': _agentIntuition,
+      'latitude':
+          widget.initialLatitude ?? _selectedAddressSuggestion?.latitude,
+      'longitude':
+          widget.initialLongitude ?? _selectedAddressSuggestion?.longitude,
+      'map_address': widget.initialAddress ?? _selectedAddressSuggestion?.label,
+    };
+
+    if (isMeeting) {
+      payload.addAll({
+        'contact_date': _dateOnly(_contactDate),
+        'contact_time': _timeOnly(_contactTime),
+        'meeting_time': _timeOnly(_contactTime),
+      });
+    } else if (isScheduledAction) {
+      payload.addAll({
+        'contact_notification': _dateOnly(_contactDate),
+        'contact_follow_up_type': followUpType,
+        'contact_follow_up_all_day': false,
+        'contact_time': _timeOnly(_contactTime),
+      });
+    }
+
     try {
-      final phone = _phoneController.text.trim();
+      final phone = payload['phone']?.toString() ?? '';
       final duplicateContact = phone.isEmpty
           ? null
           : await _findDuplicateContactByPhone(user.id, phone);
-      final isMeeting = _addToMeeting;
-
-      final payload = <String, dynamic>{
-        'agent_id': user.id,
-        'contact_name': _nameController.text.trim(),
-        'phone': phone,
-        'address': _addressController.text.trim(),
-        'status': isMeeting ? 'scheduled_meeting' : 'contact',
-        'note': _noteController.text.trim(),
-        'contact_type': _contactType,
-        'contact_quality': _contactQualityRawFromStars(_contactQualityStars),
-        'agent_intuition': _agentIntuition,
-      };
-
-      if (isMeeting) {
-        payload.addAll({
-          'contact_date': _dateOnly(_contactDate),
-          'contact_time': _timeOnly(_contactTime),
-          'meeting_time': _timeOnly(_contactTime),
-        });
-      }
 
       if (duplicateContact != null) {
         if (!mounted) return;
@@ -135,16 +309,31 @@ class _AddContactSheetState extends State<AddContactSheet> {
         }
       }
 
-      final savedContact = await _insertContactPayload(payload);
+      final savedContact = await _insertContactPayload(
+        await _withResolvedLocation(payload),
+      );
       await _logContactEvent(
         contact: savedContact,
-        eventType: isMeeting ? 'meeting_scheduled' : 'contact_created',
-        eventNote: isMeeting ? 'Umówiono spotkanie.' : 'Utworzono kontakt.',
+        eventType: isMeeting
+            ? 'meeting_scheduled'
+            : isScheduledAction
+            ? 'contact_follow_up_scheduled'
+            : 'contact_created',
+        eventNote: isMeeting
+            ? 'Umówiono spotkanie.'
+            : isScheduledAction
+            ? (_scheduleVisit ? 'Zaplanowano wizytę.' : 'Zaplanowano telefon.')
+            : 'Utworzono kontakt.',
         metadata: {
           'status': savedContact.status,
           'contact_date': savedContact.contactDate?.toIso8601String(),
           'contact_time': savedContact.contactTime,
           'count_in_stats': _countInStats,
+          if (isScheduledAction) ...{
+            'follow_up_type': followUpType,
+            'follow_up_date': _dateOnly(_contactDate),
+            'follow_up_time': _timeOnly(_contactTime),
+          },
         },
       );
       _statsRefreshNotifier.value++;
@@ -157,10 +346,75 @@ class _AddContactSheetState extends State<AddContactSheet> {
     } on PostgrestException catch (error) {
       _showError(error.message);
     } catch (_) {
-      _showError('Nie udało się dodać kontaktu.');
+      await _queueOfflineContact(
+        payload: payload,
+        isMeeting: isMeeting,
+        countInStats: _countInStats,
+      );
+      _statsRefreshNotifier.value++;
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Brak połączenia. Kontakt zapisany lokalnie do synchronizacji.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  void _onAddressChanged(String value) {
+    _selectedAddressSuggestion = null;
+    _addressSearchDebounce?.cancel();
+    final query = value.trim();
+    if (query.length < 3) {
+      setState(() {
+        _addressSuggestions = [];
+        _isLoadingAddressSuggestions = false;
+      });
+      return;
+    }
+
+    setState(() => _isLoadingAddressSuggestions = true);
+    _addressSearchDebounce = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_loadAddressSuggestions(query));
+    });
+  }
+
+  Future<void> _loadAddressSuggestions(String query) async {
+    try {
+      final suggestions = await _fetchContactAddressSuggestions(
+        query,
+        limit: 5,
+      );
+      if (!mounted || _addressController.text.trim() != query) return;
+      setState(() {
+        _addressSuggestions = suggestions;
+        _isLoadingAddressSuggestions = false;
+      });
+    } catch (_) {
+      if (!mounted || _addressController.text.trim() != query) return;
+      setState(() {
+        _addressSuggestions = [];
+        _isLoadingAddressSuggestions = false;
+      });
+    }
+  }
+
+  void _selectAddressSuggestion(_FieldAddressSuggestion suggestion) {
+    _addressSearchDebounce?.cancel();
+    final cleanedAddress = _cleanMapAddress(suggestion.label);
+    setState(() {
+      _selectedAddressSuggestion = suggestion;
+      _addressController.text = cleanedAddress.isEmpty
+          ? suggestion.shortLabel
+          : cleanedAddress;
+      _addressSuggestions = [];
+      _isLoadingAddressSuggestions = false;
+    });
   }
 
   Future<Contact> _insertContactPayload(Map<String, dynamic> payload) async {
@@ -264,10 +518,25 @@ class _AddContactSheetState extends State<AddContactSheet> {
   }
 
   void _setAddToMeeting(bool value) {
-    setState(() => _addToMeeting = value);
+    setState(() {
+      _addToMeeting = value;
+      if (value) {
+        _scheduleVisit = false;
+        _schedulePhone = false;
+      }
+    });
     if (value) {
       unawaited(_setDefaultMeetingDateFromCalendar());
     }
+  }
+
+  void _setScheduledAction({required bool visit, required bool phone}) {
+    setState(() {
+      _addToMeeting = false;
+      _scheduleVisit = visit;
+      _schedulePhone = phone;
+    });
+    unawaited(_setDefaultMeetingDateFromCalendar());
   }
 
   Future<void> _pickContactTime() async {
@@ -364,9 +633,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
           children: [
             for (final option in const [
               ('will_sell', 'Tak'),
-              ('likely_will_sell', 'Raczej tak'),
               ('unknown', 'Nie wiem'),
-              ('likely_will_not_sell', 'Raczej nie'),
               ('will_not_sell', 'Nie'),
             ])
               ListTile(
@@ -388,11 +655,11 @@ class _AddContactSheetState extends State<AddContactSheet> {
 
   String get _contactTypeLabel {
     final selectedType = _contactType;
-    if (selectedType == null || selectedType.isEmpty) return 'Powód kontaktu';
+    if (selectedType == null || selectedType.isEmpty) return 'Kategoria tematu';
     for (final type in _statusesForStage('contact_type')) {
       if (type.value == selectedType) return type.label;
     }
-    return 'Powód kontaktu';
+    return 'Kategoria tematu';
   }
 
   String get _contactQualityLabel {
@@ -456,24 +723,19 @@ class _AddContactSheetState extends State<AddContactSheet> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _addressController,
+                onChanged: _onAddressChanged,
                 decoration: const InputDecoration(hintText: 'Adres'),
               ),
-              const SizedBox(height: 12),
-              CheckboxListTile(
-                value: _addToMeeting,
-                onChanged: (value) => _setAddToMeeting(value ?? false),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                visualDensity: const VisualDensity(vertical: -4),
-                title: const Text(
-                  'Dodaj do umówionych spotkań',
-                  style: TextStyle(
-                    color: appTextPrimary,
-                    fontWeight: FontWeight.w800,
-                  ),
+              if (_addressSuggestions.isNotEmpty ||
+                  _isLoadingAddressSuggestions) ...[
+                const SizedBox(height: 6),
+                _AddContactAddressSuggestionsPanel(
+                  suggestions: _addressSuggestions,
+                  isLoading: _isLoadingAddressSuggestions,
+                  onSelect: _selectAddressSuggestion,
                 ),
-              ),
+              ],
+              const SizedBox(height: 12),
               CheckboxListTile(
                 value: _countInStats,
                 onChanged: (value) =>
@@ -484,6 +746,55 @@ class _AddContactSheetState extends State<AddContactSheet> {
                 visualDensity: const VisualDensity(vertical: -4),
                 title: const Text(
                   'Dolicz do statystyk',
+                  style: TextStyle(
+                    color: appTextPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              CheckboxListTile(
+                value: _addToMeeting,
+                onChanged: (value) => _setAddToMeeting(value ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                visualDensity: const VisualDensity(vertical: -4),
+                title: const Text(
+                  'Umówione spotkanie',
+                  style: TextStyle(
+                    color: appTextPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              CheckboxListTile(
+                value: _scheduleVisit,
+                onChanged: (value) => value == true
+                    ? _setScheduledAction(visit: true, phone: false)
+                    : setState(() => _scheduleVisit = false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                visualDensity: const VisualDensity(vertical: -4),
+                title: const Text(
+                  'Zaplanuj wizytę',
+                  style: TextStyle(
+                    color: appTextPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              CheckboxListTile(
+                value: _schedulePhone,
+                onChanged: (value) => value == true
+                    ? _setScheduledAction(visit: false, phone: true)
+                    : setState(() => _schedulePhone = false),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                visualDensity: const VisualDensity(vertical: -4),
+                title: const Text(
+                  'Zaplanuj telefon',
                   style: TextStyle(
                     color: appTextPrimary,
                     fontWeight: FontWeight.w800,
@@ -505,10 +816,10 @@ class _AddContactSheetState extends State<AddContactSheet> {
                     child: _AddContactMetaButton(
                       label: switch (_agentIntuition) {
                         'will_sell' => 'Tak',
-                        'likely_will_sell' => 'Raczej tak',
-                        'likely_will_not_sell' => 'Raczej nie',
+                        'likely_will_sell' => 'Tak',
+                        'likely_will_not_sell' => 'Nie',
                         'will_not_sell' => 'Nie',
-                        _ => 'Czy klient kupi?',
+                        _ => 'Konkretny?',
                       },
                       icon: Icons.psychology_outlined,
                       onTap: _pickAgentIntuition,
@@ -516,7 +827,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                   ),
                 ],
               ),
-              if (isMeetingForm) ...[
+              if (isMeetingForm || _scheduleVisit || _schedulePhone) ...[
                 const SizedBox(height: 12),
                 _MeetingFields(
                   date: _contactDate,
@@ -536,8 +847,11 @@ class _AddContactSheetState extends State<AddContactSheet> {
                   final address = _addressController.text.trim();
                   final note = (value ?? '').trim();
                   final name = _nameController.text.trim();
-                  if (_addToMeeting && address.isEmpty) {
+                  if ((_addToMeeting || _scheduleVisit) && address.isEmpty) {
                     return 'Umówione spotkanie musi mieć adres.';
+                  }
+                  if (_schedulePhone && phone.isEmpty) {
+                    return 'Zaplanuj telefon wymaga numeru telefonu.';
                   }
                   if (!_addToMeeting &&
                       name.isEmpty &&
@@ -614,6 +928,82 @@ class _AddContactMetaButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AddContactAddressSuggestionsPanel extends StatelessWidget {
+  const _AddContactAddressSuggestionsPanel({
+    required this.suggestions,
+    required this.isLoading,
+    required this.onSelect,
+  });
+
+  final List<_FieldAddressSuggestion> suggestions;
+  final bool isLoading;
+  final ValueChanged<_FieldAddressSuggestion> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: appSurfaceSoft,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: appBorder),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 210),
+        child: isLoading && suggestions.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Szukam adresu...',
+                      style: TextStyle(
+                        color: appTextSecondary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : ListView.separated(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                itemCount: suggestions.length,
+                separatorBuilder: (_, _) =>
+                    const Divider(height: 1, color: appBorder),
+                itemBuilder: (context, index) {
+                  final suggestion = suggestions[index];
+                  return ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.place_outlined, size: 18),
+                    title: Text(
+                      suggestion.shortLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: appTextPrimary,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    subtitle: Text(
+                      suggestion.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => onSelect(suggestion),
+                  );
+                },
+              ),
       ),
     );
   }

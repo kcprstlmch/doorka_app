@@ -116,14 +116,6 @@ class _MeetingsPageState extends State<MeetingsPage> {
     }
   }
 
-  Future<void> _addMeeting() async {
-    final saved = await showAddContactSheet(
-      context,
-      initialStatus: 'scheduled_meeting',
-    );
-    if (saved == true) await _reload();
-  }
-
   void _resetOpenMeetingTiles() {
     if (!mounted) return;
     setState(() => _meetingTilesResetSignal++);
@@ -327,6 +319,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
   }
 
   Future<void> _returnMeetingToContacts(Contact contact) async {
+    await _setContactStatsCounting(contact: contact, countInStats: false);
     final updatedData = await _supabase
         .from('contacts')
         .update({
@@ -348,6 +341,8 @@ class _MeetingsPageState extends State<MeetingsPage> {
       metadata: {
         'previous_status': contact.status,
         'next_status': updatedContact.status,
+        'contact_date': contact.contactDate?.toIso8601String(),
+        'contact_time': contact.contactTime,
       },
     );
     if (!mounted) return;
@@ -435,17 +430,6 @@ class _MeetingsPageState extends State<MeetingsPage> {
                     },
                   ),
                 ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 15),
-                    child: _AddContactHorizontalButton(
-                      onPressed: _addMeeting,
-                      label: 'Dodaj spotkanie',
-                      icon: Icons.event_available_outlined,
-                    ),
-                  ),
-                ),
               ],
             );
           }
@@ -513,17 +497,6 @@ class _MeetingsPageState extends State<MeetingsPage> {
                           ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 15),
-                  child: _AddContactHorizontalButton(
-                    onPressed: _addMeeting,
-                    label: 'Umów spotkanie',
-                    icon: Icons.event_available_outlined,
                   ),
                 ),
               ),

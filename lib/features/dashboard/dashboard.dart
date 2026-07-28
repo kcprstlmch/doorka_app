@@ -189,6 +189,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         );
       });
+      unawaited(_reload());
     });
   }
 
@@ -366,6 +367,8 @@ class _DashboardPageState extends State<DashboardPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 96),
               children: [
+                const SizedBox(height: 16),
+                const _DashboardBodyPadding(child: _FieldSessionControlTile()),
                 const SizedBox(height: 16),
                 _DashboardBodyPadding(
                   child: _isCalendarConfigured
@@ -553,6 +556,14 @@ class _DashboardPageState extends State<DashboardPage> {
     DateTime start,
     DateTime end,
   ) {
+    final returnedIds = data.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              event.eventType == 'meeting_returned_to_contact',
+        )
+        .map((event) => event.contactId)
+        .toSet();
     final scheduledEventContactIds = data.contactEvents
         .where(
           (event) =>
@@ -577,24 +588,22 @@ class _DashboardPageState extends State<DashboardPage> {
         )
         .map((contact) => contact.id)
         .toSet();
-    final scheduled =
-        scheduledContactIds.length +
-        data.contactEvents
-            .where(
-              (event) =>
-                  _contactEventCountsInStats(event) &&
-                  {
-                    'meeting_scheduled',
-                    'meeting_rescheduled',
-                  }.contains(event.eventType) &&
-                  !scheduledContactIds.contains(event.contactId) &&
-                  _isDateInPeriod(event.createdAt, start, end),
-            )
-            .length;
-    final removed = _eventsInPeriod(data, start, end, {
-      'meeting_returned_to_contact',
-    });
-    return (scheduled - removed).clamp(0, scheduled);
+    final scheduledEventIds = data.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              {
+                'meeting_scheduled',
+                'meeting_rescheduled',
+              }.contains(event.eventType) &&
+              !scheduledContactIds.contains(event.contactId) &&
+              _isDateInPeriod(event.createdAt, start, end),
+        )
+        .map((event) => event.contactId)
+        .toSet();
+    final scheduled = {...scheduledContactIds, ...scheduledEventIds};
+    scheduled.removeAll(returnedIds);
+    return scheduled.length;
   }
 
   int _eventsInPeriod(
@@ -643,6 +652,129 @@ class _DashboardPageState extends State<DashboardPage> {
   DateTime _weekStart(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);
     return day.subtract(Duration(days: day.weekday - 1));
+  }
+}
+
+class _FieldSessionControlTile extends StatelessWidget {
+  const _FieldSessionControlTile();
+
+  String _format(Duration duration) {
+    final hours = duration.inHours.toString().padLeft(2, '0');
+    final minutes = (duration.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<_FieldTrackingState>(
+      valueListenable: _fieldTrackingNotifier,
+      builder: (context, state, _) {
+        final isRunning = state.active && !state.paused;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: appSurface,
+            borderRadius: BorderRadius.circular(appRadius),
+            border: Border.all(
+              color: isRunning ? appBrand : appBorderStrong,
+              width: isRunning ? 2 : 1,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.timer_outlined,
+                  color: isRunning ? appBrand : appTextSecondary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _format(state.elapsed),
+                  style: const TextStyle(
+                    color: appTextPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Spacer(),
+                if (!state.active)
+                  _FieldSessionButton(
+                    label: 'START',
+                    icon: Icons.play_arrow_rounded,
+                    color: appBrand,
+                    onPressed: () async {
+                      final started = await _startFieldTracking(context);
+                      if (!started && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Bez zgody na lokalizację licznik nie zostanie uruchomiony.',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  )
+                else ...[
+                  _FieldSessionButton(
+                    label: state.paused ? 'WZNÓW' : 'PAUZA',
+                    icon: state.paused
+                        ? Icons.play_arrow_rounded
+                        : Icons.pause_rounded,
+                    color: appTextPrimary,
+                    onPressed: state.paused
+                        ? () => _resumeFieldTracking()
+                        : _pauseFieldTracking,
+                  ),
+                  const SizedBox(width: 6),
+                  _FieldSessionButton(
+                    label: 'STOP',
+                    icon: Icons.stop_rounded,
+                    color: appDanger,
+                    onPressed: _stopFieldTracking,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FieldSessionButton extends StatelessWidget {
+  const _FieldSessionButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18, color: color),
+      label: Text(
+        label,
+        style: TextStyle(color: color, fontWeight: FontWeight.w900),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: color,
+        side: BorderSide(color: color),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
   }
 }
 
@@ -861,21 +993,60 @@ class _DashboardPulsePrimary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: appTextSecondary, fontSize: 12, fontWeight: FontWeight.w800)),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: appTextSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(value.toString(), style: const TextStyle(color: appTextPrimary, fontSize: 36, fontWeight: FontWeight.w900, height: 1)),
+                Text(
+                  value.toString(),
+                  style: const TextStyle(
+                    color: appTextPrimary,
+                    fontSize: 36,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                  ),
+                ),
               ],
             ),
           ),
           const SizedBox(width: 10),
-          const Text('/', style: TextStyle(color: appTextSecondary, fontSize: 28, fontWeight: FontWeight.w900, height: 1)),
+          const Text(
+            '/',
+            style: TextStyle(
+              color: appTextSecondary,
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(secondaryValue.toString(), style: const TextStyle(color: appTextPrimary, fontSize: 20, fontWeight: FontWeight.w900, height: 1)),
+              Text(
+                secondaryValue.toString(),
+                style: const TextStyle(
+                  color: appTextPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                ),
+              ),
               const SizedBox(height: 4),
-              const Text('Cel', style: TextStyle(color: appTextSecondary, fontSize: 10, fontWeight: FontWeight.w700, height: 1.1)),
+              const Text(
+                'Cel',
+                style: TextStyle(
+                  color: appTextSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
             ],
           ),
         ],
@@ -912,68 +1083,68 @@ class _DashboardPulseMini extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: appTextSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: appTextSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value.toString(),
+                      style: const TextStyle(
+                        color: appTextPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        height: 1,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  value.toString(),
-                  style: const TextStyle(
-                    color: appTextPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    height: 1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Text(
-            '/',
-            style: TextStyle(
-              color: appTextSecondary,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              height: 1,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                secondaryValue.toString(),
-                style: const TextStyle(
-                  color: appTextPrimary,
-                  fontSize: 16,
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                '/',
+                style: TextStyle(
+                  color: appTextSecondary,
+                  fontSize: 18,
                   fontWeight: FontWeight.w900,
                   height: 1,
                 ),
               ),
-              const SizedBox(height: 3),
-              const Text(
-                'Cel',
-                style: TextStyle(
-                  color: appTextSecondary,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    secondaryValue.toString(),
+                    style: const TextStyle(
+                      color: appTextPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Cel',
+                    style: TextStyle(
+                      color: appTextSecondary,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
             ],
           ),
           if (showProgress) ...[
@@ -1253,7 +1424,7 @@ class _ContactDashboardTileContent extends StatelessWidget {
               ),
             ],
             Expanded(
-              flex: isMeeting ? 70 : 1,
+              flex: isMeeting ? 85 : 1,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: _DashboardContactText(contact: contact),
@@ -1286,8 +1457,48 @@ class _DashboardContactText extends StatelessWidget {
   Widget build(BuildContext context) {
     final subtitle = _dashboardContactSubtitle(context, contact);
     final isMeeting = _isMeetingStatus(contact.status);
-    final city = isMeeting ? _addressCity(contact.address) : '';
+    final locality = isMeeting ? _displayTileContactAddress(contact) : '';
     final intuition = contact.agentIntuition ?? 'unknown';
+
+    if (isMeeting) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            contact.contactName.isEmpty ? 'Bez nazwy' : contact.contactName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: appTextPrimary,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          if (locality.isNotEmpty)
+            Text(
+              locality,
+              maxLines: 2,
+              overflow: TextOverflow.visible,
+              softWrap: true,
+              style: const TextStyle(
+                color: appTextSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.visible,
+              softWrap: true,
+              style: const TextStyle(color: appTextSecondary, fontSize: 12),
+            ),
+          ],
+        ],
+      );
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1322,18 +1533,19 @@ class _DashboardContactText extends StatelessWidget {
                 ),
               ),
             ],
-            if (city.isNotEmpty) ...[
+            if (locality.isNotEmpty) ...[
               const SizedBox(width: 6),
               Container(width: 1, height: 14, color: appBorderStrong),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  city,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  locality,
+                  maxLines: 2,
+                  overflow: TextOverflow.visible,
+                  softWrap: true,
                   style: const TextStyle(
                     color: appTextSecondary,
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -1364,8 +1576,8 @@ class _DashboardIntuitionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = switch (value) {
       'will_sell' => 'Tak',
-      'likely_will_sell' => 'Raczej tak',
-      'likely_will_not_sell' => 'Raczej nie',
+      'likely_will_sell' => 'Tak',
+      'likely_will_not_sell' => 'Nie',
       'will_not_sell' => 'Nie',
       _ => 'Nie wiem',
     };
@@ -1396,7 +1608,9 @@ String _dashboardContactSubtitle(BuildContext context, Contact contact) {
       ),
     );
   }
-  if (contact.address.isNotEmpty) parts.add(contact.address);
+  if (contact.address.isNotEmpty) {
+    parts.add(_displayTileContactAddress(contact));
+  }
   if (contact.note.isNotEmpty) parts.add(contact.note);
   return parts.join(' | ');
 }

@@ -128,9 +128,9 @@ class _BottomNavBar extends StatelessWidget {
       label: 'Umówione',
     ),
     _BottomNavItem(
-      icon: Icons.add,
-      selectedIcon: Icons.add,
-      label: 'W realizacji',
+      icon: Icons.map_outlined,
+      selectedIcon: Icons.map,
+      label: 'Teren',
     ),
     _BottomNavItem(
       icon: Icons.bar_chart_outlined,

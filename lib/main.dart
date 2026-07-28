@@ -4,7 +4,13 @@ import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart' hide Path;
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -19,6 +25,7 @@ part 'shared/widgets/navigation_widgets.dart';
 part 'data/contact_data.dart';
 part 'features/dashboard/dashboard.dart';
 part 'features/in_realizations/in_realizations.dart';
+part 'features/field/field.dart';
 part 'features/contacts/contacts_page.dart';
 part 'features/meetings/meetings.dart';
 part 'features/contacts/contact_widgets.dart';
@@ -39,6 +46,7 @@ Future<void> main() async {
     url: _supabaseUrl,
     publishableKey: _supabaseAnonKey,
   );
+  unawaited(_syncPendingOfflineContacts());
 
   runApp(const DoorkaApp());
 }

@@ -95,8 +95,6 @@ Docelowy widok kontaktu w aplikacji:
 | `meeting_result` | `text` | Wynik spotkania, np. `signed_contract`, `interested`, `not_interested`, `missed`, `postponed`. |
 | `not_interested_reason` | `text` | Powód braku zainteresowania. |
 | `local_recording_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
-| `ai_summary` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
-| `ai_analysis` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `archived_at` | `timestamptz` | Data przeniesienia do archiwum. `NULL` oznacza aktywny rekord. |
 | `moved_to_client_at` | `timestamptz` | Data przeniesienia kontaktu do klientów. |
 | `created_at` | `timestamptz` | Data utworzenia rekordu. |
@@ -398,8 +396,6 @@ alter table public.contacts
   add column if not exists meeting_result text,
   add column if not exists not_interested_reason text,
   add column if not exists local_recording_path text,
-  add column if not exists ai_summary text,
-  add column if not exists ai_analysis text,
   add column if not exists archived_at timestamptz,
   add column if not exists moved_to_client_at timestamptz,
   add column if not exists created_at timestamptz not null default now(),

@@ -12,6 +12,10 @@ class _AccountPageState extends State<AccountPage> {
     _pushSettingsSubpage(context, page);
   }
 
+  void _openOnboarding() {
+    _pushAccountPage(const _SalesAgentOnboardingPage());
+  }
+
   void _openSettingsCategory({
     required String title,
     required IconData icon,
@@ -68,6 +72,34 @@ class _AccountPageState extends State<AccountPage> {
     _avatarPathNotifier.value = image.path;
   }
 
+  Future<void> _pickBusinessCardImage() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 100,
+    );
+    if (image == null) return;
+
+    try {
+      final path = await _uploadBusinessCard(image);
+      if (!mounted || path == null) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Wizytówka zapisana.')));
+    } on _BusinessCardUploadException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Nie udało się zapisać wizytówki.')),
+        );
+    }
+  }
+
   Future<void> _signOut() async {
     final signOutFuture = _supabase.auth.signOut(scope: SignOutScope.local);
     _authRefreshNotifier.value++;
@@ -93,10 +125,6 @@ class _AccountPageState extends State<AccountPage> {
             ).showSnackBar(SnackBar(content: Text(message)));
           }),
     );
-  }
-
-  void _openSalesAgent() {
-    _pushAccountPage(const _SalesAgentOnboardingPage());
   }
 
   void _editNickname(String currentName) {
@@ -243,6 +271,46 @@ class _AccountPageState extends State<AccountPage> {
                                     label: 'Numer agenta',
                                     value: 'Do uzupełnienia',
                                   ),
+                                  ValueListenableBuilder<String?>(
+                                    valueListenable: _businessCardPathNotifier,
+                                    builder: (context, path, _) {
+                                      return FutureBuilder<String?>(
+                                        future: path == null
+                                            ? _loadBusinessCardPath()
+                                            : Future.value(path),
+                                        builder: (context, snapshot) {
+                                          final activePath =
+                                              path ?? snapshot.data;
+                                          if (activePath == null ||
+                                              activePath.isEmpty) {
+                                            return _SettingsRow(
+                                              icon: Icons.badge_outlined,
+                                              label: 'Wizytówka',
+                                              value: 'Dodaj PNG',
+                                              onTap: _pickBusinessCardImage,
+                                            );
+                                          }
+                                          return FutureBuilder<String>(
+                                            future: _businessCardDisplayName(
+                                              activePath,
+                                            ),
+                                            builder: (context, nameSnapshot) {
+                                              return _SettingsRow(
+                                                icon: Icons.badge_outlined,
+                                                label: 'Wizytówka',
+                                                value:
+                                                    nameSnapshot.data ??
+                                                    _fileNameFromPath(
+                                                      activePath,
+                                                    ),
+                                                onTap: _pickBusinessCardImage,
+                                              );
+                                            },
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
                                   _SettingsRow(
                                     icon: Icons.school_outlined,
                                     label: 'Doświadczenie',
@@ -266,6 +334,12 @@ class _AccountPageState extends State<AccountPage> {
                                       const ContactStatusesPage(),
                                     ),
                                   ),
+                                  _SettingsCategoryTile(
+                                    icon: Icons.waving_hand_outlined,
+                                    title: 'Onboarding',
+                                    subtitle: 'Uruchom ponownie powitanie',
+                                    onTap: _openOnboarding,
+                                  ),
                                   if (isAdmin)
                                     _SettingsCategoryTile(
                                       icon: Icons.admin_panel_settings_outlined,
@@ -283,19 +357,6 @@ class _AccountPageState extends State<AccountPage> {
                                   ),
                                 ],
                               ),
-                            ),
-                            _SettingsCategoryTile(
-                              icon: Icons.menu_book_outlined,
-                              title: 'Centrum Wiedzy',
-                              subtitle: 'Podstawy instalacji i pracy w terenie',
-                              onTap: () =>
-                                  _pushAccountPage(const KnowledgeCenterPage()),
-                            ),
-                            _SettingsCategoryTile(
-                              icon: Icons.support_agent_outlined,
-                              title: 'Agent Sprzedaży D2D',
-                              subtitle: 'Chat i szybkie wskazówki',
-                              onTap: _openSalesAgent,
                             ),
                             _SettingsCategoryTile(
                               icon: Icons.archive_outlined,
@@ -1626,121 +1687,6 @@ class _GoalPreviewTile extends StatelessWidget {
   }
 }
 
-class KnowledgeCenterPage extends StatelessWidget {
-  const KnowledgeCenterPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        title: const Text('Centrum Wiedzy'),
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: GridView.count(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 18,
-                    childAspectRatio: 1.15,
-                    physics: const NeverScrollableScrollPhysics(),
-                    children: const [
-                      _KnowledgeTopic(
-                        icon: Icons.solar_power_outlined,
-                        title: 'Fotowoltaika',
-                      ),
-                      _KnowledgeTopic(
-                        icon: Icons.bolt_outlined,
-                        title: 'Instalacje elektryczne',
-                      ),
-                      _KnowledgeTopic(
-                        icon: Icons.battery_charging_full_outlined,
-                        title: 'Magazyny energii',
-                      ),
-                      _KnowledgeTopic(
-                        icon: Icons.rule_folder_outlined,
-                        title: 'Montaż i formalności',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: DecoratedBox(
-                decoration: appPixelPanelDecoration(),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Zapytaj o wiedzę techniczną...',
-                          style: TextStyle(color: appTextSecondary),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Nagraj pytanie',
-                        onPressed: null,
-                        icon: const Icon(Icons.mic_none_outlined),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _KnowledgeTopic extends StatelessWidget {
-  const _KnowledgeTopic({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: appPixelPanelDecoration(),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 34, color: appBrand),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: appTextPrimary,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class NotSoldSettingsPage extends StatefulWidget {
   const NotSoldSettingsPage({super.key});
 
@@ -1966,7 +1912,9 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
     if (!mounted) return;
     final contacts = await _loadDeletedContacts();
     if (!mounted) return;
-    setState(() => _contactsFuture = Future.value(contacts));
+    setState(() {
+      _contactsFuture = Future.value(contacts);
+    });
   }
 
   Future<void> _deletePermanently(Contact contact) async {
@@ -1974,7 +1922,9 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
     if (!mounted) return;
     final contacts = await _loadDeletedContacts();
     if (!mounted) return;
-    setState(() => _contactsFuture = Future.value(contacts));
+    setState(() {
+      _contactsFuture = Future.value(contacts);
+    });
   }
 
   @override
@@ -2020,13 +1970,9 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
                   selectionMode: false,
                   selected: false,
                   onToggle: () {},
-                  onRestore: () => _restore(contact),
+                  onRestoreAsMeeting: () => _restore(contact),
+                  onRestoreAsContact: () => _restore(contact),
                   onDeletePermanently: () => _deletePermanently(contact),
-                  onShowHistory: () => showContactDetailsSheet(
-                    context,
-                    contact,
-                    allowMeetingActions: false,
-                  ),
                 );
               },
             );
@@ -2290,9 +2236,15 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
                   selectionMode: _selectionMode,
                   selected: _selectedContactIds.contains(contact.id),
                   onToggle: () => _toggleContactSelection(contact),
-                  onRestore: () => _restoreArchivedContact(contact),
+                  onRestoreAsMeeting: () => _confirmAndRestoreArchivedContact(
+                    contact,
+                    asMeeting: true,
+                  ),
+                  onRestoreAsContact: () => _confirmAndRestoreArchivedContact(
+                    contact,
+                    asMeeting: false,
+                  ),
                   onDeletePermanently: () => _deleteArchivedContact(contact),
-                  onShowHistory: () => _showArchivedContactHistory(contact),
                 );
               },
             );
@@ -2302,8 +2254,41 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
     );
   }
 
-  Future<void> _restoreArchivedContact(Contact contact) async {
-    final restoreMeeting = contact.status == 'meeting_done';
+  Future<void> _confirmAndRestoreArchivedContact(
+    Contact contact, {
+    required bool asMeeting,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Czy aby na pewno?'),
+        content: Text(
+          asMeeting
+              ? 'Statystyka odbytego spotkania zostanie cofnięta.'
+              : 'Statystyka odbytego spotkania zostanie zachowana.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Tak'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _restoreArchivedContact(contact, asMeeting: asMeeting);
+    }
+  }
+
+  Future<void> _restoreArchivedContact(
+    Contact contact, {
+    required bool asMeeting,
+  }) async {
+    final restoreMeeting = asMeeting && contact.status == 'meeting_done';
     final restorePayload = <String, dynamic>{
       'archived_at': null,
       'status': restoreMeeting ? 'scheduled_meeting' : 'contact',
@@ -2328,21 +2313,38 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       final updatedContact = Contact.fromMap(
         Map<String, dynamic>.from(updatedData),
       );
-      await _logContactEvent(
-        contact: updatedContact,
-        eventType: 'contact_restored_from_archive',
-        eventNote: restoreMeeting
-            ? 'Przywrócono spotkanie z lekcji do umówionych spotkań.'
-            : 'Przywrócono kontakt z lekcji do kontaktów.',
-        metadata: {
-          'previous_status': contact.status,
-          'next_status': updatedContact.status,
-        },
-      );
+      if (restoreMeeting) {
+        await _supabase
+            .from('contact_events')
+            .delete()
+            .eq('contact_id', contact.id)
+            .inFilter('event_type', [
+              'meeting_not_sold',
+              'meeting_missed',
+              'contract_signed',
+            ]);
+      }
+      try {
+        await _logContactEvent(
+          contact: updatedContact,
+          eventType: 'contact_restored_from_archive',
+          eventNote: restoreMeeting
+              ? 'Przywrócono spotkanie z lekcji do umówionych spotkań.'
+              : 'Przywrócono kontakt z lekcji do kontaktów.',
+          metadata: {
+            'previous_status': contact.status,
+            'next_status': updatedContact.status,
+          },
+        );
+      } catch (_) {
+        // Przywrócenie kontaktu nie może być blokowane przez historię zdarzeń.
+      }
       if (!mounted) return;
       final archivedContacts = await _loadArchivedContacts();
       if (!mounted) return;
-      setState(() => _contactsFuture = Future.value(archivedContacts));
+      setState(() {
+        _contactsFuture = Future.value(archivedContacts);
+      });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -2353,6 +2355,13 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Nie udało się przywrócić: $error')),
+        );
     }
   }
 
@@ -2388,7 +2397,11 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
     try {
       await _supabase.from('contacts').delete().eq('id', contact.id);
       if (!mounted) return;
-      setState(() => _contactsFuture = _loadArchivedContacts());
+      final archivedContacts = await _loadArchivedContacts();
+      if (!mounted) return;
+      setState(() {
+        _contactsFuture = Future.value(archivedContacts);
+      });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -2413,18 +2426,18 @@ class _ArchiveContactTile extends StatelessWidget {
     required this.selectionMode,
     required this.selected,
     required this.onToggle,
-    required this.onRestore,
+    required this.onRestoreAsMeeting,
+    required this.onRestoreAsContact,
     required this.onDeletePermanently,
-    required this.onShowHistory,
   });
 
   final Contact contact;
   final bool selectionMode;
   final bool selected;
   final VoidCallback onToggle;
-  final VoidCallback onRestore;
+  final VoidCallback onRestoreAsMeeting;
+  final VoidCallback onRestoreAsContact;
   final VoidCallback onDeletePermanently;
-  final VoidCallback onShowHistory;
 
   Future<void> _showArchiveActions(BuildContext context) async {
     final action = await showModalBottomSheet<String>(
@@ -2435,14 +2448,14 @@ class _ArchiveContactTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.restore_outlined),
-              title: const Text('Przywróć'),
-              onTap: () => Navigator.pop(context, 'restore'),
+              leading: const Icon(Icons.event_available_outlined),
+              title: const Text('Przywróć jako spotkanie'),
+              onTap: () => Navigator.pop(context, 'restore_meeting'),
             ),
             ListTile(
-              leading: const Icon(Icons.history_outlined),
-              title: const Text('Podejrzyj historię'),
-              onTap: () => Navigator.pop(context, 'history'),
+              leading: const Icon(Icons.person_outline),
+              title: const Text('Przywróć jako kontakt'),
+              onTap: () => Navigator.pop(context, 'restore_contact'),
             ),
             ListTile(
               leading: const Icon(Icons.delete_forever_outlined),
@@ -2457,10 +2470,10 @@ class _ArchiveContactTile extends StatelessWidget {
     );
     if (!context.mounted || action == null) return;
     switch (action) {
-      case 'restore':
-        onRestore();
-      case 'history':
-        onShowHistory();
+      case 'restore_meeting':
+        onRestoreAsMeeting();
+      case 'restore_contact':
+        onRestoreAsContact();
       case 'delete':
         onDeletePermanently();
     }
@@ -2475,9 +2488,7 @@ class _ArchiveContactTile extends StatelessWidget {
     final name = contact.contactName.isEmpty
         ? 'Bez nazwy'
         : contact.contactName;
-    final address = contact.address.trim().isEmpty
-        ? 'Brak adresu'
-        : contact.address.trim();
+    final address = _displayContactAddress(contact);
     final note = contact.note.trim().isEmpty
         ? 'Brak notatki'
         : contact.note.trim();
@@ -3256,11 +3267,13 @@ class _NotSoldDecision {
   const _NotSoldDecision({
     required this.reason,
     required this.note,
+    required this.saveMeetingAsContact,
     this.followUpDate,
   });
 
   final String reason;
   final String note;
+  final bool saveMeetingAsContact;
   final DateTime? followUpDate;
 }
 
@@ -3268,6 +3281,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
   String selectedReason = _notSoldReasons.first;
   final noteController = TextEditingController();
   bool scheduleFollowUp = false;
+  bool saveMeetingAsContact = false;
   DateTime? followUpDate;
 
   final result = await showDialog<_NotSoldDecision>(
@@ -3289,81 +3303,180 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                 ],
                 onChanged: (value) {
                   if (value == null) return;
-                  setDialogState(() => selectedReason = value);
+                  setDialogState(() {
+                    selectedReason = value;
+                    if (value == 'Przełożone') {
+                      scheduleFollowUp = true;
+                      final tomorrow = DateTime.now().add(
+                        const Duration(days: 1),
+                      );
+                      followUpDate = DateTime(
+                        tomorrow.year,
+                        tomorrow.month,
+                        tomorrow.day,
+                        18,
+                      );
+                    } else {
+                      scheduleFollowUp = false;
+                      followUpDate = null;
+                    }
+                  });
                 },
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: noteController,
-                maxLines: 1,
-                decoration: const InputDecoration(labelText: 'Notatki'),
-              ),
-              if (selectedReason == 'Nie teraz') ...[
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: scheduleFollowUp,
-                  title: const Text('Zaplanuj ponowny kontakt'),
-                  onChanged: (value) {
-                    setDialogState(() {
-                      scheduleFollowUp = value ?? false;
-                      if (!scheduleFollowUp) followUpDate = null;
-                    });
-                  },
+                minLines: 8,
+                maxLines: 12,
+                decoration: const InputDecoration(
+                  labelText: 'Wnioski',
+                  alignLabelWithHint: true,
                 ),
-                if (scheduleFollowUp)
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final today = DateTime.now();
-                      final todayOnly = DateTime(
-                        today.year,
-                        today.month,
-                        today.day,
-                      );
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate:
-                            followUpDate ??
-                            todayOnly.add(const Duration(days: 1)),
-                        firstDate: todayOnly,
-                        lastDate: todayOnly.add(const Duration(days: 730)),
-                      );
-                      if (picked == null) return;
-                      setDialogState(
-                        () => followUpDate = DateTime(
-                          picked.year,
-                          picked.month,
-                          picked.day,
+              ),
+              const SizedBox(height: 2),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InkWell(
+                  onTap: () => setDialogState(
+                    () => saveMeetingAsContact = !saveMeetingAsContact,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: EdgeInsets.zero,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: saveMeetingAsContact,
+                          onChanged: (value) => setDialogState(
+                            () => saveMeetingAsContact = value ?? false,
+                          ),
+                          visualDensity: VisualDensity.compact,
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.event_outlined),
-                    label: Text(
-                      followUpDate == null
-                          ? 'Wybierz dzień'
-                          : _shortDate(followUpDate!),
+                        const Text(
+                          'Zapisz kontakt',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ],
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 0),
+              if (selectedReason == 'Przełożone') ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final today = DateTime.now();
+                          final todayOnly = DateTime(
+                            today.year,
+                            today.month,
+                            today.day,
+                          );
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate:
+                                followUpDate ??
+                                todayOnly.add(const Duration(days: 1)),
+                            firstDate: todayOnly,
+                            lastDate: todayOnly.add(const Duration(days: 730)),
+                          );
+                          if (picked == null) return;
+                          final currentTime =
+                              followUpDate ??
+                              todayOnly.add(const Duration(days: 1));
+                          final nextDate = DateTime(
+                            picked.year,
+                            picked.month,
+                            picked.day,
+                            currentTime.hour,
+                            currentTime.minute,
+                          );
+                          setDialogState(() => followUpDate = nextDate);
+                        },
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text(
+                          followUpDate == null
+                              ? 'Data'
+                              : _shortDate(followUpDate!),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await showTimePicker(
+                            context: context,
+                            initialTime: followUpDate == null
+                                ? const TimeOfDay(hour: 18, minute: 0)
+                                : TimeOfDay.fromDateTime(followUpDate!),
+                          );
+                          if (picked == null) return;
+                          final base =
+                              followUpDate ??
+                              DateTime.now().add(const Duration(days: 1));
+                          setDialogState(
+                            () => followUpDate = DateTime(
+                              base.year,
+                              base.month,
+                              base.day,
+                              picked.hour,
+                              picked.minute,
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.schedule),
+                        label: Text(
+                          followUpDate == null
+                              ? 'Godzina'
+                              : _timeOnly(
+                                  TimeOfDay.fromDateTime(followUpDate!),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Anuluj'),
-            ),
-            FilledButton(
-              onPressed: scheduleFollowUp && followUpDate == null
-                  ? null
-                  : () => Navigator.pop(
-                      context,
-                      _NotSoldDecision(
-                        reason: selectedReason,
-                        note: noteController.text.trim(),
-                        followUpDate: followUpDate,
-                      ),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.pop(context),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: appDanger,
+                      foregroundColor: Colors.white,
                     ),
-              child: const Text('Dodaj'),
+                    icon: const Icon(Icons.close),
+                    label: const Text('Anuluj'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: scheduleFollowUp && followUpDate == null
+                        ? null
+                        : () => Navigator.pop(
+                            context,
+                            _NotSoldDecision(
+                              reason: selectedReason,
+                              note: noteController.text.trim(),
+                              saveMeetingAsContact: saveMeetingAsContact,
+                              followUpDate: followUpDate,
+                            ),
+                          ),
+                    icon: const Icon(Icons.check),
+                    label: const Text('Zapisz'),
+                  ),
+                ),
+              ],
             ),
           ],
         );
@@ -3390,23 +3503,42 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
 
   final note = noteSummary;
   final followUpDate = decision.followUpDate;
+  final isRescheduled = decision.reason == 'Przełożone';
+  final saveMeetingAsContact = decision.saveMeetingAsContact;
 
   try {
     final updatedData = await _supabase
         .from('contacts')
         .update({
-          'status': followUpDate == null ? 'meeting_done' : 'contact',
-          'meeting_result': null,
+          'status': isRescheduled
+              ? 'scheduled_meeting'
+              : saveMeetingAsContact || followUpDate == null
+              ? 'meeting_done'
+              : 'contact',
+          'meeting_result': isRescheduled
+              ? null
+              : (decision.reason == 'Brak kontaktu' ||
+                    decision.reason == 'Spotkanie się nie odbyło')
+              ? 'missed'
+              : 'not_interested',
           'not_interested_reason': reasonSummary.isEmpty
               ? decision.reason
               : reasonSummary,
-          'contact_notification': followUpDate == null
+          'contact_notification':
+              isRescheduled || saveMeetingAsContact || followUpDate == null
               ? null
               : _dateOnly(followUpDate),
-          'note': note,
-          'archived_at': followUpDate == null
-              ? DateTime.now().toIso8601String()
+          'contact_date': isRescheduled ? _dateOnly(followUpDate!) : null,
+          'contact_time': isRescheduled
+              ? _timeOnly(TimeOfDay.fromDateTime(followUpDate!))
               : null,
+          'meeting_time': isRescheduled
+              ? _timeOnly(TimeOfDay.fromDateTime(followUpDate!))
+              : null,
+          'note': note,
+          'archived_at': isRescheduled || followUpDate != null
+              ? null
+              : DateTime.now().toIso8601String(),
         })
         .eq('id', contact.id)
         .select()
@@ -3419,8 +3551,17 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
 
     await _logContactEvent(
       contact: contact,
-      eventType: 'meeting_not_sold',
-      eventNote: followUpDate == null
+      eventType: isRescheduled
+          ? 'meeting_rescheduled'
+          : (decision.reason == 'Brak kontaktu' ||
+                decision.reason == 'Spotkanie się nie odbyło')
+          ? 'meeting_missed'
+          : 'meeting_not_sold',
+      eventNote: isRescheduled
+          ? 'Ponownie umówiono spotkanie.'
+          : decision.reason == 'Spotkanie się nie odbyło'
+          ? 'Spotkanie nieodbyte.'
+          : followUpDate == null
           ? 'Spotkanie niesprzedane: ${decision.reason}.'
           : 'Spotkanie niesprzedane: ${decision.reason}. Zaplanowano ponowny kontakt.',
       metadata: {
@@ -3432,6 +3573,40 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
         'contact_time': contact.contactTime,
       },
     ).timeout(_manualRefreshTimeout);
+    if (saveMeetingAsContact && !isRescheduled) {
+      final user = _supabase.auth.currentUser;
+      if (user != null) {
+        final savedData = await _supabase
+            .from('contacts')
+            .insert({
+              'agent_id': user.id,
+              'contact_name': contact.contactName,
+              'phone': contact.phone,
+              'address': contact.address,
+              'note': contact.note,
+              'status': 'contact',
+              'contact_type': contact.contactType,
+              'agent_intuition': contact.agentIntuition,
+              'latitude': contact.latitude,
+              'longitude': contact.longitude,
+              'map_address': contact.mapAddress,
+              'meeting_result': null,
+              'archived_at': null,
+            })
+            .select()
+            .single()
+            .timeout(_manualRefreshTimeout);
+        final savedContact = Contact.fromMap(
+          Map<String, dynamic>.from(savedData),
+        );
+        await _logContactEvent(
+          contact: savedContact,
+          eventType: 'contact_created',
+          eventNote: 'Zachowano kontakt po spotkaniu.',
+          metadata: {'source_meeting_id': contact.id},
+        ).timeout(_manualRefreshTimeout);
+      }
+    }
     return updatedContact;
   } catch (error) {
     if (!context.mounted) return null;

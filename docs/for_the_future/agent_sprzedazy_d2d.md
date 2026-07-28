@@ -1,13 +1,14 @@
-# Agent Sprzedazy D2D
+# AI feedback po spotkaniach i leadach
 
 Ten plik przechowuje pomysly, ktore nie sa teraz czescia aplikacji Doorka.
 
-Nagrywanie spotkan i analiza AI maja nalezec do osobnego obszaru: agent sprzedazy D2D.
-Na teraz nie dodajemy tego do aplikacji, nie projektujemy widokow nagran, nie pokazujemy tego w UI i nie opisujemy jako aktywnej funkcji Doorka.
+Doorka nie zawiera chatu AI, bazy wiedzy o pracy agenta ani materialow szkoleniowych.
+Wiedza o pracy, standardach i sposobie prowadzenia agenta pozostaje po stronie dyrektora, managera albo firmy.
 
 Zakres do przyszlego opracowania:
 - nagrywanie spotkan,
+- nagrywanie leadow,
 - transkrypcja rozmowy,
-- analiza AI spotkania,
-- podsumowanie rozmowy,
-- sugestie dla agenta po spotkaniu.
+- feedback AI po konkretnym spotkaniu albo leadzie,
+- podsumowanie rozmowy po nagraniu,
+- sugestie dla agenta wynikajace z konkretnej rozmowy.

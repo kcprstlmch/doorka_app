@@ -12,6 +12,9 @@ final ValueNotifier<String?> _displayNameOverrideNotifier =
 final ValueNotifier<int> _unprocessedMeetingsNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _statsRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _contactsRefreshNotifier = ValueNotifier<int>(0);
+final ValueNotifier<String?> _businessCardPathNotifier = ValueNotifier<String?>(
+  null,
+);
 final ValueNotifier<int> _calendarLayoutRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<DateTime?> _meetingsRequestedDayNotifier =
     ValueNotifier<DateTime?>(null);
@@ -32,6 +35,9 @@ const _waitingContactOrderPreferenceKey = 'doorka.waiting_contact_order';
 const _meetingOrderPreferenceKey = 'doorka.meeting_order';
 const _dashboardMeetingOrderPreferenceKey = 'doorka.dashboard_meeting_order';
 const _dashboardContactOrderPreferenceKey = 'doorka.dashboard_contact_order';
+const _businessCardPathPreferenceKey = 'doorka.business_card_path';
+const _businessCardFileNamePreferenceKey = 'doorka.business_card_file_name';
+const _businessCardStorageBucket = 'business-cards';
 const _rememberLoginPreferenceKey = 'doorka.remember_login';
 const _rememberedEmailPreferenceKey = 'doorka.remembered_email';
 const _rememberedPasswordPreferenceKey = 'doorka.remembered_password';

@@ -173,21 +173,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
               .where((client) => client.status == 'signed_contract')
               .length;
           final scheduledMeetings = _scheduledMeetingsInRange(
-            contacts,
-            clients,
+            data.contacts,
+            data.contactEvents,
           );
           final completedMeetings = _completedMeetingsInRange(
             contacts,
             clients,
           );
-          final scheduledPhones = data.contacts
-              .where(
-                (contact) =>
-                    contact.contactFollowUpType == 'phone' &&
-                    contact.contactNotification != null &&
-                    !_isMeetingStatus(contact.status),
-              )
-              .length;
           return RefreshIndicator(
             onRefresh: _reload,
             child: ListView(
@@ -232,11 +224,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
                       displayTitle: 'W realizacji',
                       value: clients.length.toString(),
                     ),
-                    _StatsTileData(
-                      id: 'scheduled_phones',
-                      displayTitle: 'Zaplanowane telefony',
-                      value: scheduledPhones.toString(),
-                    ),
                   ],
                 ),
               ],
@@ -275,17 +262,46 @@ class _StatisticsPageState extends State<StatisticsPage> {
     return day.subtract(Duration(days: day.weekday - 1));
   }
 
-  int _scheduledMeetingsInRange(List<Contact> contacts, List<Client> clients) {
-    final meetingContacts = contacts
-        .where((contact) => _isStatsScheduledMeetingRecord(contact))
-        .toList();
-    final meetingContactIds = meetingContacts
+  int _scheduledMeetingsInRange(
+    List<Contact> contacts,
+    List<ContactEvent> contactEvents,
+  ) {
+    final returnedIds = contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              event.eventType == 'meeting_returned_to_contact',
+        )
+        .map((event) => event.contactId)
+        .toSet();
+    final scheduledIds = contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              {
+                'meeting_scheduled',
+                'meeting_rescheduled',
+              }.contains(event.eventType) &&
+              event.createdAt != null &&
+              _isDateInRange(event.createdAt!, _range),
+        )
+        .map((event) => event.contactId)
+        .toSet();
+
+    final fallbackIds = contacts
+        .where(
+          (contact) =>
+              _isStatsScheduledMeetingRecord(contact) &&
+              contact.createdAt != null &&
+              _isDateInRange(contact.createdAt!, _range) &&
+              !scheduledIds.contains(contact.id),
+        )
         .map((contact) => contact.id)
         .toSet();
-    final signedMeetingClients = clients
-        .where((client) => !meetingContactIds.contains(client.sourceContactId))
-        .length;
-    return meetingContacts.length + signedMeetingClients;
+
+    final scheduled = {...scheduledIds, ...fallbackIds};
+    scheduled.removeAll(returnedIds);
+    return scheduled.length;
   }
 
   int _completedMeetingsInRange(List<Contact> contacts, List<Client> clients) {
@@ -659,6 +675,14 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
       );
     }
 
+    final returnedIds = widget.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              event.eventType == 'meeting_returned_to_contact',
+        )
+        .map((event) => event.contactId)
+        .toSet();
     final scheduledContactIds = widget.contacts
         .where((contact) {
           if (_isContactExcludedFromStatsByEvents(
@@ -668,7 +692,8 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             return false;
           }
           if (!_isStatsScheduledMeetingRecord(contact)) return false;
-          return _isDateInVisibleMonth(contact.contactDate);
+          return _isDateInVisibleMonth(contact.createdAt) ||
+              _isDateInVisibleMonth(contact.contactDate);
         })
         .map((contact) => contact.id)
         .toSet();
@@ -685,15 +710,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                   _isDateInVisibleMonth(
                     _eventDateForStats(event, preferContactDate: true),
                   )),
-        )
-        .map((event) => event.contactId)
-        .toSet();
-    final returnedIds = widget.contactEvents
-        .where(
-          (event) =>
-              _contactEventCountsInStats(event) &&
-              event.eventType == 'meeting_returned_to_contact' &&
-              _isDateInVisibleMonth(event.createdAt),
         )
         .map((event) => event.contactId)
         .toSet();
@@ -840,6 +856,14 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   int _scheduledMeetingsOnDay(int day) {
     final kind = _dayKinds[day] ?? _CalendarDayKind.off;
     final useMeetingDate = kind == _CalendarDayKind.sales;
+    final returnedIds = widget.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              event.eventType == 'meeting_returned_to_contact',
+        )
+        .map((event) => event.contactId)
+        .toSet();
     final meetingContacts = widget.contacts
         .where(
           (contact) =>
@@ -850,8 +874,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                 day,
               ),
         )
-        .toList();
-    final meetingContactIds = meetingContacts
         .map((contact) => contact.id)
         .toSet();
     final scheduledEvents = widget.contactEvents
@@ -864,7 +886,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                       'meeting_rescheduled',
                     }.contains(event.eventType)
                   : event.eventType == 'meeting_scheduled') &&
-              !meetingContactIds.contains(event.contactId) &&
+              !meetingContacts.contains(event.contactId) &&
               _isDateOnVisibleDay(
                 useMeetingDate
                     ? _eventDateForStats(event, preferContactDate: true)
@@ -872,10 +894,11 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                 day,
               ),
         )
-        .length;
-    final removed = _eventsOnDay(day, {'meeting_returned_to_contact'});
-    final scheduled = meetingContacts.length + scheduledEvents;
-    return (scheduled - removed).clamp(0, scheduled);
+        .map((event) => event.contactId)
+        .toSet();
+    final scheduled = {...meetingContacts, ...scheduledEvents};
+    scheduled.removeAll(returnedIds);
+    return scheduled.length;
   }
 
   bool _isDateInVisibleMonth(DateTime? date) {
@@ -905,7 +928,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             title: contact.contactName.isEmpty
                 ? 'Bez nazwy'
                 : contact.contactName,
-            middle: contact.address,
+            middle: _displayContactAddress(contact),
             detail: contact.contactDate == null
                 ? 'Brak daty spotkania'
                 : _statDrilldownDate(contact.contactDate!, contact.contactTime),
@@ -969,7 +992,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             title: contact.contactName.isEmpty
                 ? 'Bez nazwy'
                 : contact.contactName,
-            middle: contact.address,
+            middle: _displayContactAddress(contact),
             detail: _statDrilldownDate(
               contact.contactDate!,
               contact.contactTime,
@@ -1016,7 +1039,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             title: contact.contactName.isEmpty
                 ? 'Bez nazwy'
                 : contact.contactName,
-            middle: contact.address,
+            middle: _displayContactAddress(contact),
             detail: contact.contactDate == null
                 ? 'Brak daty'
                 : _statDrilldownDate(contact.contactDate!, contact.contactTime),

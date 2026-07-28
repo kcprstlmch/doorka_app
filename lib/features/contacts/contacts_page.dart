@@ -17,8 +17,9 @@ class _ContactsPageState extends State<ContactsPage> {
   String _contactSortMode = 'latest';
   List<String> _contactOrderIds = [];
   List<String> _waitingContactOrderIds = [];
-  bool _scheduledPhonesExpanded = true;
   bool _scheduledVisitsExpanded = true;
+  bool _scheduledPhonesExpanded = true;
+  int _contactColumns = 1;
 
   @override
   void initState() {
@@ -265,14 +266,14 @@ class _ContactsPageState extends State<ContactsPage> {
                 )
                 .toList(),
           );
-          final scheduledPhones = _sortedWaitingContacts(
-            contacts
-                .where((contact) => contact.contactFollowUpType == 'phone')
-                .toList(),
-          );
           final scheduledVisits = _sortedWaitingContacts(
             contacts
                 .where((contact) => contact.contactFollowUpType == 'visit')
+                .toList(),
+          );
+          final scheduledPhones = _sortedWaitingContacts(
+            contacts
+                .where((contact) => contact.contactFollowUpType == 'phone')
                 .toList(),
           );
 
@@ -330,9 +331,13 @@ class _ContactsPageState extends State<ContactsPage> {
                           selectedMode: _contactSortMode,
                           contactCount: contacts.length,
                           onChanged: _setContactSortMode,
+                          columns: _contactColumns,
+                          onColumnsChanged: (value) =>
+                              setState(() => _contactColumns = value),
                         ),
                         _ReorderableContactTileList(
                           contacts: activeContacts,
+                          columns: _contactColumns,
                           itemBuilder: (contact) => _ContactTile(
                             key: ValueKey(contact.id),
                             contact: contact,
@@ -352,22 +357,23 @@ class _ContactsPageState extends State<ContactsPage> {
                             resetSignal: _contactTilesResetSignal,
                           ),
                         ),
-                        if (scheduledPhones.isNotEmpty) ...[
+                        if (scheduledVisits.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           _ContactDetailsToggle(
-                            title: 'Zaplanowane telefony',
-                            expanded: _scheduledPhonesExpanded,
+                            title: 'Zaplanowane wizyty',
+                            expanded: _scheduledVisitsExpanded,
                             onTap: () => setState(() {
-                              _scheduledPhonesExpanded =
-                                  !_scheduledPhonesExpanded;
+                              _scheduledVisitsExpanded =
+                                  !_scheduledVisitsExpanded;
                             }),
                           ),
-                          if (_scheduledPhonesExpanded) ...[
+                          if (_scheduledVisitsExpanded) ...[
                             const SizedBox(height: 8),
                             _ReorderableContactTileList(
-                              contacts: scheduledPhones,
+                              contacts: scheduledVisits,
+                              columns: _contactColumns,
                               itemBuilder: (contact) => _ContactTile(
-                                key: ValueKey('phone-${contact.id}'),
+                                key: ValueKey('visit-${contact.id}'),
                                 contact: contact,
                                 isSelected: _selectedContactIds.contains(
                                   contact.id,
@@ -388,22 +394,23 @@ class _ContactsPageState extends State<ContactsPage> {
                             ),
                           ],
                         ],
-                        if (scheduledVisits.isNotEmpty) ...[
+                        if (scheduledPhones.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           _ContactDetailsToggle(
-                            title: 'Zaplanowane podjechania',
-                            expanded: _scheduledVisitsExpanded,
+                            title: 'Zaplanowane telefony',
+                            expanded: _scheduledPhonesExpanded,
                             onTap: () => setState(() {
-                              _scheduledVisitsExpanded =
-                                  !_scheduledVisitsExpanded;
+                              _scheduledPhonesExpanded =
+                                  !_scheduledPhonesExpanded;
                             }),
                           ),
-                          if (_scheduledVisitsExpanded) ...[
+                          if (_scheduledPhonesExpanded) ...[
                             const SizedBox(height: 8),
                             _ReorderableContactTileList(
-                              contacts: scheduledVisits,
+                              contacts: scheduledPhones,
+                              columns: _contactColumns,
                               itemBuilder: (contact) => _ContactTile(
-                                key: ValueKey('visit-${contact.id}'),
+                                key: ValueKey('phone-${contact.id}'),
                                 contact: contact,
                                 isSelected: _selectedContactIds.contains(
                                   contact.id,
@@ -430,6 +437,7 @@ class _ContactsPageState extends State<ContactsPage> {
                           const SizedBox(height: 8),
                           _ReorderableContactTileList(
                             contacts: waitingContacts,
+                            columns: _contactColumns,
                             itemBuilder: (contact) => _ContactTile(
                               key: ValueKey('waiting-${contact.id}'),
                               contact: contact,
@@ -474,23 +482,46 @@ class _ReorderableContactTileList extends StatelessWidget {
   const _ReorderableContactTileList({
     required this.contacts,
     required this.itemBuilder,
+    this.columns = 1,
   });
 
   final List<Contact> contacts;
   final Widget Function(Contact contact) itemBuilder;
+  final int columns;
 
   @override
   Widget build(BuildContext context) {
     if (contacts.isEmpty) return const SizedBox.shrink();
 
-    return Column(
-      children: [
-        for (final contact in contacts)
-          KeyedSubtree(
-            key: ValueKey('contact-${contact.id}'),
-            child: itemBuilder(contact),
-          ),
-      ],
+    if (columns == 1) {
+      return Column(
+        children: [
+          for (final contact in contacts)
+            KeyedSubtree(
+              key: ValueKey('contact-${contact.id}'),
+              child: itemBuilder(contact),
+            ),
+        ],
+      );
+    }
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: contacts.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: columns == 3 ? 0.82 : 0.92,
+      ),
+      itemBuilder: (context, index) {
+        final contact = contacts[index];
+        return KeyedSubtree(
+          key: ValueKey('contact-${contact.id}'),
+          child: itemBuilder(contact),
+        );
+      },
     );
   }
 }

@@ -15,7 +15,11 @@ class Contact {
     required this.notInterestedReason,
     required this.contactNotification,
     required this.contactFollowUpType,
+    required this.contactFollowUpAllDay,
     required this.agentIntuition,
+    required this.latitude,
+    required this.longitude,
+    required this.mapAddress,
     required this.archivedAt,
     required this.createdAt,
   });
@@ -35,7 +39,11 @@ class Contact {
   final String notInterestedReason;
   final DateTime? contactNotification;
   final String? contactFollowUpType;
+  final bool contactFollowUpAllDay;
   final String? agentIntuition;
+  final double? latitude;
+  final double? longitude;
+  final String? mapAddress;
   final DateTime? archivedAt;
   final DateTime? createdAt;
 
@@ -54,7 +62,11 @@ class Contact {
     String? notInterestedReason,
     DateTime? contactNotification,
     String? contactFollowUpType,
+    bool? contactFollowUpAllDay,
     String? agentIntuition,
+    double? latitude,
+    double? longitude,
+    String? mapAddress,
     DateTime? archivedAt,
     DateTime? createdAt,
   }) {
@@ -74,7 +86,12 @@ class Contact {
       notInterestedReason: notInterestedReason ?? this.notInterestedReason,
       contactNotification: contactNotification ?? this.contactNotification,
       contactFollowUpType: contactFollowUpType ?? this.contactFollowUpType,
+      contactFollowUpAllDay:
+          contactFollowUpAllDay ?? this.contactFollowUpAllDay,
       agentIntuition: agentIntuition ?? this.agentIntuition,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      mapAddress: mapAddress ?? this.mapAddress,
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -99,11 +116,23 @@ class Contact {
         data['contact_notification']?.toString() ?? '',
       ),
       contactFollowUpType: data['contact_follow_up_type']?.toString(),
+      contactFollowUpAllDay:
+          data['contact_follow_up_all_day'] == true ||
+          data['contact_follow_up_all_day']?.toString() == 'true',
       agentIntuition: data['agent_intuition']?.toString(),
+      latitude: _doubleFromMapValue(data['latitude']),
+      longitude: _doubleFromMapValue(data['longitude']),
+      mapAddress: data['map_address']?.toString(),
       archivedAt: DateTime.tryParse(data['archived_at']?.toString() ?? ''),
       createdAt: DateTime.tryParse(data['created_at']?.toString() ?? ''),
     );
   }
+}
+
+double? _doubleFromMapValue(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  return double.tryParse(value.toString());
 }
 
 class ContactEvent {
