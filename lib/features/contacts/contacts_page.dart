@@ -17,8 +17,7 @@ class _ContactsPageState extends State<ContactsPage> {
   String _contactSortMode = 'latest';
   List<String> _contactOrderIds = [];
   List<String> _waitingContactOrderIds = [];
-  bool _scheduledVisitsExpanded = true;
-  bool _scheduledPhonesExpanded = true;
+  bool _scheduledContactsExpanded = true;
   int _contactColumns = 1;
 
   @override
@@ -200,7 +199,7 @@ class _ContactsPageState extends State<ContactsPage> {
       ).contains(typeFilter);
     }).toList();
 
-    sortedContacts.sort(_compareContactsByLatest);
+    sortedContacts.sort(_compareContactsForSelectedMode);
     return sortedContacts;
   }
 
@@ -212,8 +211,26 @@ class _ContactsPageState extends State<ContactsPage> {
     return b.id.compareTo(a.id);
   }
 
+  int _compareContactsForSelectedMode(Contact a, Contact b) {
+    if (_contactSortMode == 'important') {
+      final importantCompare = (b.isImportant ? 1 : 0).compareTo(
+        a.isImportant ? 1 : 0,
+      );
+      if (importantCompare != 0) return importantCompare;
+    } else if (_contactSortMode == 'quality') {
+      final qualityCompare = _contactQualityStarsFromRaw(
+        b.contactQuality,
+      ).compareTo(_contactQualityStarsFromRaw(a.contactQuality));
+      if (qualityCompare != 0) return qualityCompare;
+    }
+
+    return _compareContactsByLatest(a, b);
+  }
+
   List<Contact> _sortedActiveContacts(List<Contact> contacts) {
-    if (_contactSortMode == 'latest') {
+    if (_contactSortMode == 'latest' ||
+        _contactSortMode == 'important' ||
+        _contactSortMode == 'quality') {
       return _sortedContacts(contacts);
     }
     return _sortItemsBySavedOrder(
@@ -224,7 +241,9 @@ class _ContactsPageState extends State<ContactsPage> {
   }
 
   List<Contact> _sortedWaitingContacts(List<Contact> contacts) {
-    if (_contactSortMode == 'latest') {
+    if (_contactSortMode == 'latest' ||
+        _contactSortMode == 'important' ||
+        _contactSortMode == 'quality') {
       return _sortedContacts(contacts);
     }
     return _sortItemsBySavedOrder(
@@ -261,19 +280,17 @@ class _ContactsPageState extends State<ContactsPage> {
                 .where(
                   (contact) =>
                       _isWaitingContact(contact) &&
-                      (contact.contactFollowUpType == null ||
-                          contact.contactFollowUpType!.isEmpty),
+                      contact.contactNotification == null,
                 )
                 .toList(),
           );
-          final scheduledVisits = _sortedWaitingContacts(
+          final scheduledContacts = _sortedWaitingContacts(
             contacts
-                .where((contact) => contact.contactFollowUpType == 'visit')
-                .toList(),
-          );
-          final scheduledPhones = _sortedWaitingContacts(
-            contacts
-                .where((contact) => contact.contactFollowUpType == 'phone')
+                .where(
+                  (contact) =>
+                      _isWaitingContact(contact) &&
+                      contact.contactNotification != null,
+                )
                 .toList(),
           );
 
@@ -357,60 +374,23 @@ class _ContactsPageState extends State<ContactsPage> {
                             resetSignal: _contactTilesResetSignal,
                           ),
                         ),
-                        if (scheduledVisits.isNotEmpty) ...[
+                        if (scheduledContacts.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           _ContactDetailsToggle(
-                            title: 'Zaplanowane wizyty',
-                            expanded: _scheduledVisitsExpanded,
+                            title: 'Zaplanowane kontakty',
+                            expanded: _scheduledContactsExpanded,
                             onTap: () => setState(() {
-                              _scheduledVisitsExpanded =
-                                  !_scheduledVisitsExpanded;
+                              _scheduledContactsExpanded =
+                                  !_scheduledContactsExpanded;
                             }),
                           ),
-                          if (_scheduledVisitsExpanded) ...[
+                          if (_scheduledContactsExpanded) ...[
                             const SizedBox(height: 8),
                             _ReorderableContactTileList(
-                              contacts: scheduledVisits,
+                              contacts: scheduledContacts,
                               columns: _contactColumns,
                               itemBuilder: (contact) => _ContactTile(
-                                key: ValueKey('visit-${contact.id}'),
-                                contact: contact,
-                                isSelected: _selectedContactIds.contains(
-                                  contact.id,
-                                ),
-                                isSelectionMode: _selectedContactIds.isNotEmpty,
-                                primaryActionIcon:
-                                    Icons.event_available_outlined,
-                                primaryActionLabel: 'Umów',
-                                showContactTypePill: false,
-                                onPrimaryAction: () =>
-                                    _moveContactToMeeting(contact),
-                                onDelete: () => _deleteContact(contact),
-                                onContactChanged: _updateContactInList,
-                                onToggleSelection: () =>
-                                    _toggleContactSelection(contact),
-                                resetSignal: _contactTilesResetSignal,
-                              ),
-                            ),
-                          ],
-                        ],
-                        if (scheduledPhones.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          _ContactDetailsToggle(
-                            title: 'Zaplanowane telefony',
-                            expanded: _scheduledPhonesExpanded,
-                            onTap: () => setState(() {
-                              _scheduledPhonesExpanded =
-                                  !_scheduledPhonesExpanded;
-                            }),
-                          ),
-                          if (_scheduledPhonesExpanded) ...[
-                            const SizedBox(height: 8),
-                            _ReorderableContactTileList(
-                              contacts: scheduledPhones,
-                              columns: _contactColumns,
-                              itemBuilder: (contact) => _ContactTile(
-                                key: ValueKey('phone-${contact.id}'),
+                                key: ValueKey('scheduled-${contact.id}'),
                                 contact: contact,
                                 isSelected: _selectedContactIds.contains(
                                   contact.id,

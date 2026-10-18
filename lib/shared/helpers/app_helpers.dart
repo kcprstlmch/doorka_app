@@ -103,6 +103,8 @@ Future<void> _saveSalesAgentOnboardingResult(
           'full_name': nickname,
           'doorka_experience': result.experience,
           'doorka_work_mode': result.workMode,
+          'doorka_contact_work_mode': result.contactWorkMode,
+          'doorka_service_timing': result.serviceTiming,
           'doorka_work_system': result.workSystem,
           'doorka_main_goal': result.goal,
           'doorka_daily_scheduled_goal': result.dailyScheduledGoal,

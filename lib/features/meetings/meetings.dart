@@ -286,26 +286,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
   }
 
   Future<void> _deleteMeetingFromSchedule(Contact contact) async {
-    final today = DateTime.now();
-    final todayOnly = DateTime(today.year, today.month, today.day);
-    final scheduledEvents = await _supabase
-        .from('contact_events')
-        .select('created_at')
-        .eq('contact_id', contact.id)
-        .eq('event_type', 'meeting_scheduled')
-        .order('created_at', ascending: false)
-        .limit(1);
-    if (scheduledEvents.isNotEmpty) {
-      final createdAt = DateTime.tryParse(
-        scheduledEvents.first['created_at']?.toString() ?? '',
-      )?.toLocal();
-      if (createdAt != null &&
-          DateTime(createdAt.year, createdAt.month, createdAt.day) ==
-              todayOnly) {
-        await _setContactStatsCounting(contact: contact, countInStats: false);
-        _statsRefreshNotifier.value++;
-      }
-    }
+    await _removeSameDayScheduledMeetingFromStatsIfNeeded(contact);
     await _supabase.from('contacts').delete().eq('id', contact.id);
     final nextMeetings = _meetingsCache
         .where((item) => item.id != contact.id)

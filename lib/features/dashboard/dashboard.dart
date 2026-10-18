@@ -38,11 +38,17 @@ class _DashboardPageState extends State<DashboardPage> {
     _loadCalendarState();
     _loadDashboardOrderIds();
     _calendarLayoutRefreshNotifier.addListener(_loadCalendarState);
+    _contactsRefreshNotifier.addListener(_reload);
+    _statsRefreshNotifier.addListener(_reload);
+    _clientsRefreshNotifier.addListener(_reload);
   }
 
   @override
   void dispose() {
     _calendarLayoutRefreshNotifier.removeListener(_loadCalendarState);
+    _contactsRefreshNotifier.removeListener(_reload);
+    _statsRefreshNotifier.removeListener(_reload);
+    _clientsRefreshNotifier.removeListener(_reload);
     super.dispose();
   }
 
@@ -357,6 +363,20 @@ class _DashboardPageState extends State<DashboardPage> {
             _dashboardContactOrderIds,
             (contact) => contact.id,
           );
+          final importantContacts =
+              data.contacts
+                  .where(
+                    (contact) =>
+                        contact.isImportant &&
+                        contact.archivedAt == null &&
+                        contact.status != 'signed_contract',
+                  )
+                  .toList()
+                ..sort(
+                  (a, b) => (b.createdAt ?? DateTime(1900)).compareTo(
+                    a.createdAt ?? DateTime(1900),
+                  ),
+                );
           final activeRealizations = data.clients
               .where(_isActiveRealization)
               .toList();
@@ -452,6 +472,46 @@ class _DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                 ),
+                if (importantContacts.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _DashboardBodyPadding(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () =>
+                              _BottomNavController.maybeOf(context)?.jumpTo(1),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _DashboardSectionTitle(
+                                    'Ważne kontakty',
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right,
+                                  size: 18,
+                                  color: appTextSecondary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _DashboardList(
+                          title: 'Ważne kontakty',
+                          emptyText: 'Brak ważnych kontaktów.',
+                          contacts: importantContacts,
+                          onDelete: _deleteDashboardContact,
+                          onContactChanged: _updateDashboardContact,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _DashboardBodyPadding(
                   child: _DashboardRealizationsSection(
@@ -617,6 +677,7 @@ class _DashboardPageState extends State<DashboardPage> {
           (event) =>
               _contactEventCountsInStats(event) &&
               eventTypes.contains(event.eventType) &&
+              _isCompletedMeetingDashboardEvent(event) &&
               _isDateInPeriod(
                 _eventDateForDashboardStats(data, event),
                 start,
@@ -624,6 +685,11 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
         )
         .length;
+  }
+
+  bool _isCompletedMeetingDashboardEvent(ContactEvent event) {
+    if (event.eventType != 'meeting_not_sold') return true;
+    return !_isMissedMeetingReason(event.metadata['reason']?.toString());
   }
 
   DateTime? _eventDateForDashboardStats(
@@ -883,24 +949,19 @@ class _DashboardRealizationsSection extends StatelessWidget {
             ),
           )
         else
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(5),
-            decoration: appPixelPanelDecoration(),
-            child: Column(
-              children: [
-                for (var index = 0; index < clients.length; index++) ...[
-                  if (index > 0) const Divider(height: 10, color: appBorder),
-                  _ClientTile(
-                    key: ValueKey('dashboard-realization-${clients[index].id}'),
-                    client: clients[index],
-                    onClientChanged: onClientChanged,
-                    onClientRemoved: (_) => unawaited(onRefresh()),
-                    onRestoredToMeeting: () {},
-                  ),
-                ],
+          Column(
+            children: [
+              for (var index = 0; index < clients.length; index++) ...[
+                if (index > 0) const SizedBox(height: 10),
+                _ClientTile(
+                  key: ValueKey('dashboard-realization-${clients[index].id}'),
+                  client: clients[index],
+                  onClientChanged: onClientChanged,
+                  onClientRemoved: (_) => unawaited(onRefresh()),
+                  onRestoredToMeeting: () {},
+                ),
               ],
-            ),
+            ],
           ),
       ],
     );
@@ -931,6 +992,11 @@ class _DashboardPulseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final monthProgress = stats.month.secondaryValue <= 0
+        ? 0.0
+        : (stats.month.value / stats.month.secondaryValue).clamp(0.0, 1.0);
+    final monthProgressPercent = (monthProgress * 100).round();
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: appPixelPanelDecoration(),
@@ -958,7 +1024,31 @@ class _DashboardPulseTile extends StatelessWidget {
                   label: 'Miesiąc',
                   value: stats.month.value,
                   secondaryValue: stats.month.secondaryValue,
-                  showProgress: true,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: monthProgress,
+                    minHeight: 6,
+                    backgroundColor: appBorder.withValues(alpha: 0.45),
+                    valueColor: const AlwaysStoppedAnimation<Color>(appBrand),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$monthProgressPercent%',
+                style: const TextStyle(
+                  color: appTextSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ],
@@ -1060,20 +1150,14 @@ class _DashboardPulseMini extends StatelessWidget {
     required this.label,
     required this.value,
     required this.secondaryValue,
-    this.showProgress = false,
   });
 
   final String label;
   final int value;
   final int secondaryValue;
-  final bool showProgress;
 
   @override
   Widget build(BuildContext context) {
-    final progress = secondaryValue <= 0
-        ? 0.0
-        : (value / secondaryValue).clamp(0.0, 1.0);
-    final progressPercent = (progress * 100).round();
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: appInsetPanelDecoration(),
@@ -1147,33 +1231,6 @@ class _DashboardPulseMini extends StatelessWidget {
               ),
             ],
           ),
-          if (showProgress) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 5,
-                      backgroundColor: appBorder.withValues(alpha: 0.45),
-                      valueColor: const AlwaysStoppedAnimation<Color>(appBrand),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  '$progressPercent%',
-                  style: const TextStyle(
-                    color: appTextSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );
@@ -1199,33 +1256,28 @@ class _DashboardList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(5),
-      decoration: appPixelPanelDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (contacts.isEmpty)
-            SizedBox(
-              width: double.infinity,
-              child: Text(
-                emptyText,
-                style: const TextStyle(color: appTextSecondary),
-              ),
-            )
-          else
-            for (var index = 0; index < contacts.length; index++) ...[
-              if (index > 0)
-                const Divider(height: 10, thickness: 1, color: appBorder),
-              _RecentContactTile(
-                contact: contacts[index],
-                onDelete: () => onDelete(contacts[index]),
-                onContactChanged: onContactChanged,
-                canDelete: true,
-              ),
-            ],
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (contacts.isEmpty)
+          SizedBox(
+            width: double.infinity,
+            child: Text(
+              emptyText,
+              style: const TextStyle(color: appTextSecondary),
+            ),
+          )
+        else
+          for (var index = 0; index < contacts.length; index++) ...[
+            if (index > 0) const SizedBox(height: 10),
+            _RecentContactTile(
+              contact: contacts[index],
+              onDelete: () => onDelete(contacts[index]),
+              onContactChanged: onContactChanged,
+              canDelete: true,
+            ),
+          ],
+      ],
     );
   }
 }
@@ -1465,14 +1517,30 @@ class _DashboardContactText extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            contact.contactName.isEmpty ? 'Bez nazwy' : contact.contactName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: appTextPrimary,
-              fontWeight: FontWeight.w900,
-            ),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  contact.contactName.isEmpty
+                      ? 'Bez nazwy'
+                      : contact.contactName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: appTextPrimary,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              if (contact.isImportant) ...[
+                const SizedBox(width: 5),
+                const Icon(
+                  Icons.priority_high_rounded,
+                  size: 16,
+                  color: appDanger,
+                ),
+              ],
+            ],
           ),
           if (locality.isNotEmpty)
             Text(
@@ -1518,9 +1586,17 @@ class _DashboardContactText extends StatelessWidget {
                 ),
               ),
             ),
+            if (contact.isImportant) ...[
+              const SizedBox(width: 5),
+              const Icon(
+                Icons.priority_high_rounded,
+                size: 16,
+                color: appDanger,
+              ),
+            ],
             if (intuition != 'unknown') ...[
               const SizedBox(width: 5),
-              _DashboardIntuitionLabel(value: intuition),
+              _AgentIntuitionLabel(value: intuition),
             ],
             if (!isMeeting && contact.contactNotification != null) ...[
               const SizedBox(width: 6),
@@ -1563,31 +1639,6 @@ class _DashboardContactText extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _DashboardIntuitionLabel extends StatelessWidget {
-  const _DashboardIntuitionLabel({required this.value});
-
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = switch (value) {
-      'will_sell' => 'Tak',
-      'likely_will_sell' => 'Tak',
-      'likely_will_not_sell' => 'Nie',
-      'will_not_sell' => 'Nie',
-      _ => 'Nie wiem',
-    };
-    return Text(
-      label,
-      style: const TextStyle(
-        color: appTextSecondary,
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-      ),
     );
   }
 }

@@ -191,12 +191,12 @@ class _AddContactSheetState extends State<AddContactSheet> {
   int _contactQualityStars = 0;
   String _agentIntuition = 'unknown';
   late bool _addToMeeting;
-  bool _scheduleVisit = false;
-  bool _schedulePhone = false;
+  bool _scheduleContact = false;
   bool _countInStats = true;
   bool _meetingDateTouched = false;
   bool _isSaving = false;
   bool _isLoadingAddressSuggestions = false;
+  bool _isResolvingCurrentAddress = false;
   _FieldAddressSuggestion? _selectedAddressSuggestion;
   List<_FieldAddressSuggestion> _addressSuggestions = [];
 
@@ -212,7 +212,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
         ? widget.initialStatus
         : stageStatuses.first.value;
     _addToMeeting = true;
-    _contactType = _defaultEditableContactTypes.first.value;
+    _contactType = _contactProductCategories.first.products.first.value;
     final initialAddress = widget.initialAddress?.trim();
     if (initialAddress != null && initialAddress.isNotEmpty) {
       _addressController.text = initialAddress;
@@ -240,8 +240,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
 
     setState(() => _isSaving = true);
     final isMeeting = _addToMeeting;
-    final isScheduledAction = _scheduleVisit || _schedulePhone;
-    final followUpType = _scheduleVisit ? 'visit' : 'phone';
+    final isScheduledAction = _scheduleContact;
     final payload = <String, dynamic>{
       'agent_id': user.id,
       'contact_name': _nameController.text.trim(),
@@ -266,12 +265,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
         'meeting_time': _timeOnly(_contactTime),
       });
     } else if (isScheduledAction) {
-      payload.addAll({
-        'contact_notification': _dateOnly(_contactDate),
-        'contact_follow_up_type': followUpType,
-        'contact_follow_up_all_day': false,
-        'contact_time': _timeOnly(_contactTime),
-      });
+      payload.addAll({'contact_notification': _dateOnly(_contactDate)});
     }
 
     try {
@@ -322,7 +316,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
         eventNote: isMeeting
             ? 'Umówiono spotkanie.'
             : isScheduledAction
-            ? (_scheduleVisit ? 'Zaplanowano wizytę.' : 'Zaplanowano telefon.')
+            ? 'Zaplanowano kontakt.'
             : 'Utworzono kontakt.',
         metadata: {
           'status': savedContact.status,
@@ -330,9 +324,8 @@ class _AddContactSheetState extends State<AddContactSheet> {
           'contact_time': savedContact.contactTime,
           'count_in_stats': _countInStats,
           if (isScheduledAction) ...{
-            'follow_up_type': followUpType,
+            'follow_up_type': 'contact',
             'follow_up_date': _dateOnly(_contactDate),
-            'follow_up_time': _timeOnly(_contactTime),
           },
         },
       );
@@ -402,6 +395,74 @@ class _AddContactSheetState extends State<AddContactSheet> {
         _isLoadingAddressSuggestions = false;
       });
     }
+  }
+
+  Future<void> _fillAddressFromCurrentLocation() async {
+    if (_isResolvingCurrentAddress) return;
+    setState(() => _isResolvingCurrentAddress = true);
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _showError('Włącz lokalizację w systemie.');
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _showError('Daj zgodę na lokalizację, żeby pobrać adres.');
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      final suggestion = await _reverseContactAddressFromPosition(position);
+      if (!mounted || suggestion == null) {
+        _showError('Nie udało się odczytać adresu z lokalizacji.');
+        return;
+      }
+      _selectAddressSuggestion(suggestion);
+    } catch (_) {
+      if (!mounted) return;
+      _showError('Nie udało się pobrać aktualnej lokalizacji.');
+    } finally {
+      if (mounted) setState(() => _isResolvingCurrentAddress = false);
+    }
+  }
+
+  Future<_FieldAddressSuggestion?> _reverseContactAddressFromPosition(
+    Position position,
+  ) async {
+    final uri = Uri.https('nominatim.openstreetmap.org', '/reverse', {
+      'lat': position.latitude.toString(),
+      'lon': position.longitude.toString(),
+      'format': 'jsonv2',
+      'zoom': '18',
+      'addressdetails': '1',
+    });
+    final response = await http
+        .get(
+          uri,
+          headers: const {
+            'User-Agent': 'Doorka/1.0 io.doorka.app',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode < 200 || response.statusCode >= 300) return null;
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return null;
+    final data = Map<String, dynamic>.from(decoded);
+    data['lat'] ??= position.latitude.toString();
+    data['lon'] ??= position.longitude.toString();
+    return _FieldAddressSuggestion.fromMap(data);
   }
 
   void _selectAddressSuggestion(_FieldAddressSuggestion suggestion) {
@@ -521,8 +582,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
     setState(() {
       _addToMeeting = value;
       if (value) {
-        _scheduleVisit = false;
-        _schedulePhone = false;
+        _scheduleContact = false;
       }
     });
     if (value) {
@@ -530,11 +590,10 @@ class _AddContactSheetState extends State<AddContactSheet> {
     }
   }
 
-  void _setScheduledAction({required bool visit, required bool phone}) {
+  void _setScheduledAction(bool value) {
     setState(() {
       _addToMeeting = false;
-      _scheduleVisit = visit;
-      _schedulePhone = phone;
+      _scheduleContact = value;
     });
     unawaited(_setDefaultMeetingDateFromCalendar());
   }
@@ -631,21 +690,26 @@ class _AddContactSheetState extends State<AddContactSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final option in const [
-              ('will_sell', 'Tak'),
-              ('unknown', 'Nie wiem'),
-              ('will_not_sell', 'Nie'),
-            ])
+            const ListTile(
+              title: Text(
+                'Etykieta kontaktu',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+            ),
+            for (final label in _contactLabels)
               ListTile(
-                title: Text(option.$2),
-                onTap: () => Navigator.of(context).pop(option.$1),
+                leading: Icon(label.icon, color: label.color),
+                title: Text(label.label),
+                onTap: () => Navigator.of(context).pop(label.value),
               ),
           ],
         ),
       ),
     );
     if (selected != null && mounted) {
-      setState(() => _agentIntuition = selected);
+      setState(
+        () => _agentIntuition = _normalizeContactThinkingStyle(selected),
+      );
     }
   }
 
@@ -655,11 +719,11 @@ class _AddContactSheetState extends State<AddContactSheet> {
 
   String get _contactTypeLabel {
     final selectedType = _contactType;
-    if (selectedType == null || selectedType.isEmpty) return 'Kategoria tematu';
+    if (selectedType == null || selectedType.isEmpty) return 'Produkt';
     for (final type in _statusesForStage('contact_type')) {
       if (type.value == selectedType) return type.label;
     }
-    return 'Kategoria tematu';
+    return 'Produkt';
   }
 
   String get _contactQualityLabel {
@@ -724,7 +788,20 @@ class _AddContactSheetState extends State<AddContactSheet> {
               TextFormField(
                 controller: _addressController,
                 onChanged: _onAddressChanged,
-                decoration: const InputDecoration(hintText: 'Adres'),
+                decoration: InputDecoration(
+                  hintText: 'Adres',
+                  suffixIcon: IconButton(
+                    tooltip: 'Pobierz moją lokalizację',
+                    onPressed: _isResolvingCurrentAddress
+                        ? null
+                        : () => unawaited(_fillAddressFromCurrentLocation()),
+                    icon: Icon(
+                      _isResolvingCurrentAddress
+                          ? Icons.hourglass_top_rounded
+                          : Icons.my_location_rounded,
+                    ),
+                  ),
+                ),
               ),
               if (_addressSuggestions.isNotEmpty ||
                   _isLoadingAddressSuggestions) ...[
@@ -768,33 +845,16 @@ class _AddContactSheetState extends State<AddContactSheet> {
                 ),
               ),
               CheckboxListTile(
-                value: _scheduleVisit,
+                value: _scheduleContact,
                 onChanged: (value) => value == true
-                    ? _setScheduledAction(visit: true, phone: false)
-                    : setState(() => _scheduleVisit = false),
+                    ? _setScheduledAction(true)
+                    : setState(() => _scheduleContact = false),
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 visualDensity: const VisualDensity(vertical: -4),
                 title: const Text(
-                  'Zaplanuj wizytę',
-                  style: TextStyle(
-                    color: appTextPrimary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              CheckboxListTile(
-                value: _schedulePhone,
-                onChanged: (value) => value == true
-                    ? _setScheduledAction(visit: false, phone: true)
-                    : setState(() => _schedulePhone = false),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                visualDensity: const VisualDensity(vertical: -4),
-                title: const Text(
-                  'Zaplanuj telefon',
+                  'Zaplanuj kontakt',
                   style: TextStyle(
                     color: appTextPrimary,
                     fontWeight: FontWeight.w800,
@@ -814,26 +874,24 @@ class _AddContactSheetState extends State<AddContactSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _AddContactMetaButton(
-                      label: switch (_agentIntuition) {
-                        'will_sell' => 'Tak',
-                        'likely_will_sell' => 'Tak',
-                        'likely_will_not_sell' => 'Nie',
-                        'will_not_sell' => 'Nie',
-                        _ => 'Konkretny?',
-                      },
-                      icon: Icons.psychology_outlined,
+                      label: _contactProcessStageLabel(_agentIntuition),
+                      icon: _hasContactLabel(_agentIntuition)
+                          ? _contactLabelStatus(_agentIntuition).icon ??
+                                Icons.sell_outlined
+                          : Icons.sell_outlined,
                       onTap: _pickAgentIntuition,
                     ),
                   ),
                 ],
               ),
-              if (isMeetingForm || _scheduleVisit || _schedulePhone) ...[
+              if (isMeetingForm || _scheduleContact) ...[
                 const SizedBox(height: 12),
                 _MeetingFields(
                   date: _contactDate,
                   time: _contactTime,
                   onPickDate: _pickContactDate,
-                  onPickTime: _pickContactTime,
+                  onPickTime: isMeetingForm ? _pickContactTime : null,
+                  dateOnly: _scheduleContact && !isMeetingForm,
                 ),
               ],
               const SizedBox(height: 12),
@@ -847,11 +905,8 @@ class _AddContactSheetState extends State<AddContactSheet> {
                   final address = _addressController.text.trim();
                   final note = (value ?? '').trim();
                   final name = _nameController.text.trim();
-                  if ((_addToMeeting || _scheduleVisit) && address.isEmpty) {
+                  if (_addToMeeting && address.isEmpty) {
                     return 'Umówione spotkanie musi mieć adres.';
-                  }
-                  if (_schedulePhone && phone.isEmpty) {
-                    return 'Zaplanuj telefon wymaga numeru telefonu.';
                   }
                   if (!_addToMeeting &&
                       name.isEmpty &&
@@ -1064,12 +1119,14 @@ class _MeetingFields extends StatelessWidget {
     required this.time,
     required this.onPickDate,
     required this.onPickTime,
+    this.dateOnly = false,
   });
 
   final DateTime date;
   final TimeOfDay time;
   final VoidCallback? onPickDate;
   final VoidCallback? onPickTime;
+  final bool dateOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -1084,14 +1141,16 @@ class _MeetingFields extends StatelessWidget {
                 label: Text('${_shortDate(date)} (${_weekdayName(date)})'),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: onPickTime,
-                icon: const Icon(Icons.schedule),
-                label: Text(_timeOnly(time)),
+            if (!dateOnly) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onPickTime,
+                  icon: const Icon(Icons.schedule),
+                  label: Text(_timeOnly(time)),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ],

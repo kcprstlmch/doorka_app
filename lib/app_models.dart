@@ -22,6 +22,7 @@ class Contact {
     required this.mapAddress,
     required this.archivedAt,
     required this.createdAt,
+    this.isImportant = false,
   });
 
   final String id;
@@ -46,6 +47,7 @@ class Contact {
   final String? mapAddress;
   final DateTime? archivedAt;
   final DateTime? createdAt;
+  final bool isImportant;
 
   Contact copyWith({
     String? contactName,
@@ -69,6 +71,7 @@ class Contact {
     String? mapAddress,
     DateTime? archivedAt,
     DateTime? createdAt,
+    bool? isImportant,
   }) {
     return Contact(
       id: id,
@@ -94,6 +97,7 @@ class Contact {
       mapAddress: mapAddress ?? this.mapAddress,
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
+      isImportant: isImportant ?? this.isImportant,
     );
   }
 
@@ -125,6 +129,9 @@ class Contact {
       mapAddress: data['map_address']?.toString(),
       archivedAt: DateTime.tryParse(data['archived_at']?.toString() ?? ''),
       createdAt: DateTime.tryParse(data['created_at']?.toString() ?? ''),
+      isImportant:
+          data['is_important'] == true ||
+          data['is_important']?.toString() == 'true',
     );
   }
 }

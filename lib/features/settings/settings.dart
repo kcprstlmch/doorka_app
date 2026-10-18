@@ -7,6 +7,307 @@ class AccountPage extends StatefulWidget {
   State<AccountPage> createState() => _AccountPageState();
 }
 
+class ContactImportExportPage extends StatefulWidget {
+  const ContactImportExportPage({super.key});
+
+  @override
+  State<ContactImportExportPage> createState() =>
+      _ContactImportExportPageState();
+}
+
+class _ContactImportExportPageState extends State<ContactImportExportPage> {
+  bool _busy = false;
+  String? _message;
+
+  Future<List<Map<String, dynamic>>> _loadContacts() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) return const [];
+    final data = await _supabase
+        .from('contacts')
+        .select()
+        .eq('agent_id', user.id)
+        .order('created_at', ascending: false);
+    return data.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+  }
+
+  String _csvValue(dynamic value) {
+    final text = value?.toString() ?? '';
+    return '"${text.replaceAll('"', '""')}"';
+  }
+
+  Future<void> _shareFile({
+    required String name,
+    required String content,
+  }) async {
+    final directory = await getTemporaryDirectory();
+    final file = File('${directory.path}/$name');
+    await file.writeAsString(content, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+  }
+
+  Future<void> _exportCsv() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final rows = await _loadContacts();
+      const fields = [
+        'contact_name',
+        'phone',
+        'address',
+        'note',
+        'status',
+        'contact_type',
+        'agent_intuition',
+        'contact_date',
+        'contact_time',
+        'contact_notification',
+        'contact_follow_up_type',
+      ];
+      final lines = <String>[
+        fields.map(_csvValue).join(','),
+        for (final row in rows)
+          fields.map((field) => _csvValue(row[field])).join(','),
+      ];
+      await _shareFile(
+        name: 'doorka-kontakty-${DateTime.now().millisecondsSinceEpoch}.csv',
+        content: '${lines.join('\n')}\n',
+      );
+      if (mounted) {
+        setState(() => _message = 'Wyeksportowano ${rows.length} kontaktów.');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _message = 'Nie udało się wyeksportować kontaktów: $error',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportJson() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final rows = await _loadContacts();
+      await _shareFile(
+        name: 'doorka-kontakty-${DateTime.now().millisecondsSinceEpoch}.json',
+        content: const JsonEncoder.withIndent('  ').convert(rows),
+      );
+      if (mounted) {
+        setState(
+          () => _message = 'Wyeksportowano pełną kopię danych kontaktów.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _message = 'Nie udało się wyeksportować kontaktów: $error',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  List<String> _parseCsvLine(String line) {
+    final values = <String>[];
+    final buffer = StringBuffer();
+    var quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      final char = line[i];
+      if (char == '"') {
+        if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+          buffer.write('"');
+          i++;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (char == ',' && !quoted) {
+        values.add(buffer.toString().trim());
+        buffer.clear();
+      } else {
+        buffer.write(char);
+      }
+    }
+    values.add(buffer.toString().trim());
+    return values;
+  }
+
+  Future<void> _importCsv() async {
+    if (_busy) return;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['csv'],
+      withData: true,
+    );
+    if (result == null || result.files.single.bytes == null) return;
+    final content = utf8.decode(result.files.single.bytes!);
+    final lines = content
+        .replaceAll('\r\n', '\n')
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
+    if (lines.length < 2) {
+      setState(() => _message = 'Plik CSV nie zawiera kontaktów.');
+      return;
+    }
+    final headers = _parseCsvLine(
+      lines.first,
+    ).map((header) => header.toLowerCase().trim()).toList();
+    final rows = lines.skip(1).map(_parseCsvLine).toList();
+    final nameIndex = headers.indexOf('contact_name');
+    if (nameIndex < 0) {
+      setState(() => _message = 'CSV musi zawierać kolumnę contact_name.');
+      return;
+    }
+    final phoneIndex = headers.indexOf('phone');
+    final addressIndex = headers.indexOf('address');
+    final validRows = rows
+        .where(
+          (row) => row.length > nameIndex && row[nameIndex].trim().isNotEmpty,
+        )
+        .toList();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Podgląd importu'),
+        content: Text(
+          'Znaleziono ${validRows.length} kontaktów. Import nie zmieni statystyk. Kontakty z tym samym numerem telefonu lub adresem zostaną pominięte.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Importuj'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final user = _supabase.auth.currentUser;
+    if (user == null) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    var imported = 0;
+    var skipped = 0;
+    try {
+      final existing = await _loadContacts();
+      final keys = existing
+          .map(
+            (row) =>
+                '${row['phone'] ?? ''}|${row['address'] ?? ''}'.toLowerCase(),
+          )
+          .toSet();
+      for (final row in validRows) {
+        String value(String header) {
+          final index = headers.indexOf(header);
+          return index >= 0 && index < row.length ? row[index].trim() : '';
+        }
+
+        final phone = phoneIndex >= 0 && phoneIndex < row.length
+            ? row[phoneIndex].trim()
+            : '';
+        final address = addressIndex >= 0 && addressIndex < row.length
+            ? row[addressIndex].trim()
+            : '';
+        final key = '$phone|$address'.toLowerCase();
+        if (keys.contains(key)) {
+          skipped++;
+          continue;
+        }
+        await _supabase.from('contacts').insert({
+          'agent_id': user.id,
+          'contact_name': value('contact_name'),
+          'phone': phone,
+          'address': address,
+          'note': value('note'),
+          'status': 'contact',
+          'contact_type': value('contact_type').isEmpty
+              ? null
+              : value('contact_type'),
+          'agent_intuition': value('agent_intuition').isEmpty
+              ? 'unknown'
+              : value('agent_intuition'),
+          'contact_notification': value('contact_notification').isEmpty
+              ? null
+              : value('contact_notification'),
+          'contact_follow_up_type': value('contact_follow_up_type').isEmpty
+              ? null
+              : value('contact_follow_up_type'),
+        });
+        keys.add(key);
+        imported++;
+      }
+      _contactsRefreshNotifier.value++;
+      if (mounted) {
+        setState(
+          () => _message =
+              'Zaimportowano $imported, pominięto $skipped duplikatów.',
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _message = 'Import przerwany: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Import i eksport kontaktów')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Przenieś kontakty do aplikacji albo zapisz ich kopię na później.',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 18),
+          _SettingsAction(
+            icon: Icons.file_upload_outlined,
+            label: 'Importuj kontakty CSV',
+            onTap: _busy ? () {} : _importCsv,
+          ),
+          const SizedBox(height: 8),
+          _SettingsAction(
+            icon: Icons.table_view_outlined,
+            label: 'Eksportuj kontakty CSV',
+            onTap: _busy ? () {} : _exportCsv,
+          ),
+          const SizedBox(height: 8),
+          _SettingsAction(
+            icon: Icons.backup_outlined,
+            label: 'Eksportuj kopię JSON',
+            onTap: _busy ? () {} : _exportJson,
+          ),
+          if (_busy) ...[
+            const SizedBox(height: 18),
+            const LinearProgressIndicator(),
+          ],
+          if (_message != null) ...[
+            const SizedBox(height: 18),
+            Text(_message!, style: const TextStyle(color: appTextSecondary)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _AccountPageState extends State<AccountPage> {
   void _pushAccountPage(Widget page) {
     _pushSettingsSubpage(context, page);
@@ -14,6 +315,10 @@ class _AccountPageState extends State<AccountPage> {
 
   void _openOnboarding() {
     _pushAccountPage(const _SalesAgentOnboardingPage());
+  }
+
+  void _openRealizations() {
+    _pushAccountPage(const _RealizationsSettingsPage());
   }
 
   void _openSettingsCategory({
@@ -182,6 +487,81 @@ class _AccountPageState extends State<AccountPage> {
     await preferences.setString(_displayNamePreferenceKey, nickname);
   }
 
+  Future<String> _loadContactWorkMode(String metadataMode) async {
+    if (metadataMode.isNotEmpty) return metadataMode;
+    final preferences = await _sharedPreferences();
+    return preferences.getString(_contactWorkModePreferenceKey) ??
+        'Praca w terenie';
+  }
+
+  void _editContactWorkMode(String currentMode) {
+    var selectedMode = currentMode == 'Praca na kontaktach'
+        ? 'Praca na kontaktach'
+        : 'Praca w terenie';
+    showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Rodzaj pracy'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _SettingsChoiceOption(
+                title: 'Praca w terenie',
+                selected: selectedMode == 'Praca w terenie',
+                onTap: () =>
+                    setDialogState(() => selectedMode = 'Praca w terenie'),
+              ),
+              const SizedBox(height: 8),
+              _SettingsChoiceOption(
+                title: 'Praca na kontaktach',
+                selected: selectedMode == 'Praca na kontaktach',
+                onTap: () =>
+                    setDialogState(() => selectedMode = 'Praca na kontaktach'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _applyContactWorkMode(selectedMode);
+              },
+              child: const Text('Zapisz'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _applyContactWorkMode(String mode) async {
+    final preferences = await _sharedPreferences();
+    await preferences.setString(_contactWorkModePreferenceKey, mode);
+    _contactWorkModeRefreshNotifier.value++;
+    setState(() {});
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Zapisano rodzaj pracy.')));
+    }
+
+    final user = _supabase.auth.currentUser;
+    if (user == null) return;
+    try {
+      await _supabase.auth.updateUser(
+        UserAttributes(
+          data: {...?user.userMetadata, 'doorka_contact_work_mode': mode},
+        ),
+      );
+      _authRefreshNotifier.value++;
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = _supabase.auth.currentUser;
@@ -193,6 +573,8 @@ class _AccountPageState extends State<AccountPage> {
     final metadata = user?.userMetadata ?? <String, dynamic>{};
     final experience = metadata['doorka_experience']?.toString() ?? 'Brak';
     final workMode = metadata['doorka_work_mode']?.toString() ?? 'Brak';
+    final contactWorkMode =
+        metadata['doorka_contact_work_mode']?.toString() ?? '';
     final goal = metadata['doorka_main_goal']?.toString() ?? 'Brak';
     final isAdmin = email.toLowerCase() == _adminEmail;
 
@@ -321,18 +703,35 @@ class _AccountPageState extends State<AccountPage> {
                                     label: 'Tryb pracy',
                                     value: workMode,
                                   ),
+                                  ValueListenableBuilder<int>(
+                                    valueListenable:
+                                        _contactWorkModeRefreshNotifier,
+                                    builder: (context, _, child) {
+                                      return FutureBuilder<String>(
+                                        future: _loadContactWorkMode(
+                                          contactWorkMode,
+                                        ),
+                                        builder: (context, snapshot) {
+                                          final mode =
+                                              snapshot.data ??
+                                              (contactWorkMode.isEmpty
+                                                  ? 'Praca w terenie'
+                                                  : contactWorkMode);
+                                          return _SettingsRow(
+                                            icon: Icons.work_outline,
+                                            label: 'Rodzaj pracy',
+                                            value: mode,
+                                            onTap: () =>
+                                                _editContactWorkMode(mode),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
                                   _SettingsRow(
                                     icon: Icons.flag_outlined,
                                     label: 'Cel w aplikacji',
                                     value: goal,
-                                  ),
-                                  _SettingsCategoryTile(
-                                    icon: Icons.sell_outlined,
-                                    title: 'Kontakty',
-                                    subtitle: 'Typy kontaktów',
-                                    onTap: () => _pushAccountPage(
-                                      const ContactStatusesPage(),
-                                    ),
                                   ),
                                   _SettingsCategoryTile(
                                     icon: Icons.waving_hand_outlined,
@@ -359,9 +758,37 @@ class _AccountPageState extends State<AccountPage> {
                               ),
                             ),
                             _SettingsCategoryTile(
+                              icon: Icons.precision_manufacturing_outlined,
+                              title: 'Realizacja',
+                              subtitle: 'Aktywne i rozliczone realizacje',
+                              onTap: _openRealizations,
+                            ),
+                            _SettingsCategoryTile(
+                              icon: Icons.sell_outlined,
+                              title: 'Kontakty',
+                              subtitle: 'Realne problemy klientów',
+                              onTap: () =>
+                                  _pushAccountPage(const ContactStatusesPage()),
+                            ),
+                            _SettingsCategoryTile(
+                              icon: Icons.import_export_outlined,
+                              title: 'Import i eksport kontaktów',
+                              subtitle: 'CSV i kopia zapasowa JSON',
+                              onTap: () => _pushAccountPage(
+                                const ContactImportExportPage(),
+                              ),
+                            ),
+                            _SettingsCategoryTile(
+                              icon: Icons.map_outlined,
+                              title: 'Teren',
+                              subtitle: 'Miejscowości i punkty na mapie',
+                              onTap: () =>
+                                  _pushAccountPage(const FieldSettingsPage()),
+                            ),
+                            _SettingsCategoryTile(
                               icon: Icons.archive_outlined,
-                              title: 'Lekcje',
-                              subtitle: 'Niesprzedane spotkania i wnioski',
+                              title: 'Spotkania',
+                              subtitle: 'Spotkania i usunięte kontakty',
                               onTap: () =>
                                   _pushAccountPage(const ArchiveSettingsPage()),
                             ),
@@ -603,7 +1030,7 @@ class ContactStatusesPage extends StatelessWidget {
                 children: const [
                   _StatusStageSection(
                     stage: 'contact_type',
-                    title: 'Typy kontaktów',
+                    title: 'Realny problem',
                   ),
                 ],
               );
@@ -865,7 +1292,7 @@ class _StatusStageSectionState extends State<_StatusStageSection> {
                     onSubmitted: _saveInlineStatus,
                   )
                 : _InlineStatusAddTile(
-                    label: 'Dodaj typ',
+                    label: 'Dodaj problem',
                     onTap: () => _startInlineEdit(),
                   ),
           ),
@@ -1312,6 +1739,39 @@ class _SettingsDetailPage extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RealizationsSettingsPage extends StatelessWidget {
+  const _RealizationsSettingsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: appBackground,
+      appBar: AppBar(
+        centerTitle: false,
+        leading: IconButton(
+          tooltip: 'Wróć',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.precision_manufacturing_outlined, color: appBrand),
+            SizedBox(width: 10),
+            Text('Realizacja', style: TextStyle(fontWeight: FontWeight.w700)),
+          ],
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: appBorder),
+        ),
+      ),
+      body: ClientsPage(
+        onContactRestored: () => _contactsRefreshNotifier.value++,
       ),
     );
   }
@@ -1983,6 +2443,703 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
   }
 }
 
+class FieldSettingsPage extends StatefulWidget {
+  const FieldSettingsPage({super.key});
+
+  @override
+  State<FieldSettingsPage> createState() => _FieldSettingsPageState();
+}
+
+class _FieldSettingsPageState extends State<FieldSettingsPage> {
+  late Future<List<_FieldSettingsLocality>> _localitiesFuture;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _localitiesFuture = _loadFieldLocalities();
+  }
+
+  Future<List<_FieldSettingsLocality>> _loadFieldLocalities() async {
+    final userId = _supabase.auth.currentUser?.id;
+    final contactsQuery = _supabase.from('contacts').select();
+    final productsQuery = _supabase
+        .from('product_definitions')
+        .select('id, slug, name, icon_key, color_hex')
+        .order('sort_order');
+    final addressProductsQuery = _supabase
+        .from('field_address_products')
+        .select(
+          'id, product_id, latitude, longitude, map_address, note, created_at',
+        );
+
+    final contactsData = userId == null
+        ? await contactsQuery
+        : await contactsQuery.eq('agent_id', userId);
+    final productsData = await productsQuery;
+    final addressProductsData = userId == null
+        ? await addressProductsQuery.order('created_at')
+        : await addressProductsQuery.eq('agent_id', userId).order('created_at');
+
+    final contacts = _contactsFromSupabaseData(contactsData)
+        .where(
+          (contact) =>
+              contact.latitude != null ||
+              contact.longitude != null ||
+              contact.address.trim().isNotEmpty ||
+              contact.mapAddress?.trim().isNotEmpty == true,
+        )
+        .toList();
+    final products = (productsData as List)
+        .map(
+          (item) =>
+              _FieldProductDefinition.fromMap(Map<String, dynamic>.from(item)),
+        )
+        .where((item) => item.id.isNotEmpty)
+        .toList();
+    final productById = {
+      for (final product in products.isEmpty ? _defaultFieldProducts : products)
+        product.id: product,
+    };
+    final addressProducts = (addressProductsData as List)
+        .map(
+          (item) => _FieldAddressProduct.fromMap(
+            Map<String, dynamic>.from(item),
+            productById,
+          ),
+        )
+        .where((item) => item.product != null)
+        .toList();
+
+    final localities = <String, _FieldSettingsLocalityBuilder>{};
+    _FieldSettingsLocalityBuilder builderFor(String address) {
+      final locality = _fieldLocalityFromAddress(address);
+      if (locality.isEmpty) {
+        return localities.putIfAbsent(
+          'Bez miejscowości',
+          () => _FieldSettingsLocalityBuilder(
+            name: 'Bez miejscowości',
+            postalCode: '',
+          ),
+        );
+      }
+      final postalCode = _fieldPostalCodeFromAddress(address);
+      return localities.putIfAbsent(
+        locality,
+        () => _FieldSettingsLocalityBuilder(
+          name: locality,
+          postalCode: postalCode,
+        ),
+      )..usePostalCode(postalCode);
+    }
+
+    for (final contact in contacts) {
+      final address = contact.mapAddress?.trim().isNotEmpty == true
+          ? contact.mapAddress!.trim()
+          : contact.address.trim();
+      builderFor(address).contacts.add(contact);
+    }
+    for (final product in addressProducts) {
+      builderFor(product.mapAddress).products.add(product);
+    }
+    for (final product in _localFieldImportProducts) {
+      builderFor(product.mapAddress).importedProducts.add(product);
+    }
+
+    final result = localities.values.map((item) => item.build()).toList()
+      ..sort((a, b) {
+        final first = a.latestActivity ?? DateTime(1900);
+        final second = b.latestActivity ?? DateTime(1900);
+        final byDate = second.compareTo(first);
+        if (byDate != 0) return byDate;
+        return a.name.compareTo(b.name);
+      });
+    return result;
+  }
+
+  List<_FieldSettingsLocality> _filteredLocalities(
+    List<_FieldSettingsLocality> localities,
+  ) {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return localities;
+    return localities
+        .where(
+          (locality) =>
+              locality.name.toLowerCase().contains(query) ||
+              locality.postalCode.contains(query),
+        )
+        .toList();
+  }
+
+  void _openLocality(_FieldSettingsLocality locality) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _FieldLocalitySettingsPage(locality: locality),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: appBackground,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Wróć',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: const Text(
+          'Teren',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: appBorder),
+        ),
+      ),
+      body: _PageShell(
+        child: FutureBuilder<List<_FieldSettingsLocality>>(
+          future: _localitiesFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final localities = _filteredLocalities(
+              snapshot.data ?? const <_FieldSettingsLocality>[],
+            );
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 28),
+              children: [
+                TextField(
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Wyszukaj miejscowość',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: appSurface,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: appBorder),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: appBorder),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: appBrand),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (localities.isEmpty)
+                  const _SettingsInlineEmpty(text: 'Brak miejscowości.')
+                else
+                  for (var index = 0; index < localities.length; index++) ...[
+                    if (index > 0) const SizedBox(height: 8),
+                    _FieldLocalitySettingsTile(
+                      locality: localities[index],
+                      onTap: () => _openLocality(localities[index]),
+                    ),
+                  ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _FieldLocalitySettingsPage extends StatelessWidget {
+  const _FieldLocalitySettingsPage({required this.locality});
+
+  final _FieldSettingsLocality locality;
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = locality.stats;
+    return Scaffold(
+      backgroundColor: appBackground,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Wróć',
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: Text(
+          locality.postalCode.isEmpty
+              ? locality.name
+              : '${locality.name}, ${locality.postalCode}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: appBorder),
+        ),
+      ),
+      body: _PageShell(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 28),
+          children: [
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [
+                _FieldLocalityStatChip(
+                  label: 'Produkty',
+                  value: stats.products.toString(),
+                  icon: Icons.widgets_outlined,
+                ),
+                _FieldLocalityStatChip(
+                  label: 'Kontakty',
+                  value: stats.contacts.toString(),
+                  icon: Icons.person_outline,
+                ),
+                _FieldLocalityStatChip(
+                  label: 'Umówione',
+                  value: stats.meetings.toString(),
+                  icon: Icons.event_available_outlined,
+                ),
+                _FieldLocalityStatChip(
+                  label: 'Karteczki',
+                  value: stats.leaflets.toString(),
+                  icon: Icons.sticky_note_2_outlined,
+                ),
+                _FieldLocalityStatChip(
+                  label: 'Ważne',
+                  value: stats.important.toString(),
+                  icon: Icons.priority_high_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _FieldLocalitySettingsSection(
+              title: 'Produkty',
+              emptyText: 'Brak produktów.',
+              children: [
+                for (final product in locality.products)
+                  _FieldProductSettingsTile(product: product),
+                for (final product in locality.importedProducts)
+                  _FieldImportedProductSettingsTile(product: product),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _FieldLocalitySettingsSection(
+              title: 'Kontakty',
+              emptyText: 'Brak kontaktów.',
+              children: [
+                for (final contact in locality.contacts.where(
+                  (contact) => !_isMeetingStatus(contact.status),
+                ))
+                  _FieldContactSettingsTile(contact: contact),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _FieldLocalitySettingsSection(
+              title: 'Umówione spotkania',
+              emptyText: 'Brak umówionych spotkań.',
+              children: [
+                for (final contact in locality.contacts.where(
+                  (contact) => _isMeetingStatus(contact.status),
+                ))
+                  _FieldContactSettingsTile(contact: contact),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _FieldLocalitySettingsSection(
+              title: 'Karteczki',
+              emptyText: 'Brak karteczek.',
+              children: [
+                for (final product in locality.importedProducts.where(
+                  (product) => product.isLeaflet,
+                ))
+                  _FieldImportedProductSettingsTile(product: product),
+                for (final product in locality.products.where(
+                  (product) => product.product?.slug == 'karteczka',
+                ))
+                  _FieldProductSettingsTile(product: product),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FieldSettingsLocalityBuilder {
+  _FieldSettingsLocalityBuilder({
+    required this.name,
+    required this._postalCode,
+  });
+
+  final String name;
+  String _postalCode;
+  final List<Contact> contacts = [];
+  final List<_FieldAddressProduct> products = [];
+  final List<_FieldImportProductPoint> importedProducts = [];
+
+  void usePostalCode(String value) {
+    if (_postalCode.isEmpty && value.isNotEmpty) _postalCode = value;
+  }
+
+  _FieldSettingsLocality build() {
+    return _FieldSettingsLocality(
+      name: name,
+      postalCode: _postalCode,
+      contacts: contacts,
+      products: products,
+      importedProducts: importedProducts,
+    );
+  }
+}
+
+class _FieldSettingsLocality {
+  const _FieldSettingsLocality({
+    required this.name,
+    required this.postalCode,
+    required this.contacts,
+    required this.products,
+    required this.importedProducts,
+  });
+
+  final String name;
+  final String postalCode;
+  final List<Contact> contacts;
+  final List<_FieldAddressProduct> products;
+  final List<_FieldImportProductPoint> importedProducts;
+
+  DateTime? get latestActivity {
+    final dates = <DateTime>[
+      for (final contact in contacts)
+        if ((contact.archivedAt ?? contact.createdAt) != null)
+          contact.archivedAt ?? contact.createdAt!,
+      for (final product in products)
+        if (product.createdAt != null) product.createdAt!,
+      for (final product in importedProducts) product.addedAt,
+    ]..sort();
+    return dates.lastOrNull;
+  }
+
+  _FieldLocalityStats get stats {
+    final group = _FieldLocalityGroup(name, [
+      for (final contact in contacts)
+        if (contact.latitude != null && contact.longitude != null)
+          _FieldLocalityPoint(
+            locality: name,
+            point: LatLng(contact.latitude!, contact.longitude!),
+            kind: _FieldLocalityPointKind.contact,
+            contact: contact,
+          ),
+      for (final product in products)
+        _FieldLocalityPoint(
+          locality: name,
+          point: LatLng(product.latitude, product.longitude),
+          kind: _FieldLocalityPointKind.product,
+          product: product,
+        ),
+      for (final product in importedProducts)
+        _FieldLocalityPoint(
+          locality: name,
+          point: LatLng(product.latitude, product.longitude),
+          kind: _FieldLocalityPointKind.importedProduct,
+          importedProduct: product,
+        ),
+    ]);
+    return group.stats;
+  }
+}
+
+class _FieldLocalitySettingsTile extends StatelessWidget {
+  const _FieldLocalitySettingsTile({
+    required this.locality,
+    required this.onTap,
+  });
+
+  final _FieldSettingsLocality locality;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: appSurface,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: appBorder),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.location_city_rounded,
+                size: 18,
+                color: appTextSecondary,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  locality.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: appTextPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              if (locality.postalCode.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  locality.postalCode,
+                  style: const TextStyle(
+                    color: appTextSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FieldLocalitySettingsSection extends StatelessWidget {
+  const _FieldLocalitySettingsSection({
+    required this.title,
+    required this.emptyText,
+    required this.children,
+  });
+
+  final String title;
+  final String emptyText;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ContactDetailsSectionTitle(title),
+        const SizedBox(height: 8),
+        if (children.isEmpty)
+          _SettingsInlineEmpty(text: emptyText)
+        else
+          for (var index = 0; index < children.length; index++) ...[
+            if (index > 0) const SizedBox(height: 8),
+            children[index],
+          ],
+      ],
+    );
+  }
+}
+
+class _FieldContactSettingsTile extends StatelessWidget {
+  const _FieldContactSettingsTile({required this.contact});
+
+  final Contact contact;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = contact.contactName.isEmpty
+        ? 'Bez nazwy'
+        : contact.contactName;
+    final subtitle = _displayContactAddress(contact);
+    return _FieldSimpleSettingsTile(
+      icon: _isMeetingStatus(contact.status)
+          ? Icons.event_available_outlined
+          : Icons.person_outline,
+      title: title,
+      subtitle: subtitle,
+      onTap: () => unawaited(
+        showContactDetailsSheet(context, contact, allowMeetingActions: false),
+      ),
+    );
+  }
+}
+
+class _FieldProductSettingsTile extends StatelessWidget {
+  const _FieldProductSettingsTile({required this.product});
+
+  final _FieldAddressProduct product;
+
+  @override
+  Widget build(BuildContext context) {
+    final definition = product.product;
+    return _FieldSimpleSettingsTile(
+      icon: definition?.icon ?? Icons.category,
+      iconColor: definition?.color ?? appTextSecondary,
+      title: definition?.name ?? 'Produkt',
+      subtitle: product.mapAddress,
+      onTap: () => _showFieldProductPreview(context, product),
+    );
+  }
+}
+
+class _FieldImportedProductSettingsTile extends StatelessWidget {
+  const _FieldImportedProductSettingsTile({required this.product});
+
+  final _FieldImportProductPoint product;
+
+  @override
+  Widget build(BuildContext context) {
+    return _FieldSimpleSettingsTile(
+      icon: product.isLeaflet
+          ? Icons.sticky_note_2_outlined
+          : Icons.solar_power,
+      iconColor: product.isLeaflet ? appWarning : appBrand,
+      title: product.productIds.map(_fieldProductLabel).join(', '),
+      subtitle: product.mapAddress,
+      onTap: () => _showImportedFieldProductPreview(context, product),
+    );
+  }
+}
+
+class _FieldSimpleSettingsTile extends StatelessWidget {
+  const _FieldSimpleSettingsTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.iconColor = appTextSecondary,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: appSurface,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: appBorder),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: iconColor),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: appTextPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    if (subtitle.trim().isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: appTextSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _showFieldProductPreview(
+  BuildContext context,
+  _FieldAddressProduct product,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              product.product?.name ?? 'Produkt',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 8),
+            Text(product.mapAddress),
+            if (product.note.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(product.note),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void _showImportedFieldProductPreview(
+  BuildContext context,
+  _FieldImportProductPoint product,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              product.productIds.map(_fieldProductLabel).join(', '),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 8),
+            Text(product.mapAddress),
+            if (product.note.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(product.note),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class ArchiveSettingsPage extends StatefulWidget {
   const ArchiveSettingsPage({super.key});
 
@@ -1990,18 +3147,30 @@ class ArchiveSettingsPage extends StatefulWidget {
   State<ArchiveSettingsPage> createState() => _ArchiveSettingsPageState();
 }
 
+class _ArchiveSettingsData {
+  const _ArchiveSettingsData({
+    required this.meetings,
+    required this.deletedContacts,
+  });
+
+  final List<Contact> meetings;
+  final List<Contact> deletedContacts;
+
+  List<Contact> get allContacts => [...meetings, ...deletedContacts];
+}
+
 class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
-  late Future<List<Contact>> _contactsFuture;
+  late Future<_ArchiveSettingsData> _archiveFuture;
   bool _selectionMode = false;
   final Set<String> _selectedContactIds = {};
 
   @override
   void initState() {
     super.initState();
-    _contactsFuture = _loadArchivedContacts();
+    _archiveFuture = _loadArchiveData();
   }
 
-  Future<List<Contact>> _loadArchivedContacts() async {
+  Future<_ArchiveSettingsData> _loadArchiveData() async {
     final userId = _supabase.auth.currentUser?.id;
     final query = _supabase.from('contacts').select();
     final eventsQuery = _supabase
@@ -2031,7 +3200,8 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
         latestEventByContact[contactId] = event;
       }
     }
-    final contacts = _contactsFromSupabaseData(data).where((contact) {
+    final allContacts = _contactsFromSupabaseData(data);
+    final meetings = allContacts.where((contact) {
       final latestEvent = latestEventByContact[contact.id];
       final latestEventType = latestEvent?['event_type']?.toString();
       if (latestEventType == 'contact_hidden' ||
@@ -2040,15 +3210,26 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       }
       return contact.archivedAt != null || contact.status == 'meeting_done';
     }).toList();
-    contacts.sort((a, b) {
+    final deletedContacts = allContacts.where((contact) {
+      final latestEvent = latestEventByContact[contact.id];
+      return latestEvent?['event_type']?.toString() == 'contact_hidden';
+    }).toList();
+
+    int compareByArchivedOrCreated(Contact a, Contact b) {
       final first = a.archivedAt ?? a.createdAt;
       final second = b.archivedAt ?? b.createdAt;
       if (first == null && second == null) return 0;
       if (first == null) return 1;
       if (second == null) return -1;
       return second.compareTo(first);
-    });
-    return contacts;
+    }
+
+    meetings.sort(compareByArchivedOrCreated);
+    deletedContacts.sort(compareByArchivedOrCreated);
+    return _ArchiveSettingsData(
+      meetings: meetings,
+      deletedContacts: deletedContacts,
+    );
   }
 
   void _setSelectionMode(bool value) {
@@ -2124,7 +3305,7 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       setState(() {
         _selectionMode = false;
         _selectedContactIds.clear();
-        _contactsFuture = _loadArchivedContacts();
+        _archiveFuture = _loadArchiveData();
       });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -2158,14 +3339,14 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
           icon: const Icon(Icons.arrow_back),
         ),
         title: const Text(
-          'Lekcje',
+          'Spotkania',
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
-          FutureBuilder<List<Contact>>(
-            future: _contactsFuture,
+          FutureBuilder<_ArchiveSettingsData>(
+            future: _archiveFuture,
             builder: (context, snapshot) {
-              final contacts = snapshot.data ?? const <Contact>[];
+              final contacts = snapshot.data?.allContacts ?? const <Contact>[];
               return AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
                 child: _selectionMode
@@ -2215,38 +3396,91 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
         ),
       ),
       body: _PageShell(
-        child: FutureBuilder<List<Contact>>(
-          future: _contactsFuture,
+        child: FutureBuilder<_ArchiveSettingsData>(
+          future: _archiveFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
             }
-            final contacts = snapshot.data ?? const <Contact>[];
-            if (contacts.isEmpty) {
-              return const _SettingsInlineEmpty(text: 'Lekcje są puste.');
+            final data =
+                snapshot.data ??
+                const _ArchiveSettingsData(meetings: [], deletedContacts: []);
+            if (data.allContacts.isEmpty) {
+              return const _SettingsInlineEmpty(
+                text: 'Brak spotkań i usuniętych kontaktów.',
+              );
             }
-            return ListView.separated(
+            return ListView(
               padding: const EdgeInsets.only(bottom: 28),
-              itemCount: contacts.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final contact = contacts[index];
-                return _ArchiveContactTile(
-                  contact: contact,
-                  selectionMode: _selectionMode,
-                  selected: _selectedContactIds.contains(contact.id),
-                  onToggle: () => _toggleContactSelection(contact),
-                  onRestoreAsMeeting: () => _confirmAndRestoreArchivedContact(
-                    contact,
-                    asMeeting: true,
-                  ),
-                  onRestoreAsContact: () => _confirmAndRestoreArchivedContact(
-                    contact,
-                    asMeeting: false,
-                  ),
-                  onDeletePermanently: () => _deleteArchivedContact(contact),
-                );
-              },
+              children: [
+                const _ContactDetailsSectionTitle('Spotkania'),
+                const SizedBox(height: 8),
+                if (data.meetings.isEmpty)
+                  const _SettingsInlineEmpty(text: 'Brak spotkań.')
+                else
+                  for (
+                    var index = 0;
+                    index < data.meetings.length;
+                    index++
+                  ) ...[
+                    if (index > 0) const SizedBox(height: 8),
+                    _ArchiveContactTile(
+                      contact: data.meetings[index],
+                      selectionMode: _selectionMode,
+                      selected: _selectedContactIds.contains(
+                        data.meetings[index].id,
+                      ),
+                      onToggle: () =>
+                          _toggleContactSelection(data.meetings[index]),
+                      onRestoreAsMeeting: () =>
+                          _confirmAndRestoreArchivedContact(
+                            data.meetings[index],
+                            asMeeting: true,
+                          ),
+                      onRestoreAsContact: () =>
+                          _confirmAndRestoreArchivedContact(
+                            data.meetings[index],
+                            asMeeting: false,
+                          ),
+                      onDeletePermanently: () =>
+                          _deleteArchivedContact(data.meetings[index]),
+                    ),
+                  ],
+                const SizedBox(height: 18),
+                const _ContactDetailsSectionTitle('Kontakty'),
+                const SizedBox(height: 8),
+                if (data.deletedContacts.isEmpty)
+                  const _SettingsInlineEmpty(text: 'Brak usuniętych kontaktów.')
+                else
+                  for (
+                    var index = 0;
+                    index < data.deletedContacts.length;
+                    index++
+                  ) ...[
+                    if (index > 0) const SizedBox(height: 8),
+                    _ArchiveContactTile(
+                      contact: data.deletedContacts[index],
+                      selectionMode: _selectionMode,
+                      selected: _selectedContactIds.contains(
+                        data.deletedContacts[index].id,
+                      ),
+                      onToggle: () =>
+                          _toggleContactSelection(data.deletedContacts[index]),
+                      onRestoreAsMeeting: () =>
+                          _confirmAndRestoreArchivedContact(
+                            data.deletedContacts[index],
+                            asMeeting: true,
+                          ),
+                      onRestoreAsContact: () =>
+                          _confirmAndRestoreArchivedContact(
+                            data.deletedContacts[index],
+                            asMeeting: false,
+                          ),
+                      onDeletePermanently: () =>
+                          _deleteArchivedContact(data.deletedContacts[index]),
+                    ),
+                  ],
+              ],
             );
           },
         ),
@@ -2329,8 +3563,8 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
           contact: updatedContact,
           eventType: 'contact_restored_from_archive',
           eventNote: restoreMeeting
-              ? 'Przywrócono spotkanie z lekcji do umówionych spotkań.'
-              : 'Przywrócono kontakt z lekcji do kontaktów.',
+              ? 'Przywrócono spotkanie z archiwum do umówionych spotkań.'
+              : 'Przywrócono kontakt z archiwum do kontaktów.',
           metadata: {
             'previous_status': contact.status,
             'next_status': updatedContact.status,
@@ -2340,15 +3574,15 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
         // Przywrócenie kontaktu nie może być blokowane przez historię zdarzeń.
       }
       if (!mounted) return;
-      final archivedContacts = await _loadArchivedContacts();
+      final archiveData = await _loadArchiveData();
       if (!mounted) return;
       setState(() {
-        _contactsFuture = Future.value(archivedContacts);
+        _archiveFuture = Future.value(archiveData);
       });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('Kontakt przywrócony z lekcji.')),
+          const SnackBar(content: Text('Kontakt przywrócony z archiwum.')),
         );
     } on PostgrestException catch (error) {
       if (!mounted) return;
@@ -2397,10 +3631,10 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
     try {
       await _supabase.from('contacts').delete().eq('id', contact.id);
       if (!mounted) return;
-      final archivedContacts = await _loadArchivedContacts();
+      final archiveData = await _loadArchiveData();
       if (!mounted) return;
       setState(() {
-        _contactsFuture = Future.value(archivedContacts);
+        _archiveFuture = Future.value(archiveData);
       });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -2491,7 +3725,8 @@ class _ArchiveContactTile extends StatelessWidget {
     final address = _displayContactAddress(contact);
     final note = contact.note.trim().isEmpty
         ? 'Brak notatki'
-        : contact.note.trim();
+        : _archiveTileNoteLabel(contact.note);
+    final meetingDateTime = _archiveMeetingDateTimeLabel(contact);
 
     return Material(
       color: appSurface,
@@ -2510,92 +3745,121 @@ class _ArchiveContactTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: selected ? appDanger : appBorder),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
-                child: selectionMode
-                    ? Padding(
-                        key: const ValueKey('archive_checkbox'),
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          size: 18,
-                          color: selected ? appDanger : appTextSecondary,
-                        ),
-                      )
-                    : const SizedBox.shrink(
-                        key: ValueKey('archive_no_checkbox'),
-                      ),
-              ),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: appTextPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(width: 1, height: 28, color: appBorder),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        address,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: appTextSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      reason,
+              Row(
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 160),
+                    child: selectionMode
+                        ? Padding(
+                            key: const ValueKey('archive_checkbox'),
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Icon(
+                              selected
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_unchecked,
+                              size: 18,
+                              color: selected ? appDanger : appTextSecondary,
+                            ),
+                          )
+                        : const SizedBox.shrink(
+                            key: ValueKey('archive_no_checkbox'),
+                          ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
                       style: const TextStyle(
                         color: appTextPrimary,
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      note,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          reason,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: appTextPrimary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          note,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: appTextSecondary,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 7),
+                child: Divider(height: 1, color: appBorder),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      address,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.right,
                       style: const TextStyle(
                         color: appTextSecondary,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w600,
-                        height: 1.15,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  if (meetingDateTime.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Container(width: 1, height: 18, color: appBorder),
+                    const SizedBox(width: 10),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 118),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          meetingDateTime,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            color: appTextPrimary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            height: 1.2,
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
             ],
           ),
@@ -2603,6 +3867,16 @@ class _ArchiveContactTile extends StatelessWidget {
       ),
     );
   }
+}
+
+String _archiveMeetingDateTimeLabel(Contact contact) {
+  if (contact.contactDate == null) return '';
+  if (contact.contactTime.isEmpty) return _shortDate(contact.contactDate!);
+  return _displayDateTime(contact.contactDate!, contact.contactTime);
+}
+
+String _archiveTileNoteLabel(String note) {
+  return note.trim().replaceAll(RegExp(r'\bNotatka:\s*'), '');
 }
 
 class _UnprocessedMeetingsList extends StatefulWidget {
@@ -3504,6 +4778,7 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
   final note = noteSummary;
   final followUpDate = decision.followUpDate;
   final isRescheduled = decision.reason == 'Przełożone';
+  final isMissedReason = _isMissedMeetingReason(decision.reason);
   final saveMeetingAsContact = decision.saveMeetingAsContact;
 
   try {
@@ -3517,8 +4792,7 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
               : 'contact',
           'meeting_result': isRescheduled
               ? null
-              : (decision.reason == 'Brak kontaktu' ||
-                    decision.reason == 'Spotkanie się nie odbyło')
+              : isMissedReason
               ? 'missed'
               : 'not_interested',
           'not_interested_reason': reasonSummary.isEmpty
@@ -3553,13 +4827,12 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
       contact: contact,
       eventType: isRescheduled
           ? 'meeting_rescheduled'
-          : (decision.reason == 'Brak kontaktu' ||
-                decision.reason == 'Spotkanie się nie odbyło')
+          : isMissedReason
           ? 'meeting_missed'
           : 'meeting_not_sold',
       eventNote: isRescheduled
           ? 'Ponownie umówiono spotkanie.'
-          : decision.reason == 'Spotkanie się nie odbyło'
+          : isMissedReason
           ? 'Spotkanie nieodbyte.'
           : followUpDate == null
           ? 'Spotkanie niesprzedane: ${decision.reason}.'
@@ -3902,6 +5175,55 @@ class _SettingsRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: row,
+    );
+  }
+}
+
+class _SettingsChoiceOption extends StatelessWidget {
+  const _SettingsChoiceOption({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(appRadius),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected ? appBrandSoft : appSurfaceSoft,
+          borderRadius: BorderRadius.circular(appRadius),
+          border: Border.all(color: selected ? appBrand : appBorderStrong),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: selected ? appBrand : appTextSecondary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: appTextPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

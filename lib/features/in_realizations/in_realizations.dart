@@ -1210,6 +1210,7 @@ class _ClientDetailsSheetState extends State<ClientDetailsSheet> {
 
     setState(() => _isSaving = true);
     try {
+      final previousStatus = client.status;
       final nextPhone = _phoneController.text.trim();
       final duplicateClient = nextPhone.isEmpty
           ? null
@@ -1282,6 +1283,50 @@ class _ClientDetailsSheetState extends State<ClientDetailsSheet> {
         _paymentMethod = updatedClient.paymentMethod;
         _isEditing = false;
       });
+      if (updatedClient.sourceContactId.isNotEmpty &&
+          previousStatus != updatedClient.status) {
+        try {
+          await _logContactEvent(
+            contact: Contact(
+              id: updatedClient.sourceContactId,
+              contactName: updatedClient.clientName,
+              phone: updatedClient.phone,
+              address: updatedClient.installationAddress.isNotEmpty
+                  ? updatedClient.installationAddress
+                  : updatedClient.correspondenceAddress,
+              status: 'signed_contract',
+              contactType: '',
+              contactStatus: null,
+              note: '',
+              contactDate: null,
+              contactTime: '',
+              contactQuality: '',
+              meetingResult: '',
+              notInterestedReason: '',
+              contactNotification: null,
+              contactFollowUpType: null,
+              contactFollowUpAllDay: false,
+              agentIntuition: null,
+              latitude: null,
+              longitude: null,
+              mapAddress: null,
+              archivedAt: null,
+              createdAt: null,
+            ),
+            eventType: 'realization_stage_changed',
+            eventNote:
+                'Zmieniono etap realizacji: ${_clientStatusStyle(updatedClient.status).label}.',
+            metadata: {
+              'previous_status': previousStatus,
+              'current_status': updatedClient.status,
+            },
+          );
+        } catch (_) {
+          // Historia zdarzeń nie może cofać skutecznie zapisanej realizacji.
+        }
+      }
+      _clientsRefreshNotifier.value++;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Realizacja została zaktualizowana.')),
       );
@@ -1395,81 +1440,9 @@ class _ClientDetailsSheetState extends State<ClientDetailsSheet> {
     );
   }
 
-  Future<void> _saveStatusInline(String status) async {
+  void _selectStatus(String status) {
     if (_isSaving || status == _status) return;
-
-    final previousStatus = _status;
-    setState(() {
-      _status = status;
-      _isSaving = true;
-    });
-
-    try {
-      final updatedData = await _supabase
-          .from('clients')
-          .update({'status': status})
-          .eq('id', client.id)
-          .select()
-          .single();
-
-      if (!mounted) return;
-      final updatedClient = Client.fromMap(
-        Map<String, dynamic>.from(updatedData),
-      ).copyWith(status: status);
-      setState(() {
-        _currentClient = updatedClient;
-        _status = status;
-      });
-      if (updatedClient.sourceContactId.isNotEmpty) {
-        try {
-          await _logContactEvent(
-            contact: Contact(
-              id: updatedClient.sourceContactId,
-              contactName: updatedClient.clientName,
-              phone: updatedClient.phone,
-              address: updatedClient.installationAddress.isNotEmpty
-                  ? updatedClient.installationAddress
-                  : updatedClient.correspondenceAddress,
-              status: 'signed_contract',
-              contactType: '',
-              contactStatus: null,
-              note: '',
-              contactDate: null,
-              contactTime: '',
-              contactQuality: '',
-              meetingResult: '',
-              notInterestedReason: '',
-              contactNotification: null,
-              contactFollowUpType: null,
-              contactFollowUpAllDay: false,
-              agentIntuition: null,
-              latitude: null,
-              longitude: null,
-              mapAddress: null,
-              archivedAt: null,
-              createdAt: null,
-            ),
-            eventType: 'realization_stage_changed',
-            eventNote:
-                'Zmieniono etap realizacji: ${_clientStatusStyle(status).label}.',
-            metadata: {
-              'previous_status': previousStatus,
-              'current_status': status,
-            },
-          );
-        } catch (_) {
-          // Historia zdarzeń nie może cofać skutecznie zapisanego etapu.
-        }
-      }
-    } on PostgrestException catch (error) {
-      if (!mounted) return;
-      setState(() => _status = previousStatus);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
+    setState(() => _status = status);
   }
 
   @override
@@ -1582,7 +1555,7 @@ class _ClientDetailsSheetState extends State<ClientDetailsSheet> {
             _RealizationStagePicker(
               client: client.copyWith(status: _status),
               enabled: !_isSaving,
-              onChanged: _saveStatusInline,
+              onChanged: _selectStatus,
             ),
             const SizedBox(height: 18),
             AnimatedSwitcher(

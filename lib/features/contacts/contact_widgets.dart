@@ -202,6 +202,7 @@ class _ContactSortDropdown extends StatelessWidget {
         final availableModes = {
           'latest',
           'quality',
+          'important',
           for (final item in contactTypeItems) item.value!,
         };
         final safeMode = availableModes.contains(selectedMode)
@@ -248,6 +249,13 @@ class _ContactSortDropdown extends StatelessWidget {
                     child: _ContactSortDropdownLabel(
                       icon: Icons.star_rounded,
                       label: 'Jakość',
+                    ),
+                  ),
+                  const DropdownMenuItem<String>(
+                    value: 'important',
+                    child: _ContactSortDropdownLabel(
+                      icon: Icons.priority_high_rounded,
+                      label: 'Ważne',
                     ),
                   ),
                   ...contactTypeItems,
@@ -391,7 +399,7 @@ class _ContactTileState extends State<_ContactTile> {
       await _logContactEvent(
         contact: updatedContact,
         eventType: 'contact_type_changed',
-        eventNote: 'Zmieniono typ kontaktu.',
+        eventNote: 'Zmieniono produkt.',
         metadata: {
           'previous_contact_type': contact.contactType,
           'next_contact_type': nextRaw,
@@ -720,6 +728,14 @@ class _ContactTileState extends State<_ContactTile> {
                                           ),
                                         ),
                                       ),
+                                      if (contact.isImportant) ...[
+                                        const SizedBox(width: 5),
+                                        const Icon(
+                                          Icons.priority_high_rounded,
+                                          size: 16,
+                                          color: appDanger,
+                                        ),
+                                      ],
                                       if (!isMeetingTile &&
                                           intuition != 'unknown') ...[
                                         const SizedBox(width: 8),
@@ -1120,36 +1136,6 @@ class _FollowUpActionButton extends StatelessWidget {
   }
 }
 
-class _AgentIntuitionSelector extends StatelessWidget {
-  const _AgentIntuitionSelector({required this.value, required this.onChanged});
-
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    const options = [
-      ('will_sell', 'Tak'),
-      ('unknown', 'Nie wiem'),
-      ('will_not_sell', 'Nie'),
-    ];
-    return Row(
-      children: [
-        for (var index = 0; index < options.length; index++) ...[
-          if (index > 0) const SizedBox(width: 6),
-          Expanded(
-            child: _FollowUpActionButton(
-              label: options[index].$2,
-              selected: value == options[index].$1,
-              onPressed: () => onChanged(options[index].$1),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class _AgentIntuitionLabel extends StatelessWidget {
   const _AgentIntuitionLabel({required this.value});
 
@@ -1157,22 +1143,57 @@ class _AgentIntuitionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = switch (value) {
-      'will_sell' => 'Tak',
-      'likely_will_sell' => 'Tak',
-      'likely_will_not_sell' => 'Nie',
-      'will_not_sell' => 'Nie',
-      _ => 'Nie wiem',
-    };
-    return Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: appTextSecondary,
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
+    if (!_hasContactLabel(value)) return const SizedBox.shrink();
+    final label = _contactLabelStatus(value);
+    return Icon(
+      label.icon ?? Icons.sell_outlined,
+      size: 16,
+      color: label.color,
+    );
+  }
+}
+
+class _ContactLabelIconButton extends StatelessWidget {
+  const _ContactLabelIconButton({
+    required this.currentValue,
+    required this.onSelected,
+    required this.enabled,
+  });
+
+  final String currentValue;
+  final ValueChanged<String> onSelected;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasLabel = _hasContactLabel(currentValue);
+    final selectedLabel = _contactLabelStatus(currentValue);
+
+    return PopupMenuButton<String>(
+      tooltip: 'Etykieta kontaktu',
+      enabled: enabled,
+      icon: Icon(
+        hasLabel
+            ? selectedLabel.icon ?? Icons.sell_outlined
+            : Icons.sell_outlined,
+        color: hasLabel
+            ? selectedLabel.color
+            : appTextSecondary.withValues(alpha: 0.48),
       ),
+      onSelected: onSelected,
+      itemBuilder: (context) => [
+        for (final label in _contactLabels)
+          PopupMenuItem<String>(
+            value: label.value,
+            child: Row(
+              children: [
+                Icon(label.icon, color: label.color, size: 20),
+                const SizedBox(width: 10),
+                Text(label.label),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1186,7 +1207,7 @@ class _ContactTypeDots extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (statuses.isEmpty) {
-      return _ContactTypeAddButton(label: 'Dodaj typ', onTap: onAddTap);
+      return _ContactTypeAddButton(label: 'Dodaj produkt', onTap: onAddTap);
     }
 
     return SingleChildScrollView(
@@ -1216,7 +1237,7 @@ Future<String?> _showContactTypesPicker(
       return ValueListenableBuilder<List<ContactStatus>>(
         valueListenable: _customContactStatusesNotifier,
         builder: (context, _, child) {
-          final types = _defaultEditableContactTypes;
+          final categories = _contactProductCategories;
           return SafeArea(
             top: false,
             child: Padding(
@@ -1233,7 +1254,7 @@ Future<String?> _showContactTypesPicker(
                       children: [
                         const Expanded(
                           child: Text(
-                            'Kategoria tematu',
+                            'Produkt',
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w900,
@@ -1252,10 +1273,40 @@ Future<String?> _showContactTypesPicker(
                     Flexible(
                       child: ListView.separated(
                         shrinkWrap: true,
-                        itemCount: types.length,
+                        itemCount: categories.fold<int>(
+                          0,
+                          (count, category) =>
+                              count + 1 + category.products.length,
+                        ),
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
-                          final type = types[index];
+                          var cursor = 0;
+                          for (final category in categories) {
+                            if (index == cursor) {
+                              return _ContactProductCategoryHeader(
+                                category: category,
+                              );
+                            }
+                            cursor++;
+                            final productIndex = index - cursor;
+                            if (productIndex >= 0 &&
+                                productIndex < category.products.length) {
+                              final type = category.products[productIndex];
+                              return _EditableContactTypeListTile(
+                                type: type,
+                                selected: selectedValue == type.value,
+                                onSelect: () {
+                                  Navigator.of(context).pop(
+                                    selectedValue == type.value
+                                        ? null
+                                        : type.value,
+                                  );
+                                },
+                              );
+                            }
+                            cursor += category.products.length;
+                          }
+                          final type = categories.first.products.first;
                           return _EditableContactTypeListTile(
                             type: type,
                             selected: selectedValue == type.value,
@@ -1301,7 +1352,7 @@ class _ContactTypeSelector extends StatelessWidget {
         return ValueListenableBuilder<List<ContactStatus>>(
           valueListenable: _customContactStatusesNotifier,
           builder: (context, _, child) {
-            final types = _defaultEditableContactTypes;
+            final categories = _contactProductCategories;
 
             return StatefulBuilder(
               builder: (context, setSheetState) {
@@ -1321,20 +1372,12 @@ class _ContactTypeSelector extends StatelessWidget {
                             children: [
                               const Expanded(
                                 child: Text(
-                                  'Typy kontaktu',
+                                  'Produkt',
                                   style: TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w900,
                                   ),
                                 ),
-                              ),
-                              IconButton(
-                                tooltip: 'Dodaj typ',
-                                onPressed: () {
-                                  Navigator.of(context).pop();
-                                  onOpenSettings();
-                                },
-                                icon: const Icon(Icons.add),
                               ),
                               IconButton(
                                 tooltip: 'Zamknij',
@@ -1344,20 +1387,55 @@ class _ContactTypeSelector extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 8),
-                          if (types.isEmpty)
+                          if (categories.isEmpty)
                             const Text(
-                              'Dodaj typy kontaktów w ustawieniach.',
+                              'Dodaj produkty w ustawieniach.',
                               style: TextStyle(color: appTextSecondary),
                             )
                           else
                             Flexible(
                               child: ListView.separated(
                                 shrinkWrap: true,
-                                itemCount: types.length,
+                                itemCount: categories.fold<int>(
+                                  0,
+                                  (count, category) =>
+                                      count + 1 + category.products.length,
+                                ),
                                 separatorBuilder: (_, _) =>
                                     const SizedBox(height: 8),
                                 itemBuilder: (context, index) {
-                                  final type = types[index];
+                                  var cursor = 0;
+                                  for (final category in categories) {
+                                    if (index == cursor) {
+                                      return _ContactProductCategoryHeader(
+                                        category: category,
+                                      );
+                                    }
+                                    cursor++;
+                                    final productIndex = index - cursor;
+                                    if (productIndex >= 0 &&
+                                        productIndex <
+                                            category.products.length) {
+                                      final type =
+                                          category.products[productIndex];
+                                      return _EditableContactTypeListTile(
+                                        type: type,
+                                        selected:
+                                            sheetSelectedValue == type.value,
+                                        onSelect: () {
+                                          setSheetState(() {
+                                            sheetSelectedValue =
+                                                sheetSelectedValue == type.value
+                                                ? null
+                                                : type.value;
+                                          });
+                                          onToggle(type);
+                                        },
+                                      );
+                                    }
+                                    cursor += category.products.length;
+                                  }
+                                  final type = categories.first.products.first;
                                   return _EditableContactTypeListTile(
                                     type: type,
                                     selected: sheetSelectedValue == type.value,
@@ -1409,7 +1487,7 @@ class _ContactTypeSelector extends StatelessWidget {
                 border: Border.all(color: appBorder),
               ),
               child: const Text(
-                'Wybierz kategorię tematu.',
+                'Wybierz produkt.',
                 style: TextStyle(color: appTextSecondary, fontSize: 12),
               ),
             ),
@@ -1418,7 +1496,7 @@ class _ContactTypeSelector extends StatelessWidget {
             const SizedBox(width: 8),
             TextButton(
               onPressed: () => _showTypePicker(context),
-              child: const Text('Wybierz kategorię'),
+              child: const Text('Wybierz produkt'),
             ),
           ],
         ],
@@ -1439,9 +1517,36 @@ class _ContactTypeSelector extends StatelessWidget {
         if (selectedTypeCount == 0)
           TextButton(
             onPressed: () => _showTypePicker(context),
-            child: const Text('Wybierz kategorię'),
+            child: const Text('Wybierz produkt'),
           ),
       ],
+    );
+  }
+}
+
+class _ContactProductCategoryHeader extends StatelessWidget {
+  const _ContactProductCategoryHeader({required this.category});
+
+  final ContactProductCategory category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Row(
+        children: [
+          Icon(category.icon, size: 18, color: appTextSecondary),
+          const SizedBox(width: 8),
+          Text(
+            category.label,
+            style: const TextStyle(
+              color: appTextSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1692,7 +1797,7 @@ Future<ContactStatus?> showContactStatusEditor(
   ContactStatus? status,
 }) async {
   final nameController = TextEditingController(text: status?.label ?? '');
-  final itemName = stage == 'contact_type' ? 'typ' : 'status';
+  final itemName = stage == 'contact_type' ? 'problem' : 'status';
   final rootContext = context;
   var isSaving = false;
 
@@ -1979,7 +2084,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
   bool _isAutosaving = false;
   bool _isContactHistoryExpanded = true;
   bool _isContactDataExpanded = true;
-  bool _isQualityExpanded = true;
+  final bool _isQualityExpanded = true;
   final bool _legacyQualityLayoutEnabled = false;
   final bool _compactQualityLayoutEnabled = false;
   Contact? _latestSavedContact;
@@ -2007,15 +2112,9 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         contact.contactDate ?? DateTime.now().add(const Duration(days: 1));
     _contactTime = _timeOfDayFromText(contact.contactTime);
     _contactQualityStars = _contactQualityStarsFromRaw(contact.contactQuality);
-    _agentIntuition = contact.agentIntuition ?? 'unknown';
+    _agentIntuition = _normalizeContactThinkingStyle(contact.agentIntuition);
     _isWaitingContact = contact.contactNotification != null;
-    _followUpType =
-        contact.contactFollowUpType ??
-        (contact.contactNotification == null
-            ? null
-            : contact.phone.trim().isNotEmpty
-            ? 'phone'
-            : 'visit');
+    _followUpType = contact.contactNotification == null ? null : 'contact';
     _contactFollowUpDate = contact.contactNotification;
     _followUpAllDay = contact.contactFollowUpAllDay;
     _savedFollowUpType = _followUpType;
@@ -2063,12 +2162,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                     DateTime.now())
                 .toIso8601String()
           : null,
-      'contact_follow_up_type': !schedulesMeeting && _isWaitingContact
-          ? _followUpType
-          : null,
-      'contact_follow_up_all_day': !schedulesMeeting && _isWaitingContact
-          ? _followUpAllDay
-          : false,
       'contact_type': _contactTypes.isEmpty
           ? null
           : _contactTypeValuesToRaw(_contactTypes),
@@ -2140,6 +2233,47 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     _autosaveTimer?.cancel();
   }
 
+  Future<void> _toggleImportant() async {
+    if (_isSaving) return;
+
+    final currentContact = contact;
+    final nextImportant = !currentContact.isImportant;
+    setState(() => _isSaving = true);
+    try {
+      final updatedData = await _supabase
+          .from('contacts')
+          .update({'is_important': nextImportant})
+          .eq('id', currentContact.id)
+          .select()
+          .single();
+      if (!mounted) return;
+      final updatedContact = Contact.fromMap(
+        Map<String, dynamic>.from(updatedData),
+      );
+      await _logContactEvent(
+        contact: updatedContact,
+        eventType: 'contact_updated',
+        eventNote: nextImportant
+            ? 'Oznaczono kontakt jako ważny.'
+            : 'Usunięto oznaczenie ważnego kontaktu.',
+        metadata: {
+          'previous_is_important': currentContact.isImportant,
+          'next_is_important': updatedContact.isImportant,
+        },
+      );
+      if (!mounted) return;
+      setState(() => _latestSavedContact = updatedContact);
+      _contactsRefreshNotifier.value++;
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   Future<void> _saveContactDetailsInline() async {
     if (_isAutosaving || _isSaving) return;
 
@@ -2184,7 +2318,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         contact: updatedContact,
         eventType: 'contact_updated',
         eventNote: intuitionChanged
-            ? 'Zmieniono przewidywanie na ${_agentIntuitionLabel(nextIntuition)}.'
+            ? 'Zmieniono etykietę kontaktu na ${_agentIntuitionLabel(nextIntuition)}.'
             : qualityChanged
             ? 'Zmieniono jakość na $nextQuality ${nextQuality == 1 ? 'gwiazdkę' : 'gwiazdki'}. '
             : 'Autozapis zmian w kontakcie.',
@@ -2214,6 +2348,32 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
           },
         );
       }
+      final previousMeetingDate = currentContact.contactDate;
+      final nextMeetingDate = updatedContact.contactDate;
+      final meetingScheduleChanged =
+          _isMeetingStatus(currentContact.status) &&
+          _isMeetingStatus(updatedContact.status) &&
+          (currentContact.contactTime != updatedContact.contactTime ||
+              previousMeetingDate?.year != nextMeetingDate?.year ||
+              previousMeetingDate?.month != nextMeetingDate?.month ||
+              previousMeetingDate?.day != nextMeetingDate?.day);
+      if (meetingScheduleChanged) {
+        await _logContactEvent(
+          contact: updatedContact,
+          eventType: 'meeting_rescheduled',
+          eventNote: 'Zmieniono termin umówionego spotkania.',
+          metadata: {
+            'previous_status': currentContact.status,
+            'next_status': updatedContact.status,
+            'previous_contact_date': currentContact.contactDate
+                ?.toIso8601String(),
+            'previous_contact_time': currentContact.contactTime,
+            'contact_date': updatedContact.contactDate?.toIso8601String(),
+            'contact_time': updatedContact.contactTime,
+            'count_in_stats': _countInStats,
+          },
+        );
+      }
       await _setContactStatsCounting(
         contact: updatedContact,
         countInStats: _countInStats,
@@ -2222,19 +2382,16 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
           updatedContact.contactNotification != null &&
           _followUpType != null) {
         final followUpDate = updatedContact.contactNotification!;
-        final followUpDateLabel = updatedContact.contactFollowUpAllDay
-            ? '${_shortDate(followUpDate)} ${_weekdayName(followUpDate)} — cały dzień'
-            : '${_shortDate(followUpDate)} ${_weekdayName(followUpDate)} ${_timeOnly(TimeOfDay.fromDateTime(followUpDate))}';
+        final followUpDateLabel =
+            '${_shortDate(followUpDate)} ${_weekdayName(followUpDate)}';
         await _logContactEvent(
           contact: updatedContact,
           eventType: 'contact_follow_up_scheduled',
-          eventNote: _followUpType == 'phone'
-              ? 'Zaplanowano telefon — $followUpDateLabel.'
-              : 'Zaplanowano przyjazd — $followUpDateLabel.',
+          eventNote: 'Zaplanowano kontakt — $followUpDateLabel.',
           metadata: {
-            'follow_up_type': _followUpType,
+            'follow_up_type': 'contact',
             'follow_up_date': followUpDate.toIso8601String(),
-            'follow_up_all_day': updatedContact.contactFollowUpAllDay,
+            'follow_up_all_day': true,
           },
         );
       }
@@ -2414,8 +2571,8 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     });
   }
 
-  Future<void> _toggleFollowUpType(String type) async {
-    if (_followUpType == type && _isWaitingContact) {
+  Future<void> _toggleScheduledContact() async {
+    if (_isWaitingContact) {
       setState(() {
         _followUpType = null;
         _isWaitingContact = false;
@@ -2426,9 +2583,10 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
       return;
     }
     setState(() {
-      _followUpType = type;
+      _followUpType = 'contact';
       _isWaitingContact = true;
       _scheduleMeetingFromContact = false;
+      _followUpAllDay = true;
     });
     await _pickFollowUpDateForContact();
   }
@@ -2447,32 +2605,12 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
       lastDate: today.add(const Duration(days: 730)),
     );
     if (picked == null) return;
-    final initialTime = storedDate == null
-        ? const TimeOfDay(hour: 18, minute: 0)
-        : TimeOfDay.fromDateTime(storedDate);
-    final selectedTime = _followUpAllDay
-        ? const TimeOfDay(hour: 0, minute: 0)
-        : await showTimePicker(context: context, initialTime: initialTime);
-    if (selectedTime == null) return;
     setState(() {
       _isWaitingContact = true;
-      _contactFollowUpDate = DateTime(
-        picked.year,
-        picked.month,
-        picked.day,
-        selectedTime.hour,
-        selectedTime.minute,
-      );
+      _followUpType = 'contact';
+      _followUpAllDay = true;
+      _contactFollowUpDate = DateTime(picked.year, picked.month, picked.day);
     });
-    await _saveContactDetailsInline();
-  }
-
-  Future<void> _toggleFollowUpAllDay(bool value) async {
-    setState(() => _followUpAllDay = value);
-    if (_isWaitingContact && _contactFollowUpDate == null) {
-      await _pickFollowUpDateForContact();
-      return;
-    }
     await _saveContactDetailsInline();
   }
 
@@ -2775,6 +2913,54 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     setState(() => _contactTypes = nextTypes);
   }
 
+  Future<void> _changeContactThinkingStyle(String value) async {
+    if (_isSaving) return;
+    final normalized = _normalizeContactThinkingStyle(value);
+    if (_agentIntuition == normalized) return;
+    setState(() => _agentIntuition = normalized);
+
+    final currentContact = contact;
+    setState(() => _isSaving = true);
+    try {
+      final updatedData = await _supabase
+          .from('contacts')
+          .update({'agent_intuition': normalized})
+          .eq('id', currentContact.id)
+          .select()
+          .single();
+      if (!mounted) return;
+      final updatedContact = Contact.fromMap(
+        Map<String, dynamic>.from(updatedData),
+      );
+      await _logContactEvent(
+        contact: updatedContact,
+        eventType: 'contact_updated',
+        eventNote:
+            'Zmieniono etykietę kontaktu na ${_agentIntuitionLabel(normalized)}.',
+        metadata: {
+          'previous_agent_intuition':
+              currentContact.agentIntuition ?? 'unknown',
+          'next_agent_intuition': normalized,
+        },
+      );
+      if (!mounted) return;
+      setState(() => _latestSavedContact = updatedContact);
+      _contactsRefreshNotifier.value++;
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _agentIntuition = _normalizeContactThinkingStyle(
+          currentContact.agentIntuition,
+        );
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   String _contactTypeDetailsLabel() {
     final types = _statusesForStage('contact_type');
     final selectedLabels = _contactTypes
@@ -2788,18 +2974,17 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     return selectedLabels.isEmpty ? 'Brak' : selectedLabels.join(', ');
   }
 
+  String _contactLabelDetailsLabel() {
+    return _hasContactLabel(_agentIntuition)
+        ? _contactProcessStageLabel(_agentIntuition)
+        : 'Brak';
+  }
+
   String _formatDetailsDate(DateTime? date) {
     if (date == null) return 'Brak';
     final day = date.day.toString().padLeft(2, '0');
     final month = date.month.toString().padLeft(2, '0');
     return '$day.$month.${date.year}';
-  }
-
-  String _formatFollowUpDateTime(DateTime? date) {
-    if (date == null) return 'Wybierz dzień i godzinę';
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '${_formatDetailsDate(date)} $hour:$minute';
   }
 
   Future<void> _saveAndCloseFromSwipe() async {
@@ -2837,9 +3022,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
               return false;
             },
             child: SingleChildScrollView(
-              physics: _isEditingDetails
-                  ? const NeverScrollableScrollPhysics()
-                  : const BouncingScrollPhysics(),
+              physics: const BouncingScrollPhysics(),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2881,6 +3064,26 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          IconButton(
+                            tooltip: contact.isImportant
+                                ? 'Usuń oznaczenie ważne'
+                                : 'Oznacz jako ważne',
+                            onPressed: _isSaving
+                                ? null
+                                : () => unawaited(_toggleImportant()),
+                            icon: Icon(
+                              Icons.priority_high_rounded,
+                              color: contact.isImportant
+                                  ? appDanger
+                                  : appTextSecondary.withValues(alpha: 0.62),
+                            ),
+                          ),
+                          _ContactLabelIconButton(
+                            currentValue: _agentIntuition,
+                            enabled: !_isSaving,
+                            onSelected: (value) =>
+                                unawaited(_changeContactThinkingStyle(value)),
+                          ),
                           IconButton(
                             tooltip: _isEditingDetails ? 'Zapisz' : 'Edytuj',
                             onPressed: _isSaving
@@ -2992,6 +3195,30 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                   ),
                                 ],
                               ),
+                              if (!isMeeting) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: _FollowUpActionButton(
+                                        label: 'Umów spotkanie',
+                                        selected: _scheduleMeetingFromContact,
+                                        onPressed: () =>
+                                            _toggleScheduleMeetingFromContact(),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: _FollowUpActionButton(
+                                        label: 'Zaplanuj kontakt',
+                                        selected: _isWaitingContact,
+                                        onPressed: _toggleScheduledContact,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           );
                         },
@@ -3000,7 +3227,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                   ),
                   if (!isMeeting && _isEditingDetails) ...[
                     const SizedBox(height: 10),
-                    const _ContactDetailsSectionTitle('Kategoria tematu'),
+                    const _ContactDetailsSectionTitle('Produkt'),
                     const SizedBox(height: 6),
                     _ContactTypeSelector(
                       selectedValues: _contactTypes,
@@ -3111,6 +3338,10 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     mapAddress: widget.contact.mapAddress,
                                   ),
                                 ),
+                                _ContactDetailsInfoRow(
+                                  label: 'Etykieta kontaktu',
+                                  value: _contactLabelDetailsLabel(),
+                                ),
                                 if (isMeeting) ...[
                                   _ContactDetailsInfoRow(
                                     label: 'Opis spotkania',
@@ -3129,7 +3360,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     value: _noteController.text,
                                   ),
                                   _ContactDetailsInfoRow(
-                                    label: 'Kategoria tematu',
+                                    label: 'Produkt',
                                     value: _contactTypeDetailsLabel(),
                                   ),
                                 ],
@@ -3139,74 +3370,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                         : const SizedBox.shrink(),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Konkretny?',
-                    style: TextStyle(
-                      color: appTextSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _AgentIntuitionSelector(
-                    value: _agentIntuition,
-                    onChanged: (value) async {
-                      setState(() => _agentIntuition = value);
-                      await _saveContactDetailsInline();
-                    },
-                  ),
-                  if (!isMeeting)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: _FollowUpActionButton(
-                              label: 'Umów spotkanie',
-                              selected: _scheduleMeetingFromContact,
-                              onPressed: () =>
-                                  _toggleScheduleMeetingFromContact(),
-                            ),
-                          ),
-                          if (_addressController.text.trim().isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _FollowUpActionButton(
-                                label: 'Zaplanuj wizytę',
-                                selected: _followUpType == 'visit',
-                                onPressed: () => _toggleFollowUpType('visit'),
-                              ),
-                            ),
-                          ],
-                          if (_phoneController.text.trim().isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _FollowUpActionButton(
-                                label: 'Zaplanuj telefon',
-                                selected: _followUpType == 'phone',
-                                onPressed: () => _toggleFollowUpType('phone'),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  if (!isMeeting && _isWaitingContact)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: SwitchListTile.adaptive(
-                        value: _followUpAllDay,
-                        onChanged: _toggleFollowUpAllDay,
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Cały dzień'),
-                        subtitle: const Text(
-                          'Bez konkretnej godziny',
-                          style: TextStyle(fontSize: 11),
-                        ),
-                      ),
-                    ),
                   if (false &&
                       _compactQualityLayoutEnabled &&
                       _isQualityExpanded)
@@ -3279,7 +3442,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     label: Text(
                                       _contactFollowUpDate == null
                                           ? 'Wybierz dzień'
-                                          : _formatFollowUpDateTime(
+                                          : _formatDetailsDate(
                                               _contactFollowUpDate,
                                             ),
                                     ),
@@ -3418,38 +3581,33 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                         : null,
                                   ),
                                 ],
-                                if (_addressController.text.trim().isNotEmpty)
-                                  CheckboxListTile(
-                                    value: _followUpType == 'visit',
-                                    onChanged:
-                                        _isEditingDetails &&
-                                            _addressController.text
-                                                .trim()
-                                                .isNotEmpty
-                                        ? (value) {
-                                            if (value == true) {
-                                              unawaited(
-                                                _toggleFollowUpType('visit'),
-                                              );
-                                            }
+                                CheckboxListTile(
+                                  value: _isWaitingContact,
+                                  onChanged: _isEditingDetails
+                                      ? (value) {
+                                          if (value == true) {
+                                            unawaited(
+                                              _toggleScheduledContact(),
+                                            );
                                           }
-                                        : null,
-                                    dense: true,
-                                    visualDensity: const VisualDensity(
-                                      vertical: -4,
-                                    ),
-                                    contentPadding: EdgeInsets.zero,
-                                    controlAffinity:
-                                        ListTileControlAffinity.leading,
-                                    title: const Text(
-                                      'Zaplanuj wizytę',
-                                      style: TextStyle(
-                                        color: appTextPrimary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                        }
+                                      : null,
+                                  dense: true,
+                                  visualDensity: const VisualDensity(
+                                    vertical: -4,
+                                  ),
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: const Text(
+                                    'Zaplanuj kontakt',
+                                    style: TextStyle(
+                                      color: appTextPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
                                     ),
                                   ),
+                                ),
                                 if (_isWaitingContact) ...[
                                   const SizedBox(height: 8),
                                   OutlinedButton.icon(
@@ -3460,7 +3618,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     label: Text(
                                       _contactFollowUpDate == null
                                           ? 'Wybierz dzień'
-                                          : _formatFollowUpDateTime(
+                                          : _formatDetailsDate(
                                               _contactFollowUpDate,
                                             ),
                                     ),
@@ -3533,6 +3691,7 @@ class _ContactEventsTimeline extends StatelessWidget {
         final events = (snapshot.data ?? const <ContactEvent>[])
             .where((event) => _contactEventDisplayLabel(event).isNotEmpty)
             .toList();
+        final visibleEvents = _deduplicateContactTimelineEvents(events);
 
         return Container(
           width: double.infinity,
@@ -3550,18 +3709,18 @@ class _ContactEventsTimeline extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: LinearProgressIndicator(minHeight: 2),
                 )
-              else if (events.isEmpty)
+              else if (visibleEvents.isEmpty)
                 const Text(
                   'Historia zacznie się zapisywać od kolejnych akcji.',
                   style: TextStyle(color: appTextSecondary, fontSize: 12),
                 )
               else
-                for (var index = 0; index < events.length; index++)
+                for (var index = 0; index < visibleEvents.length; index++)
                   _ContactEventRow(
-                    event: events[index],
+                    event: visibleEvents[index],
                     contactName: contactName,
                     contactAddress: contactAddress,
-                    isLast: index == events.length - 1,
+                    isLast: index == visibleEvents.length - 1,
                   ),
             ],
           ),
@@ -3585,7 +3744,11 @@ class _ClientRealizationEventsTimeline extends StatelessWidget {
     return FutureBuilder<List<ContactEvent>>(
       future: _fetchContactEvents(client.sourceContactId),
       builder: (context, snapshot) {
-        final events = snapshot.data ?? const <ContactEvent>[];
+        final events = _deduplicateContactTimelineEvents(
+          (snapshot.data ?? const <ContactEvent>[])
+              .where((event) => _contactEventDisplayLabel(event).isNotEmpty)
+              .toList(),
+        );
 
         return Container(
           width: double.infinity,
@@ -3798,7 +3961,7 @@ String _contactEventSecondaryNote(
           event.metadata['follow_up_all_day'] == true ||
           event.metadata['follow_up_all_day']?.toString() == 'true';
       if (allDay) {
-        return 'Termin: ${_shortDate(parsedDate)} ${_weekdayName(parsedDate)} — cały dzień';
+        return 'Termin: ${_shortDate(parsedDate)} ${_weekdayName(parsedDate)}';
       }
       return 'Termin: ${_shortDate(parsedDate)} ${_weekdayName(parsedDate)} ${_timeOnly(TimeOfDay.fromDateTime(parsedDate))}';
     }
@@ -3812,13 +3975,7 @@ String _contactEventSecondaryNote(
 }
 
 String _agentIntuitionLabel(String value) {
-  return switch (value) {
-    'will_sell' => 'Tak',
-    'likely_will_sell' => 'Tak',
-    'likely_will_not_sell' => 'Nie',
-    'will_not_sell' => 'Nie',
-    _ => 'Nie wiem',
-  };
+  return _contactProcessStageLabel(value);
 }
 
 String _contactEventMeetingDateNote(ContactEvent event) {
@@ -3867,7 +4024,7 @@ String _contactEventDisplayLabel(ContactEvent event) {
       previousIntuition != null &&
       nextIntuition != null &&
       previousIntuition != nextIntuition) {
-    return 'Przewidywanie: ${_agentIntuitionLabel(nextIntuition.toString())}.';
+    return 'Etykieta kontaktu: ${_agentIntuitionLabel(nextIntuition.toString())}.';
   }
   if (event.eventType == 'contact_updated') return '';
 
@@ -3879,10 +4036,48 @@ String _contactEventDisplayLabel(ContactEvent event) {
   if (event.eventType == 'contact_restored_from_archive') {
     return '';
   }
+  if (event.eventType == 'contact_follow_up_scheduled') {
+    if (event.eventNote.startsWith('Zaplanowano przyjazd') ||
+        event.eventNote.startsWith('Zaplanowano telefon')) {
+      return 'Zaplanowano kontakt.';
+    }
+    return 'Zaplanowano kontakt.';
+  }
 
   return event.eventNote.isEmpty
       ? _contactEventFallbackLabel(event.eventType)
       : event.eventNote;
+}
+
+List<ContactEvent> _deduplicateContactTimelineEvents(
+  List<ContactEvent> events,
+) {
+  final visibleEvents = <ContactEvent>[];
+  final seenKeys = <String>{};
+
+  for (final event in events) {
+    final key = _contactEventDedupeKey(event);
+    if (key != null && !seenKeys.add(key)) continue;
+    visibleEvents.add(event);
+  }
+
+  return visibleEvents;
+}
+
+String? _contactEventDedupeKey(ContactEvent event) {
+  if (event.eventType != 'contact_follow_up_scheduled') return null;
+  final date = event.metadata['follow_up_date']?.toString().trim();
+  if (date != null && date.isNotEmpty) {
+    final parsed = DateTime.tryParse(date);
+    final normalizedDate = parsed == null ? date : _dateOnly(parsed);
+    return '${event.eventType}:$normalizedDate';
+  }
+  final note = event.eventNote
+      .replaceFirst('Zaplanowano przyjazd', 'Zaplanowano kontakt')
+      .replaceFirst('Zaplanowano telefon', 'Zaplanowano kontakt')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return note.isEmpty ? event.eventType : '${event.eventType}:$note';
 }
 
 String _contactStatusLabel(String value) {
@@ -3906,7 +4101,7 @@ String _contactEventFallbackLabel(String eventType) {
   return switch (eventType) {
     'contact_created' => 'Utworzono kontakt.',
     'contact_updated' => '',
-    'contact_type_changed' => 'Zmieniono typ kontaktu.',
+    'contact_type_changed' => 'Zmieniono produkt.',
     'contact_status_changed' => 'Zmieniono historyczny opis kontaktu.',
     'meeting_scheduled' => 'Umówiono spotkanie.',
     'meeting_rescheduled' => 'Przełożono spotkanie.',

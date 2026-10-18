@@ -8,6 +8,9 @@ class DoorkaApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Doorka',
+      locale: const Locale('pl', 'PL'),
+      supportedLocales: const [Locale('pl', 'PL')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: buildAppTheme(),
       home: const AuthGate(),
     );
@@ -484,7 +487,7 @@ class _BottomNavController extends InheritedWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
-  int _contactsRefresh = 0;
+  final int _contactsRefresh = 0;
 
   @override
   void initState() {
@@ -599,6 +602,8 @@ class _SalesAgentOnboardingResult {
     required this.nickname,
     required this.experience,
     required this.workMode,
+    required this.contactWorkMode,
+    required this.serviceTiming,
     required this.workSystem,
     required this.goal,
     required this.dailyScheduledGoal,
@@ -610,6 +615,8 @@ class _SalesAgentOnboardingResult {
   final String nickname;
   final String experience;
   final String workMode;
+  final String contactWorkMode;
+  final String serviceTiming;
   final String workSystem;
   final String goal;
   final int dailyScheduledGoal;
@@ -651,6 +658,11 @@ class _SalesAgentOnboardingPageState extends State<_SalesAgentOnboardingPage> {
     if (user != null && !result.skipped) {
       final preferences = await _sharedPreferences();
       await _saveSalesAgentOnboardingResult(user, result);
+      await preferences.setString(
+        _contactWorkModePreferenceKey,
+        result.contactWorkMode,
+      );
+      _contactWorkModeRefreshNotifier.value++;
       _displayNameOverrideNotifier.value = result.nickname.trim();
       await preferences.setBool(_welcomeCompletedPreferenceKeyFor(user), true);
       await preferences.setBool(
@@ -714,6 +726,8 @@ class _SalesAgentOnboardingOverlayState
   int _step = 0;
   String? _experience;
   String? _workMode;
+  String? _contactWorkMode;
+  String? _serviceTiming;
   final Map<int, _CalendarDayKind> _weekWorkPlan = {
     for (var weekday = DateTime.monday; weekday <= DateTime.sunday; weekday++)
       weekday: _CalendarDayKind.off,
@@ -781,7 +795,7 @@ class _SalesAgentOnboardingOverlayState
     ),
   ];
 
-  int get _introSteps => 6;
+  int get _introSteps => _contactWorkMode == 'Praca na kontaktach' ? 8 : 7;
   int get _totalSteps => _introSteps + _tourSteps.length;
 
   @override
@@ -820,6 +834,10 @@ class _SalesAgentOnboardingOverlayState
         nickname: _nicknameController.text.trim(),
         experience: _experience ?? '',
         workMode: _workMode ?? '',
+        contactWorkMode: _contactWorkMode ?? '',
+        serviceTiming: _contactWorkMode == 'Praca na kontaktach'
+            ? _serviceTiming ?? ''
+            : '',
         workSystem: _workSystemFromWeekPlan(),
         goal: _goals.join(', '),
         dailyScheduledGoal: _goalValue(_dailyScheduledGoalController),
@@ -1054,11 +1072,38 @@ class _SalesAgentOnboardingOverlayState
           ('Z kimś', 'Pracuję razem z drugą osobą lub zespołem'),
         ],
       ),
-      4 => _OnboardingWeekPlanStep(
+      4 => _OnboardingChoiceStep(
+        title: 'Jaki rodzaj pracy robisz?',
+        selected: _contactWorkMode,
+        onSelected: (value) {
+          setState(() {
+            _contactWorkMode = value;
+            if (value != 'Praca na kontaktach') _serviceTiming = null;
+          });
+          _next();
+        },
+        options: const [
+          ('Praca w terenie', 'Jeżdżę po miejscowościach i dodaję punkty'),
+          ('Praca na kontaktach', 'Obrabiam gotową bazę telefonicznie'),
+        ],
+      ),
+      5 when _contactWorkMode == 'Praca na kontaktach' => _OnboardingChoiceStep(
+        title: 'Jak odbywają się serwisy?',
+        selected: _serviceTiming,
+        onSelected: (value) {
+          setState(() => _serviceTiming = value);
+          _next();
+        },
+        options: const [
+          ('Ten sam dzień', 'Serwis umawiany jest na dzień kontaktu'),
+          ('Wcześniej', 'Serwis jest umawiany z wyprzedzeniem'),
+        ],
+      ),
+      5 || 6 => _OnboardingWeekPlanStep(
         dayKinds: _weekWorkPlan,
         onDayTap: _toggleWeekDay,
       ),
-      5 => _OnboardingMultiChoiceStep(
+      6 || 7 => _OnboardingMultiChoiceStep(
         title: 'Co Cię tutaj przyprowadziło?',
         selected: _goals,
         onSelected: (value) {

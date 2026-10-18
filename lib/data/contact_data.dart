@@ -90,36 +90,200 @@ const _defaultEditableContactStatuses = <ContactStatus>[];
 
 const _defaultEditableContactTypes = [
   ContactStatus(
-    'contact_type_subsidy',
-    'Dofinansowania',
-    Color(0xFF2374AB),
+    'contact_type_oze',
+    'OZE',
+    Color(0xFF2F8F83),
     stage: 'contact_type',
   ),
   ContactStatus(
     'contact_type_law',
-    'Prawo',
+    'PRAWO',
     Color(0xFF6D6A75),
     stage: 'contact_type',
   ),
   ContactStatus(
     'contact_type_health',
-    'Zdrowie',
-    Color(0xFF2F8F83),
-    stage: 'contact_type',
-  ),
-  ContactStatus(
-    'contact_type_subscriptions',
-    'Abonamenty',
-    Color(0xFFB7791F),
-    stage: 'contact_type',
-  ),
-  ContactStatus(
-    'contact_type_premium',
-    'Premium',
-    Color(0xFFB7791F),
+    'ZDROWIE',
+    Color(0xFF2374AB),
     stage: 'contact_type',
   ),
 ];
+
+class ContactProductCategory {
+  const ContactProductCategory({
+    required this.value,
+    required this.label,
+    required this.icon,
+    required this.products,
+  });
+
+  final String value;
+  final String label;
+  final IconData icon;
+  final List<ContactStatus> products;
+}
+
+const _contactProductCategories = <ContactProductCategory>[
+  ContactProductCategory(
+    value: 'contact_type_oze',
+    label: 'OZE',
+    icon: Icons.bolt_outlined,
+    products: [
+      ContactStatus(
+        'product_photovoltaics',
+        'Fotowoltaika',
+        Color(0xFF2F8F83),
+        stage: 'contact_type',
+        icon: Icons.solar_power_outlined,
+      ),
+      ContactStatus(
+        'product_energy_storage',
+        'Magazyny energii',
+        Color(0xFF2374AB),
+        stage: 'contact_type',
+        icon: Icons.battery_charging_full_outlined,
+      ),
+      ContactStatus(
+        'product_upsell',
+        'Upsell',
+        Color(0xFFB7791F),
+        stage: 'contact_type',
+        icon: Icons.trending_up_outlined,
+      ),
+      ContactStatus(
+        'product_heat_pump',
+        'Pompy ciepła',
+        Color(0xFF0F766E),
+        stage: 'contact_type',
+        icon: Icons.heat_pump_outlined,
+      ),
+      ContactStatus(
+        'product_wind_turbines',
+        'Turbiny wiatrowe',
+        Color(0xFF5B7CFA),
+        stage: 'contact_type',
+        icon: Icons.air_outlined,
+      ),
+      ContactStatus(
+        'product_eternity',
+        'Eternity',
+        Color(0xFF6D6A75),
+        stage: 'contact_type',
+        icon: Icons.roofing_outlined,
+      ),
+    ],
+  ),
+  ContactProductCategory(
+    value: 'contact_type_law',
+    label: 'PRAWO',
+    icon: Icons.account_balance_outlined,
+    products: [
+      ContactStatus(
+        'product_transmission_easement',
+        'Służebność przesyłowa',
+        Color(0xFF6D6A75),
+        stage: 'contact_type',
+        icon: Icons.balance_outlined,
+      ),
+    ],
+  ),
+  ContactProductCategory(
+    value: 'contact_type_health',
+    label: 'ZDROWIE',
+    icon: Icons.health_and_safety_outlined,
+    products: [
+      ContactStatus(
+        'product_supporting_benefits',
+        'Świadczenia wspierające',
+        Color(0xFF2374AB),
+        stage: 'contact_type',
+        icon: Icons.volunteer_activism_outlined,
+      ),
+    ],
+  ),
+];
+
+List<ContactStatus> _contactProductStatuses() {
+  return [
+    for (final category in _contactProductCategories)
+      for (final product in category.products) product,
+  ];
+}
+
+const _contactLabels = <ContactStatus>[
+  ContactStatus(
+    'label_decision_maker',
+    'Decyzyjny',
+    Color(0xFF2F5D50),
+    stage: 'contact_label',
+    icon: Icons.gavel_outlined,
+  ),
+  ContactStatus(
+    'label_relationship',
+    'Relacyjny',
+    Color(0xFF2374AB),
+    stage: 'contact_label',
+    icon: Icons.favorite_border_outlined,
+  ),
+  ContactStatus(
+    'label_offer_hunter',
+    'Ofertowicz',
+    Color(0xFFB7791F),
+    stage: 'contact_label',
+    icon: Icons.request_quote_outlined,
+  ),
+  ContactStatus(
+    'label_suspicious',
+    'Podejrzliwy',
+    Color(0xFFD64545),
+    stage: 'contact_label',
+    icon: Icons.visibility_outlined,
+  ),
+  ContactStatus(
+    'label_specific',
+    'Konkretny',
+    Color(0xFF0F766E),
+    stage: 'contact_label',
+    icon: Icons.task_alt_outlined,
+  ),
+];
+
+String _normalizeContactThinkingStyle(String? value) {
+  final raw = value?.trim();
+  return switch (raw) {
+    'will_sell' => 'label_specific',
+    'likely_will_sell' => 'label_relationship',
+    'decision_maker' => 'label_decision_maker',
+    'relationship' => 'label_relationship',
+    'offer_hunter' => 'label_offer_hunter',
+    'suspicious' => 'label_suspicious',
+    'specific' => 'label_specific',
+    'label_decision_maker' ||
+    'label_relationship' ||
+    'label_offer_hunter' ||
+    'label_suspicious' ||
+    'label_specific' => raw!,
+    _ => 'unknown',
+  };
+}
+
+bool _hasContactLabel(String? value) {
+  final normalized = _normalizeContactThinkingStyle(value);
+  return normalized != 'unknown';
+}
+
+ContactStatus _contactLabelStatus(String? value) {
+  final normalized = _normalizeContactThinkingStyle(value);
+  return _contactLabels.firstWhere(
+    (label) => label.value == normalized,
+    orElse: () => _contactLabels.last,
+  );
+}
+
+String _contactProcessStageLabel(String? value) {
+  if (!_hasContactLabel(value)) return 'Etykieta kontaktu';
+  return _contactLabelStatus(value).label;
+}
 
 const _statusPalette = [
   Color(0xFF2F5D50),
@@ -332,6 +496,7 @@ Future<List<ContactEvent>> _fetchContactEvents(String contactId) async {
 }
 
 Future<void> _hideContactFromActiveWork(Contact contact, String note) async {
+  await _removeSameDayScheduledMeetingFromStatsIfNeeded(contact);
   final archivedAt = DateTime.now().toIso8601String();
   await _supabase
       .from('contacts')
@@ -343,6 +508,34 @@ Future<void> _hideContactFromActiveWork(Contact contact, String note) async {
     eventNote: note,
     metadata: {'archived_at': archivedAt},
   );
+}
+
+Future<void> _removeSameDayScheduledMeetingFromStatsIfNeeded(
+  Contact contact,
+) async {
+  if (!_isMeetingStatus(contact.status)) return;
+
+  final today = DateTime.now();
+  final todayOnly = DateTime(today.year, today.month, today.day);
+  try {
+    final scheduledEvents = await _supabase
+        .from('contact_events')
+        .select('created_at')
+        .eq('contact_id', contact.id)
+        .inFilter('event_type', ['meeting_scheduled', 'meeting_rescheduled'])
+        .order('created_at', ascending: false)
+        .limit(1);
+    if (scheduledEvents.isEmpty) return;
+    final createdAt = DateTime.tryParse(
+      scheduledEvents.first['created_at']?.toString() ?? '',
+    )?.toLocal();
+    if (createdAt == null) return;
+    final createdDay = DateTime(createdAt.year, createdAt.month, createdAt.day);
+    if (!createdDay.isAtSameMomentAs(todayOnly)) return;
+
+    await _setContactStatsCounting(contact: contact, countInStats: false);
+    _statsRefreshNotifier.value++;
+  } catch (_) {}
 }
 
 Future<List<Contact>> _fetchActiveContacts() async {
@@ -432,6 +625,14 @@ const _notSoldReasons = [
   'Przełożone',
 ];
 
+bool _isMissedMeetingReason(String? reason) {
+  final normalized = (reason ?? '').trim().toLowerCase();
+  return normalized == 'brak kontaktu' ||
+      normalized == 'spotkanie się nie odbyło' ||
+      normalized == 'nie zainteresowany' ||
+      normalized == 'niezainteresowany';
+}
+
 ContactStatus _statusByValue(String value) {
   return [
     ..._contactStatuses,
@@ -457,9 +658,15 @@ List<ContactStatus> _statusesForStage(String stage) {
     ),
   ];
   if (stage == 'contact_type') {
-    return statuses
-        .where((status) => !_isRemovedDefaultContactType(status))
-        .toList();
+    final contactTypes = [
+      ..._contactProductStatuses(),
+      ...statuses.where((status) => !_isRemovedDefaultContactType(status)),
+    ];
+    final seenValues = <String>{};
+    return [
+      for (final status in contactTypes)
+        if (seenValues.add(status.value)) status,
+    ];
   }
   return statuses;
 }
@@ -473,6 +680,7 @@ List<String> _contactTypeValuesFromRaw(String raw) {
       .split(',')
       .map((value) => value.trim())
       .where((value) => value.isNotEmpty)
+      .map(_normalizeContactProductValue)
       .toSet()
       .take(1)
       .toList();
@@ -482,9 +690,27 @@ String _contactTypeValuesToRaw(List<String> values) {
   return values
       .map((value) => value.trim())
       .where((value) => value.isNotEmpty)
+      .map(_normalizeContactProductValue)
       .toSet()
       .take(1)
       .join(',');
+}
+
+String _normalizeContactProductValue(String value) {
+  return switch (value.trim()) {
+    'contact_type_energy_bills' => 'product_photovoltaics',
+    'contact_type_grid_outages' => 'product_energy_storage',
+    'contact_type_health' => 'product_supporting_benefits',
+    'contact_type_transmission_easement' => 'product_transmission_easement',
+    'contact_type_oze' => 'product_photovoltaics',
+    'contact_type_law' => 'product_transmission_easement',
+    'product_energy_storage_backup' => 'product_energy_storage',
+    'product_easement_compensation' => 'product_transmission_easement',
+    'product_easement_audit' => 'product_transmission_easement',
+    'product_water_filter' => 'product_supporting_benefits',
+    'product_air_conditioning' => 'product_supporting_benefits',
+    _ => value.trim(),
+  };
 }
 
 List<ContactStatus> _contactTypeStatusesFor(Contact contact) {
@@ -595,6 +821,9 @@ List<ContactStatus> _seedDefaultEditableStatuses(List<ContactStatus> statuses) {
   for (final type in _defaultEditableContactTypes) {
     addDefault(type);
   }
+  for (final product in _contactProductStatuses()) {
+    addDefault(product);
+  }
 
   return nextStatuses;
 }
@@ -603,8 +832,22 @@ bool _isRemovedDefaultContactType(ContactStatus status) {
   if (status.stage != 'contact_type') return false;
   return status.value == 'contact_type_panels_storage' ||
       status.value == 'contact_type_installation_expansion' ||
+      status.value == 'contact_type_energy_bills' ||
+      status.value == 'contact_type_grid_outages' ||
+      status.value == 'contact_type_transmission_easement' ||
+      status.value == 'product_energy_storage_backup' ||
+      status.value == 'product_off_grid' ||
+      status.value == 'product_easement_compensation' ||
+      status.value == 'product_easement_audit' ||
+      status.value == 'product_water_filter' ||
+      status.value == 'product_air_conditioning' ||
       _normalizedStatusLabel(status.label) == 'panele z magazynem energii' ||
-      _normalizedStatusLabel(status.label) == 'rozbudowa instalacji';
+      _normalizedStatusLabel(status.label) == 'rozbudowa instalacji' ||
+      _normalizedStatusLabel(status.label) == 'dopłaty do prądu' ||
+      _normalizedStatusLabel(status.label) == 'wyłączenia sieci' ||
+      _normalizedStatusLabel(status.label) == 'off-grid' ||
+      _normalizedStatusLabel(status.label) == 'filtr wody' ||
+      _normalizedStatusLabel(status.label) == 'klimatyzacja';
 }
 
 ContactStatus _normalizeEditableStatus(ContactStatus status) {
@@ -622,7 +865,7 @@ ContactStatus _normalizeEditableStatus(ContactStatus status) {
   final normalizedLabel =
       status.stage == 'contact_type' &&
           _normalizedStatusLabel(status.label) == 'dotacja'
-      ? 'Dofinansowanie'
+      ? 'OZE'
       : status.label;
 
   if (matchingDefault == null &&

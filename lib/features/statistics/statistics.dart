@@ -309,7 +309,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         .where(
           (contact) =>
               (contact.status == 'meeting_done' &&
-                  contact.meetingResult != 'missed') ||
+                  !_isStatsMissedMeeting(contact)) ||
               contact.status == 'signed_contract' ||
               _isStatsScheduledMeetingInPast(contact),
         )
@@ -330,7 +330,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
   bool _isStatsScheduledMeetingInPast(Contact contact) {
     if (!_isStatsScheduledMeetingRecord(contact) ||
         contact.status == 'signed_contract' ||
-        contact.meetingResult == 'missed') {
+        _isStatsMissedMeeting(contact)) {
       return false;
     }
 
@@ -346,6 +346,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
     );
 
     return scheduledAt.isBefore(DateTime.now());
+  }
+
+  bool _isStatsMissedMeeting(Contact contact) {
+    return contact.meetingResult == 'missed' ||
+        _isMissedMeetingReason(contact.notInterestedReason);
   }
 
   (int, int) _statsTimePartsFromText(String value) {
@@ -759,6 +764,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
           (event) =>
               _contactEventCountsInStats(event) &&
               eventTypes.contains(event.eventType) &&
+              _isCompletedMeetingStatsEvent(event) &&
               _isDateOnVisibleDay(
                 _eventDateForStats(
                   event,
@@ -829,6 +835,11 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
       'meeting_not_sold',
       'meeting_missed',
     }.contains(eventType);
+  }
+
+  bool _isCompletedMeetingStatsEvent(ContactEvent event) {
+    if (event.eventType != 'meeting_not_sold') return true;
+    return !_isMissedMeetingReason(event.metadata['reason']?.toString());
   }
 
   DateTime? _eventDateForStats(
@@ -955,6 +966,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                 'meeting_not_sold',
                 'contract_signed',
               }.contains(event.eventType) &&
+              _isCompletedMeetingStatsEvent(event) &&
               _isDateInVisibleMonth(
                 _eventDateForStats(event, preferContactDate: true),
               ),
@@ -983,7 +995,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
           (contact) =>
               contact.status == 'meeting_done' &&
               contact.contactDate != null &&
-              contact.notInterestedReason.trim() != 'Nieodbyte' &&
+              !_isStatsMissedMeeting(contact) &&
               !eventContactIds.contains(contact.id) &&
               _isDateInVisibleMonth(contact.contactDate),
         )
@@ -1102,6 +1114,11 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final hour = parts.isNotEmpty ? int.tryParse(parts[0]) ?? 0 : 0;
     final minute = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
     return DateTime(date.year, date.month, date.day, hour, minute);
+  }
+
+  bool _isStatsMissedMeeting(Contact contact) {
+    return contact.meetingResult == 'missed' ||
+        _isMissedMeetingReason(contact.notInterestedReason);
   }
 
   String _statDrilldownDate(DateTime date, String time) {
