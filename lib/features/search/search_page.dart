@@ -54,8 +54,9 @@ List<TextSpan> searchHighlightSpans(String text, String query) {
   final spans = <TextSpan>[];
   var cursor = 0;
   for (final range in merged) {
-    if (range.$1 > cursor)
+    if (range.$1 > cursor) {
       spans.add(TextSpan(text: text.substring(cursor, range.$1)));
+    }
     spans.add(
       TextSpan(
         text: text.substring(range.$1, range.$2),
@@ -91,8 +92,9 @@ class SearchResultText extends StatelessWidget {
             .dependOnInheritedWidgetOfExactType<_SearchHighlightScope>()
             ?.query ??
         '';
-    if (query.isEmpty)
+    if (query.isEmpty) {
       return Text(data, style: style, maxLines: maxLines, overflow: overflow);
+    }
     return Text.rich(
       TextSpan(children: searchHighlightSpans(data, query)),
       style: style,

@@ -25,8 +25,9 @@ List<Contact> mainPanelMeetings(
           .toSet()
           .toList()
         ..sort();
-  if (days.isEmpty)
+  if (days.isEmpty) {
     return _sortItemsBySavedOrder(meetings, orderIds, (meeting) => meeting.id);
+  }
   final date = now ?? DateTime.now();
   final today = DateTime(date.year, date.month, date.day);
   final requested = selectedDay == null
@@ -629,10 +630,11 @@ class _MeetingDetailsSheetState extends State<MeetingDetailsSheet> {
       _statsRefreshNotifier.value++;
       if (mounted) Navigator.pop(context, updated);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Nie udało się zapisać zmiany: $error')),
         );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -962,13 +964,6 @@ class MeetingsPage extends StatefulWidget {
 
 class _MeetingsPageState extends State<MeetingsPage> {
   final _dayMenuKey = GlobalKey<_MeetingDayFilterHeaderState>();
-
-  void _openDayMenu(BuildContext anchorContext) {
-    _dayMenuKey.currentState?._showDayMenu(
-      _meetingDaysFor(_meetingsCache)..sort(),
-      externalAnchor: anchorContext,
-    );
-  }
 
   late Future<List<Contact>> _meetingsFuture;
   List<Contact> _meetingsCache = [];
@@ -1381,14 +1376,6 @@ class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
     setState(() => _nextSalesDay = nextSalesDay);
   }
 
-  bool _isNextSalesDay(DateTime day) {
-    final nextSalesDay = _nextSalesDay;
-    if (nextSalesDay == null) return false;
-    return day.year == nextSalesDay.year &&
-        day.month == nextSalesDay.month &&
-        day.day == nextSalesDay.day;
-  }
-
   Future<void> _showDayMenu(
     List<DateTime> menuDays, {
     BuildContext? externalAnchor,
@@ -1652,37 +1639,6 @@ class _MeetingCountBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
           height: 1,
         ),
-      ),
-    );
-  }
-}
-
-class _AddContactHorizontalButton extends StatelessWidget {
-  const _AddContactHorizontalButton({
-    required this.onPressed,
-    this.label = 'Dodaj kontakt',
-    this.icon = Icons.person_add_alt_1_rounded,
-  });
-
-  final VoidCallback onPressed;
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: context.appColors.brandFill,
-          foregroundColor: context.appColors.onAccent,
-          minimumSize: const Size.fromHeight(48),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        onPressed: onPressed,
-        icon: Icon(icon, size: appIconSize),
-        label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
       ),
     );
   }

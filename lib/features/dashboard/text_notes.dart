@@ -140,11 +140,12 @@ class _TextNoteEditorState extends State<_TextNoteEditor> {
       await widget.onSave(_controller.text);
       if (mounted) Navigator.pop(context, _controller.text);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _saving = false;
           _error = 'Nie udało się zapisać notatki. Spróbuj ponownie.';
         });
+      }
     }
   }
 

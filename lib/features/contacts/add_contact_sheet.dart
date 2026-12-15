@@ -209,7 +209,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   Timer? _addressSearchDebounce;
   DateTime _contactDate = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _contactTime = const TimeOfDay(hour: 18, minute: 0);
-  int _contactQualityStars = 0;
+  final int _contactQualityStars = 0;
   late bool _addToMeeting;
   String? _ownedProduct;
   List<String> _conversationDirections = [];
@@ -402,8 +402,9 @@ class _AddContactSheetState extends State<AddContactSheet> {
       );
       if (!mounted ||
           !_addressFocus.hasFocus ||
-          _addressController.text.trim() != query)
+          _addressController.text.trim() != query) {
         return;
+      }
       setState(() {
         _addressSuggestions = suggestions;
         _isLoadingAddressSuggestions = false;
@@ -411,8 +412,9 @@ class _AddContactSheetState extends State<AddContactSheet> {
     } catch (_) {
       if (!mounted ||
           !_addressFocus.hasFocus ||
-          _addressController.text.trim() != query)
+          _addressController.text.trim() != query) {
         return;
+      }
       setState(() {
         _addressSuggestions = [];
         _isLoadingAddressSuggestions = false;
@@ -725,71 +727,6 @@ class _AddContactSheetState extends State<AddContactSheet> {
     setState(() => _contactTime = picked);
   }
 
-  Future<void> _pickContactQuality() async {
-    final selected = await showModalBottomSheet<int>(
-      context: context,
-      useSafeArea: true,
-      builder: (context) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Jakość kontaktu',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Zamknij',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _ContactQualityOptionTile(
-                  label: 'TOP kontakt',
-                  stars: 3,
-                  selected: _contactQualityStars == 3,
-                ),
-                const SizedBox(height: 8),
-                _ContactQualityOptionTile(
-                  label: 'Dobry kontakt',
-                  stars: 2,
-                  selected: _contactQualityStars == 2,
-                ),
-                const SizedBox(height: 8),
-                _ContactQualityOptionTile(
-                  label: 'Średni kontakt',
-                  stars: 1,
-                  selected: _contactQualityStars == 1,
-                ),
-                const SizedBox(height: 8),
-                _ContactQualityOptionTile(
-                  label: 'Słaby kontakt',
-                  stars: 0,
-                  selected: _contactQualityStars == 0,
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (selected == null || !mounted) return;
-    setState(() => _contactQualityStars = selected);
-  }
-
   Widget _inputCloseButton(FocusNode focus) => IconButton(
     key: ValueKey('close-input-${focus.debugLabel}'),
     tooltip: 'Zakończ wpisywanie',
@@ -807,15 +744,6 @@ class _AddContactSheetState extends State<AddContactSheet> {
   );
   String get _formTitle {
     return widget.addToMeetingDefault ? 'Dodaj spotkanie' : 'Dodaj kontakt';
-  }
-
-  String get _contactQualityLabel {
-    return switch (_contactQualityStars) {
-      3 => 'TOP',
-      2 => 'Mocny',
-      1 => 'Średni',
-      _ => 'Jakość',
-    };
   }
 
   @override
@@ -1139,13 +1067,11 @@ class _AddContactMetaButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onTap,
-    this.iconColor,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onTap;
-  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1168,7 +1094,7 @@ class _AddContactMetaButton extends StatelessWidget {
               Icon(
                 icon,
                 size: appIconSize,
-                color: iconColor ?? context.appColors.textSecondary,
+                color: context.appColors.textSecondary,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -1270,77 +1196,18 @@ class _AddContactAddressSuggestionsPanel extends StatelessWidget {
   }
 }
 
-class _ContactQualityOptionTile extends StatelessWidget {
-  const _ContactQualityOptionTile({
-    required this.label,
-    required this.stars,
-    required this.selected,
-  });
-
-  final String label;
-  final int stars;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? context.appColors.textPrimary
-          : context.appColors.surfaceSoft,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => Navigator.of(context).pop(stars),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected
-                  ? context.appColors.textPrimary
-                  : context.appColors.border,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: selected
-                        ? Colors.white
-                        : context.appColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              _ContactQualityStars(
-                value: stars,
-                size: appIconSize,
-                showEmptyStars: stars == 0,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _MeetingFields extends StatelessWidget {
   const _MeetingFields({
     required this.date,
     required this.time,
     required this.onPickDate,
     required this.onPickTime,
-    this.dateOnly = false,
   });
 
   final DateTime date;
   final TimeOfDay time;
   final VoidCallback? onPickDate;
   final VoidCallback? onPickTime;
-  final bool dateOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -1355,16 +1222,14 @@ class _MeetingFields extends StatelessWidget {
                 label: Text('${_shortDate(date)} (${_weekdayName(date)})'),
               ),
             ),
-            if (!dateOnly) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onPickTime,
-                  icon: const Icon(Icons.schedule),
-                  label: Text(_timeOnly(time)),
-                ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onPickTime,
+                icon: const Icon(Icons.schedule),
+                label: Text(_timeOnly(time)),
               ),
-            ],
+            ),
           ],
         ),
       ],

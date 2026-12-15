@@ -695,49 +695,6 @@ Future<List<ContactEvent>> _fetchContactEvents(String contactId) async {
   return _contactEventsFromSupabaseData(data);
 }
 
-Future<void> _hideContactFromActiveWork(Contact contact, String note) async {
-  await _removeSameDayScheduledMeetingFromStatsIfNeeded(contact);
-  final archivedAt = DateTime.now().toIso8601String();
-  await _supabase
-      .from('contacts')
-      .update({'archived_at': archivedAt})
-      .eq('id', contact.id);
-  await _logContactEvent(
-    contact: contact,
-    eventType: 'contact_hidden',
-    eventNote: note,
-    metadata: {'archived_at': archivedAt},
-  );
-}
-
-Future<void> _removeSameDayScheduledMeetingFromStatsIfNeeded(
-  Contact contact,
-) async {
-  if (!_isMeetingStatus(contact.status)) return;
-
-  final today = DateTime.now();
-  final todayOnly = DateTime(today.year, today.month, today.day);
-  try {
-    final scheduledEvents = await _supabase
-        .from('contact_events')
-        .select('created_at')
-        .eq('contact_id', contact.id)
-        .inFilter('event_type', ['meeting_scheduled', 'meeting_rescheduled'])
-        .order('created_at', ascending: false)
-        .limit(1);
-    if (scheduledEvents.isEmpty) return;
-    final createdAt = DateTime.tryParse(
-      scheduledEvents.first['created_at']?.toString() ?? '',
-    )?.toLocal();
-    if (createdAt == null) return;
-    final createdDay = DateTime(createdAt.year, createdAt.month, createdAt.day);
-    if (!createdDay.isAtSameMomentAs(todayOnly)) return;
-
-    await _setContactStatsCounting(contact: contact, countInStats: false);
-    _statsRefreshNotifier.value++;
-  } catch (_) {}
-}
-
 Future<List<Contact>> _fetchActiveContacts() async {
   final data = await _supabase
       .from('contacts')
@@ -950,20 +907,6 @@ int _contactQualityStarsFromRaw(String rawQuality) {
 String? _contactQualityRawFromStars(int stars) {
   final safeStars = stars.clamp(0, _maxContactQualityStars);
   return safeStars == 0 ? null : 'stars_$safeStars';
-}
-
-int _compareContactsByFavorite(Contact a, Contact b) {
-  final qualityCompare = _contactQualityStarsFromRaw(
-    b.contactQuality,
-  ).compareTo(_contactQualityStarsFromRaw(a.contactQuality));
-  if (qualityCompare != 0) return qualityCompare;
-
-  final createdCompare = (b.createdAt ?? DateTime(1900)).compareTo(
-    a.createdAt ?? DateTime(1900),
-  );
-  if (createdCompare != 0) return createdCompare;
-
-  return a.contactName.toLowerCase().compareTo(b.contactName.toLowerCase());
 }
 
 Future<void> _loadCustomContactStatuses() async {
@@ -1286,18 +1229,6 @@ bool _isSameDay(DateTime first, DateTime second) {
       first.day == second.day;
 }
 
-String _initials(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty);
-  final letters = parts
-      .take(2)
-      .map((part) => part.characters.first.toUpperCase());
-  final result = letters.join();
-  return result.isEmpty ? '?' : result;
-}
-
 String _userDisplayName(User? user) {
   final metadata = user?.userMetadata ?? <String, dynamic>{};
   final name =
@@ -1311,15 +1242,6 @@ String _userDisplayName(User? user) {
   if (localPart.isEmpty) return 'Agent';
 
   return localPart.replaceAll(RegExp(r'[._-]+'), ' ');
-}
-
-String _userInitials(User? user) {
-  final displayName = _userDisplayName(user);
-  final initials = _initials(displayName);
-  if (initials != '?') return initials;
-
-  final email = user?.email ?? '';
-  return email.isEmpty ? 'A' : email.characters.first.toUpperCase();
 }
 
 Future<void> _callPhone(BuildContext context, String phone) async {
@@ -1356,15 +1278,6 @@ Future<File> _businessCardLocalFile() async {
 
 String _fileNameFromPath(String path) {
   return path.split(RegExp(r'[/\\]')).last;
-}
-
-Future<String> _businessCardDisplayName(String path) async {
-  final preferences = await _sharedPreferences();
-  final savedName = preferences
-      .getString(_businessCardFileNamePreferenceKey)
-      ?.trim();
-  if (savedName != null && savedName.isNotEmpty) return savedName;
-  return _fileNameFromPath(path);
 }
 
 Future<String?> _loadBusinessCardPath() async {

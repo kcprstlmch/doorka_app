@@ -484,8 +484,9 @@ class ContactCardsList extends StatelessWidget {
           regularRows +
           (signedContacts.isEmpty ? 0 : 1 + (signedContacts.length + 1) ~/ 2),
       itemBuilder: (context, row) {
-        if (row == regularRows)
+        if (row == regularRows) {
           return const _ContactDetailsSectionTitle('Spisani');
+        }
         final items = row < regularRows ? contacts : signedContacts;
         final first = (row < regularRows ? row : row - regularRows - 1) * 2;
         Widget card(Contact contact) => ContactInformationCard(
@@ -798,71 +799,21 @@ class _ReorderableContactTileList extends StatelessWidget {
   const _ReorderableContactTileList({
     required this.contacts,
     required this.itemBuilder,
-    this.columns = 1,
-    this.equalRowHeights = false,
   });
 
   final List<Contact> contacts;
   final Widget Function(Contact contact) itemBuilder;
-  final int columns;
-  final bool equalRowHeights;
 
   @override
   Widget build(BuildContext context) {
     if (contacts.isEmpty) return const SizedBox.shrink();
 
-    if (equalRowHeights && columns == 2) {
-      return Table(
-        defaultColumnWidth: const FlexColumnWidth(),
-        columnWidths: const {1: FixedColumnWidth(8)},
-        defaultVerticalAlignment: TableCellVerticalAlignment.intrinsicHeight,
-        children: [
-          for (var i = 0; i < contacts.length; i += 2)
-            TableRow(
-              children: [
-                itemBuilder(contacts[i]),
-                const SizedBox.shrink(),
-                i + 1 < contacts.length
-                    ? itemBuilder(contacts[i + 1])
-                    : const SizedBox.shrink(),
-              ],
-            ),
-        ],
-      );
-    }
-
-    if (columns == 1) {
-      return Column(
-        children: [
-          for (final contact in contacts)
-            KeyedSubtree(
-              key: ValueKey('contact-${contact.id}'),
-              child: itemBuilder(contact),
-            ),
-        ],
-      );
-    }
-
     return Column(
       children: [
-        for (var start = 0; start < contacts.length; start += columns)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var column = 0; column < columns; column++) ...[
-                if (column > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: start + column < contacts.length
-                      ? KeyedSubtree(
-                          key: ValueKey(
-                            'contact-${contacts[start + column].id}',
-                          ),
-                          child: itemBuilder(contacts[start + column]),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ],
+        for (final contact in contacts)
+          KeyedSubtree(
+            key: ValueKey('contact-${contact.id}'),
+            child: itemBuilder(contact),
           ),
       ],
     );

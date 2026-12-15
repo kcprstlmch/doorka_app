@@ -43,8 +43,9 @@ int _meetingMinute(String value) {
       hour < 0 ||
       hour > 23 ||
       minute < 0 ||
-      minute > 59)
+      minute > 59) {
     return 24 * 60;
+  }
   return hour * 60 + minute;
 }
 
@@ -79,8 +80,9 @@ class DrivingRouteService {
 
   Future<DrivingRoute> calculate(List<LatLng> stops) async {
     if (!isConfigured) throw StateError('Routing service is not configured');
-    if (stops.length < 2)
+    if (stops.length < 2) {
       throw ArgumentError('At least two points are required');
+    }
     final base = Uri.parse(endpoint.trim());
     if (base.scheme != 'https' ||
         base.host.isEmpty ||
@@ -102,8 +104,9 @@ class DrivingRouteService {
       },
     );
     final response = await client.get(uri).timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const FormatException('Routing failed');
+    }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     final routes = data['routes'];
     if (data['code'] != 'Ok' || routes is! List || routes.isEmpty) {

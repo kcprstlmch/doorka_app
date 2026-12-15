@@ -141,9 +141,7 @@ final ValueNotifier<int> _authRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _displayNameRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<String?> _displayNameOverrideNotifier =
     ValueNotifier<String?>(null);
-final ValueNotifier<int> _contactWorkModeRefreshNotifier = ValueNotifier<int>(
-  0,
-);
+
 final ValueNotifier<int> _unprocessedMeetingsNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _statsRefreshNotifier = ValueNotifier<int>(0);
 final ValueNotifier<int> _contactsRefreshNotifier = ValueNotifier<int>(0);
@@ -165,7 +163,7 @@ final ValueNotifier<List<ContactStatus>> _customContactStatusesNotifier =
     ValueNotifier<List<ContactStatus>>([]);
 const _avatarPathPreferenceKey = 'doorka.avatar_path';
 const _displayNamePreferenceKey = 'doorka.display_name';
-const _contactWorkModePreferenceKey = 'doorka.contact_work_mode';
+
 const _weeklyScheduledGoalPreferenceKey = 'doorka.weekly_scheduled_goal';
 const _weeklyCompletedGoalPreferenceKey = 'doorka.weekly_completed_goal';
 const _weeklySignedGoalPreferenceKey = 'doorka.weekly_signed_goal';

@@ -25,7 +25,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://test.supabase.co',
-      anonKey: 'test-key',
+      publishableKey: 'test-key',
       authOptions: const FlutterAuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((request) async {
         requests.add(request);
@@ -180,13 +180,13 @@ void main() {
   );
 
   testWidgets(
-    'settings menu is flat with sentence-case labels and one-pixel separators',
+    'settings categories have flat centered text and stable tap targets',
     (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: AccountPage())),
       );
       await tester.pumpAndSettle();
-      final tile = find.byKey(const ValueKey('settings-category-Kontakty'));
+      final tile = find.byKey(const ValueKey('settings-category-Konto'));
       await tester.ensureVisible(tile);
       await tester.pumpAndSettle();
       final size = tester.getSize(tile);
@@ -198,25 +198,12 @@ void main() {
         find.descendant(of: tile, matching: find.byType(AnimatedContainer)),
         findsNothing,
       );
-      final divider = tester.widget<Divider>(
-        find.descendant(of: tile, matching: find.byType(Divider)),
+      final label = tester.widget<Text>(
+        find.descendant(of: tile, matching: find.text('Konto')),
       );
-      expect(divider.thickness, 1);
-      expect(divider.height, 1);
-      final leading = find.descendant(
-        of: tile,
-        matching: find.byIcon(Icons.groups),
-      );
-      final trailing = find.descendant(
-        of: tile,
-        matching: find.byIcon(Icons.chevron_right),
-      );
-      expect(tester.widget<Icon>(leading).size, 18);
-      expect(
-        tester.widget<Icon>(leading).color,
-        tester.widget<Text>(find.text('Kontakty')).style!.color,
-      );
-      expect(tester.widget<Icon>(trailing).size, 18);
+      expect(label.textAlign, TextAlign.center);
+      expect(find.descendant(of: tile, matching: find.byType(Divider)), findsNothing);
+      expect(find.descendant(of: tile, matching: find.byType(Icon)), findsNothing);
       final position = tester.getTopLeft(tile);
       final gesture = await tester.startGesture(tester.getCenter(tile));
       await tester.pump(const Duration(milliseconds: 180));
@@ -327,14 +314,16 @@ void main() {
       await tester.pumpAndSettle();
       final search = find.byWidgetPredicate(
         (widget) =>
-            widget is TextField && widget.decoration?.hintText == 'Wyszukaj',
+            widget is TextField && widget.decoration?.hintText == 'Kliknij sekcję, aby wyszukać',
       );
       final panel = find.byKey(const ValueKey('field-session-panel'));
       expect(tester.getSize(panel).height, tester.getSize(search).height);
-      final start = tester.widget<OutlinedButton>(
-        find.widgetWithText(OutlinedButton, 'START'),
+      final start = tester.widget<IconButton>(
+        find.descendant(of: panel, matching: find.widgetWithIcon(IconButton, Icons.play_circle_fill)),
       );
-      expect(start.style!.side!.resolve({}), BorderSide.none);
+      expect(start.tooltip, 'Start');
+      expect(start.onPressed, isNotNull);
+      expect(start.style?.side?.resolve({}) ?? BorderSide.none, BorderSide.none);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

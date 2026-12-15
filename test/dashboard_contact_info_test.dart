@@ -37,11 +37,11 @@ void main() {
       )),
     ));
     await tester.pumpAndSettle();
-    final prompt = find.text('Oznacz kontakt jako ważny, aby go wyświetlić');
+    final prompt = find.text('Dodaj kontakt do ulubionych, aby go wyświetlić');
     expect(prompt, findsOneWidget);
     expect(tester.widget<Text>(prompt).style!.fontSize, 12);
     expect(tester.widget<Text>(prompt).style!.fontWeight, FontWeight.w300);
-    expect(tester.widget<Icon>(find.byIcon(Icons.priority_high)).size, 22);
+    expect(tester.widget<Icon>(find.byIcon(Icons.star)).size, 22);
     expect(tester.takeException(), isNull);
   });
 

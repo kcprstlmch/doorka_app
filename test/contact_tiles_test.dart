@@ -17,7 +17,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://test.supabase.co',
-      anonKey: 'test-key',
+      publishableKey: 'test-key',
       authOptions: const FlutterAuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient(
         (request) async => http.Response(
@@ -255,30 +255,29 @@ void main() {
     expect(find.byType(ContactDetailsSheet), findsNothing);
     expect(find.text('Szczegóły umówionego spotkania'), findsOneWidget);
     expect(find.text('Spisana umowa'), findsOneWidget);
-    expect(find.text('Zamknij spotkanie'), findsOneWidget);
+    expect(find.text('Podsumuj spotkanie'), findsOneWidget);
     expect(find.textContaining('14:30'), findsWidgets);
 
-    await tester.tap(find.text('Zamknij spotkanie'));
+    await tester.tap(find.text('Podsumuj spotkanie'));
     await tester.pumpAndSettle();
-    expect(find.text('Powód braku sprzedaży'), findsOneWidget);
-    for (final outcome in [
-      'BZK (brak zdolności kredytowej)',
-      'BMM (brak możliwości montażowych)',
-      'BSS',
+    for (final question in [
+      'Czy spotkanie się odbyło?',
+      'Czy to było spotkanie sprzedażowe?',
+      'Czy na spotkaniu był komplet osób decyzyjnych?',
     ]) {
-      expect(find.text(outcome), findsOneWidget);
+      expect(find.text(question), findsOneWidget);
+      await tester.tap(find.text('Tak'));
+      await tester.pumpAndSettle();
     }
+    expect(find.text('Miałeś wpływ na wynik spotkania?'), findsOneWidget);
+    await tester.tap(find.text('Nie'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nie miałem wpływu'), findsOneWidget);
+    expect(find.text('BZK (brak zdolności kredytowej)'), findsOneWidget);
     await tester.tap(find.text('Nie teraz'));
     await tester.pumpAndSettle();
-    expect(find.text('Dlaczego nie teraz?'), findsOneWidget);
-    for (final outcome in ['Finanse', 'Zdrowie', 'Nieznany', 'Inne']) {
-      expect(find.text(outcome), findsOneWidget);
-    }
-    await tester.tap(find.text('Inne'));
-    await tester.pumpAndSettle();
-    expect(find.text('Podaj powód'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Inny powód testowy');
-    expect(find.text('Zapisz powód'), findsOneWidget);
+    expect(find.text('Sytuacja finansowa u klienta'), findsOneWidget);
+    await tester.tap(find.byTooltip('Wróć'));
     await tester.pumpAndSettle();
   });
 

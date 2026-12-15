@@ -791,19 +791,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: FutureBuilder<List<Contact>>(
                   future: contacts,
                   builder: (context, snapshot) {
-                    if (snapshot.hasError)
+                    if (snapshot.hasError) {
                       return const Center(
                         child: Text('Nie udało się pobrać kontaktów.'),
                       );
-                    if (!snapshot.hasData)
+                    }
+                    if (!snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
+                    }
                     final items = snapshot.data!
                         .where((item) => !_isMeetingStatus(item.status))
                         .toList();
-                    if (items.isEmpty)
+                    if (items.isEmpty) {
                       return const Center(
                         child: Text('Brak kontaktów do zaplanowania.'),
                       );
+                    }
                     return ListView(
                       children: [
                         for (final contact in items)

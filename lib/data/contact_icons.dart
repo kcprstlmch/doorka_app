@@ -315,16 +315,6 @@ Future<void> _ensureContactIcons(List<Contact> contacts) async {
   }
 }
 
-Future<ContactAppearance?> _showContactIconPicker(
-  BuildContext context,
-  ContactAppearance initial,
-) => showModalBottomSheet<ContactAppearance>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (_) => ContactIconPicker(initial: initial),
-);
-
 class ContactIconPicker extends StatefulWidget {
   const ContactIconPicker({super.key, required this.initial});
   final ContactAppearance initial;
@@ -501,20 +491,5 @@ class _ContactIconPickerState extends State<ContactIconPicker> {
             : null,
       ),
     ),
-  );
-}
-
-class _ContactAppearanceButton extends StatelessWidget {
-  const _ContactAppearanceButton({
-    required this.appearance,
-    required this.onPressed,
-  });
-  final ContactAppearance appearance;
-  final VoidCallback? onPressed;
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Zmień ikonę kontaktu',
-    onPressed: onPressed,
-    icon: Icon(appearance.option.icon, color: appearance.color),
   );
 }

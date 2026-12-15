@@ -27,7 +27,7 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _isCalendarConfigured = false;
   final Map<int, _CalendarDayKind> _currentMonthDayKinds = {};
   _DashboardLayout _layout = _DashboardLayout();
-  bool _savingCollapse = false;
+
   String _dashboardSearch = '';
 
   bool contactMatchesSearch(Contact contact, String query) {
@@ -39,34 +39,6 @@ class _DashboardPageState extends State<DashboardPage> {
     return text.contains(normalized) ||
         (digits.isNotEmpty &&
             contact.phone.replaceAll(RegExp(r'\D'), '').contains(digits));
-  }
-
-  Future<void> _toggleSection(String id) async {
-    if (_savingCollapse) return;
-    final previous = _layout;
-    final key = _dashboardLayoutKey();
-    final collapsed = Set<String>.of(previous.collapsed);
-    if (!collapsed.remove(id)) collapsed.add(id);
-    final next = _DashboardLayout(
-      order: List.of(previous.order),
-      hidden: Set.of(previous.hidden),
-      collapsed: collapsed,
-    );
-    setState(() {
-      _layout = next;
-      _savingCollapse = true;
-    });
-    try {
-      await _saveDashboardLayout(key, next);
-    } catch (_) {
-      if (!mounted || key != _dashboardLayoutKey()) return;
-      setState(() => _layout = previous);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nie udało się zapisać układu.')),
-      );
-    } finally {
-      if (mounted) setState(() => _savingCollapse = false);
-    }
   }
 
   Future<void> _loadLayout() async {
@@ -712,14 +684,12 @@ class _FieldSessionButton extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onPressed,
-    this.showBorder = true,
   });
 
   final String label;
   final IconData icon;
   final Color color;
   final VoidCallback onPressed;
-  final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -732,7 +702,7 @@ class _FieldSessionButton extends StatelessWidget {
       ),
       style: OutlinedButton.styleFrom(
         foregroundColor: color,
-        side: showBorder ? BorderSide(color: color) : BorderSide.none,
+        side: BorderSide(color: color),
         padding: EdgeInsets.symmetric(
           horizontal: DashboardFlatSection.of(context) ? 0 : 10,
           vertical: 8,
@@ -890,24 +860,6 @@ class _DashboardBodyPadding extends StatelessWidget {
         horizontal: DashboardFlatSection.of(context) ? 0 : 20,
       ),
       child: child,
-    );
-  }
-}
-
-class _DashboardSectionTitle extends StatelessWidget {
-  const _DashboardSectionTitle(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: TextStyle(
-        color: context.appColors.textPrimary,
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
-      ),
     );
   }
 }
@@ -1241,65 +1193,6 @@ class _DashboardPulseMini extends StatelessWidget {
   }
 }
 
-class _DashboardList extends StatelessWidget {
-  const _DashboardList({
-    required this.title,
-    required this.emptyText,
-    required this.contacts,
-    required this.onDelete,
-    this.onContactChanged,
-    this.leadingIcon,
-  });
-
-  final String title;
-  final String emptyText;
-  final List<Contact> contacts;
-  final Future<void> Function(Contact) onDelete;
-  final ValueChanged<Contact>? onContactChanged;
-  final IconData? leadingIcon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (contacts.isEmpty)
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: DashboardFlatSection.of(context) ? 12 : 0,
-              vertical: DashboardFlatSection.of(context) ? 10 : 0,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: Text(
-                emptyText,
-                style: TextStyle(color: context.appColors.textSecondary),
-              ),
-            ),
-          )
-        else
-          for (var index = 0; index < contacts.length; index++) ...[
-            if (index > 0)
-              if (DashboardFlatSection.of(context))
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: context.appColors.borderStrong,
-                )
-              else
-                const SizedBox(height: 10),
-            _RecentContactTile(
-              contact: contacts[index],
-              onDelete: () => onDelete(contacts[index]),
-              onContactChanged: onContactChanged,
-              canDelete: true,
-            ),
-          ],
-      ],
-    );
-  }
-}
-
 class _RecentContactTile extends StatefulWidget {
   const _RecentContactTile({
     required this.contact,
@@ -1619,13 +1512,11 @@ class _DashboardInfoIcon extends StatefulWidget {
     required this.label,
     required this.value,
     this.alignment = Alignment.center,
-    this.iconSize = 22,
   });
   final IconData icon;
   final String label;
   final String value;
   final Alignment alignment;
-  final double iconSize;
 
   @override
   State<_DashboardInfoIcon> createState() => _DashboardInfoIconState();
@@ -1714,15 +1605,15 @@ class _DashboardInfoIconState extends State<_DashboardInfoIcon> {
             height: 28,
             child: OverflowBox(
               alignment: widget.alignment,
-              minWidth: widget.iconSize,
-              maxWidth: widget.iconSize,
-              minHeight: widget.iconSize,
-              maxHeight: widget.iconSize,
+              minWidth: 22.0,
+              maxWidth: 22.0,
+              minHeight: 22.0,
+              maxHeight: 22.0,
               child: Transform.flip(
                 flipX: widget.icon == Icons.phone_outlined,
                 child: Icon(
                   widget.icon,
-                  size: widget.iconSize,
+                  size: 22.0,
                   color: widget.icon == Icons.location_on_outlined
                       ? context.appColors.warning
                       : widget.icon == Icons.phone_outlined

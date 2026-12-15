@@ -449,81 +449,6 @@ class _AccountPageState extends State<AccountPage> {
     await preferences.setString(_displayNamePreferenceKey, nickname);
   }
 
-  Future<String> _loadContactWorkMode(String metadataMode) async {
-    if (metadataMode.isNotEmpty) return metadataMode;
-    final preferences = await _sharedPreferences();
-    return preferences.getString(_contactWorkModePreferenceKey) ??
-        'Praca w terenie';
-  }
-
-  void _editContactWorkMode(String currentMode) {
-    var selectedMode = currentMode == 'Praca na kontaktach'
-        ? 'Praca na kontaktach'
-        : 'Praca w terenie';
-    showDialog<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Rodzaj pracy'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SettingsChoiceOption(
-                title: 'Praca w terenie',
-                selected: selectedMode == 'Praca w terenie',
-                onTap: () =>
-                    setDialogState(() => selectedMode = 'Praca w terenie'),
-              ),
-              const SizedBox(height: 8),
-              _SettingsChoiceOption(
-                title: 'Praca na kontaktach',
-                selected: selectedMode == 'Praca na kontaktach',
-                onTap: () =>
-                    setDialogState(() => selectedMode = 'Praca na kontaktach'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Anuluj'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                _applyContactWorkMode(selectedMode);
-              },
-              child: const Text('Zapisz'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _applyContactWorkMode(String mode) async {
-    final preferences = await _sharedPreferences();
-    await preferences.setString(_contactWorkModePreferenceKey, mode);
-    _contactWorkModeRefreshNotifier.value++;
-    setState(() {});
-    if (mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('Zapisano rodzaj pracy.')));
-    }
-
-    final user = _supabase.auth.currentUser;
-    if (user == null) return;
-    try {
-      await _supabase.auth.updateUser(
-        UserAttributes(
-          data: {...?user.userMetadata, 'doorka_contact_work_mode': mode},
-        ),
-      );
-      _authRefreshNotifier.value++;
-    } catch (_) {}
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = _supabase.auth.currentUser;
@@ -562,7 +487,7 @@ class _AccountPageState extends State<AccountPage> {
         ? 'PRO-NETWORK'
         : 'Brak';
 
-    if (widget.profileOnly)
+    if (widget.profileOnly) {
       return _AccountHeader(
         name: name,
         description: profileDescription,
@@ -619,6 +544,7 @@ class _AccountPageState extends State<AccountPage> {
           ],
         ),
       );
+    }
 
     return Stack(
       children: [
@@ -809,8 +735,9 @@ class _BusinessCardSettingsPageState extends State<_BusinessCardSettingsPage> {
     } on _BusinessCardUploadException catch (error) {
       if (mounted) setState(() => _message = error.message);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _message = 'Nie udało się zapisać wizytówki.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2304,50 +2231,6 @@ class _SettingsDetailPage extends StatelessWidget {
                   ),
                 ],
         ),
-      ),
-    );
-  }
-}
-
-class _GoalPreviewTile extends StatelessWidget {
-  const _GoalPreviewTile({required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 82,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: context.appColors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: context.appColors.border),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: context.appColors.textPrimary,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: context.appColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -3978,9 +3861,6 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
     }
   }
 
-  Future<void> _showArchivedContactHistory(Contact contact) async {
-    await showContactDetailsSheet(context, contact, allowMeetingActions: false);
-  }
 }
 
 class _ArchiveContactTile extends StatelessWidget {
@@ -4330,98 +4210,6 @@ class _UnprocessedMeetingsListState extends State<_UnprocessedMeetingsList> {
           ],
         );
       },
-    );
-  }
-}
-
-class _ExpandableSettingsSection extends StatelessWidget {
-  const _ExpandableSettingsSection({
-    required this.title,
-    required this.text,
-    required this.icon,
-    required this.isExpanded,
-    required this.onTap,
-    required this.children,
-  });
-
-  final String title;
-  final String text;
-  final IconData icon;
-  final bool isExpanded;
-  final VoidCallback onTap;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: context.appColors.surface,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            border: Border.all(color: context.appColors.borderStrong),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(icon, color: context.appColors.brand, size: appIconSize),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: TextStyle(
-                            color: context.appColors.textPrimary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          text,
-                          style: TextStyle(
-                            color: context.appColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
-                    color: context.appColors.textSecondary,
-                  ),
-                ],
-              ),
-              AnimatedCrossFade(
-                firstChild: const SizedBox.shrink(),
-                secondChild: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children,
-                  ),
-                ),
-                crossFadeState: isExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                duration: const Duration(milliseconds: 180),
-                sizeCurve: Curves.easeOutCubic,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -5302,181 +5090,6 @@ String _mergeContactNote(String currentNote, String addition) {
   return '$trimmed\n$addition';
 }
 
-class _SettingsInfoCard extends StatelessWidget {
-  const _SettingsInfoCard({
-    required this.icon,
-    required this.title,
-    required this.text,
-  });
-
-  final IconData icon;
-  final String title;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: appPixelPanelDecoration(context),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: context.appColors.brand, size: appIconSize),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: context.appColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  text,
-                  style: TextStyle(color: context.appColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UnprocessedMeetingTile extends StatelessWidget {
-  const _UnprocessedMeetingTile({
-    required this.contact,
-    required this.onChanged,
-  });
-
-  final Contact contact;
-  final VoidCallback onChanged;
-
-  String get _dateText {
-    if (contact.contactDate == null) return 'Bez daty';
-    return '${_shortDate(contact.contactDate!)} | ${_weekdayNameFull(contact.contactDate!)}';
-  }
-
-  String get _timeText {
-    if (contact.contactTime.length >= 5) {
-      return contact.contactTime.substring(0, 5);
-    }
-    return contact.contactTime.isEmpty ? '--:--' : contact.contactTime;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final status = _statusByValue(contact.status);
-    final note = contact.note.trim();
-
-    return Material(
-      color: context.appColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: BorderSide(color: context.appColors.borderStrong),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () async {
-          final updatedContact = await showContactDetailsSheet(
-            context,
-            contact,
-          );
-          if (updatedContact != null &&
-              (updatedContact.status != contact.status ||
-                  updatedContact.contactStatus != contact.contactStatus)) {
-            await _hideContactFromActiveWork(
-              updatedContact,
-              'Kontakt przerobiony z poziomu historii.',
-            );
-            _statsRefreshNotifier.value++;
-          }
-          onChanged();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: status.color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: status.color.withValues(alpha: 0.24),
-                      ),
-                    ),
-                    child: Text(
-                      _timeText,
-                      style: TextStyle(
-                        color: status.color,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      contact.contactName.isEmpty
-                          ? 'Bez nazwy'
-                          : contact.contactName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.appColors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.chevron_right, color: status.color),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '$_dateText · ${status.label}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: context.appColors.textSecondary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-              ),
-              if (note.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Divider(height: 1, color: context.appColors.border),
-                const SizedBox(height: 6),
-                Text(
-                  note,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.appColors.textSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     required this.icon,
@@ -5527,63 +5140,6 @@ class _SettingsRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: row,
-    );
-  }
-}
-
-class _SettingsChoiceOption extends StatelessWidget {
-  const _SettingsChoiceOption({
-    required this.title,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(appRadius),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? context.appColors.brandSoft
-              : context.appColors.surfaceSoft,
-          borderRadius: BorderRadius.circular(appRadius),
-          border: Border.all(
-            color: selected
-                ? context.appColors.brand
-                : context.appColors.borderStrong,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: selected
-                  ? context.appColors.brand
-                  : context.appColors.textSecondary,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: context.appColors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

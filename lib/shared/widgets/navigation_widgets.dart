@@ -26,6 +26,7 @@ class _DoorkaLogo extends StatelessWidget {
 
 class BottomNavBar extends StatefulWidget {
   const BottomNavBar({
+    super.key,
     required this.currentIndex,
     required this.onDestinationSelected,
     required this.onAddContact,
@@ -41,8 +42,7 @@ class BottomNavBar extends StatefulWidget {
 
 class _BottomNavBarState extends State<BottomNavBar> {
   OverlayEntry? _quickOverlay;
-  QuickAction? _highlighted;
-  final Map<QuickAction, Rect> _quickTargets = {};
+
   @override
   void dispose() {
     _closeQuickActions();
@@ -52,107 +52,6 @@ class _BottomNavBarState extends State<BottomNavBar> {
   void _closeQuickActions() {
     _quickOverlay?.remove();
     _quickOverlay = null;
-    _highlighted = null;
-  }
-
-  void _openQuickActions(LongPressStartDetails details) {
-    if (widget.onQuickAction == null) return;
-    _closeQuickActions();
-    FocusManager.instance.primaryFocus?.unfocus();
-    final overlay = Overlay.of(context);
-    final box = overlay.context.findRenderObject()! as RenderBox;
-    final origin = box.globalToLocal(details.globalPosition);
-    const offsets = [
-      Offset(-125, -70),
-      Offset(-50, -160),
-      Offset(50, -160),
-      Offset(125, -70),
-    ];
-    _quickTargets.clear();
-    final safeTop = MediaQuery.paddingOf(context).top + 8;
-    for (var i = 0; i < QuickAction.values.length; i++) {
-      final center = origin + offsets[i];
-      _quickTargets[QuickAction.values[i]] = Rect.fromLTWH(
-        (center.dx - 46).clamp(8.0, box.size.width - 100),
-        (center.dy - 42).clamp(safeTop, box.size.height - 92),
-        92,
-        84,
-      );
-    }
-    _quickOverlay = OverlayEntry(
-      builder: (context) => Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: _closeQuickActions,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.12)),
-            ),
-          ),
-          for (final action in QuickAction.values)
-            Positioned.fromRect(
-              rect: _quickTargets[action]!,
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                clipBehavior: Clip.antiAlias,
-                child: Ink(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomLeft,
-                      end: Alignment.topRight,
-                      colors: [
-                        const Color(0xFF183D27).withValues(
-                          alpha: _highlighted == action ? 0.55 : 0.25,
-                        ),
-                        const Color(
-                          0xFF183D27,
-                        ).withValues(alpha: _highlighted == action ? 1 : 0.9),
-                      ],
-                    ),
-                    border: _highlighted == action
-                        ? Border.all(color: Colors.white.withValues(alpha: 0.7))
-                        : null,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Semantics(
-                    label: action.label,
-                    button: true,
-                    selected: _highlighted == action,
-                    child: InkWell(
-                      key: ValueKey('quick-action-${action.name}'),
-                      onTap: () => _runQuickAction(action),
-                      child: Center(
-                        child: Icon(action.icon, size: 32, color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    overlay.insert(_quickOverlay!);
-    HapticFeedback.selectionClick();
-  }
-
-  void _moveQuickAction(LongPressMoveUpdateDetails details) {
-    if (_quickOverlay == null) return;
-    final box = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final point = box.globalToLocal(details.globalPosition);
-    QuickAction? selected;
-    for (final entry in _quickTargets.entries) {
-      if (entry.value.contains(point)) selected = entry.key;
-    }
-    if (selected == _highlighted) return;
-    _highlighted = selected;
-    _quickOverlay?.markNeedsBuild();
-    if (selected != null) HapticFeedback.selectionClick();
-  }
-
-  void _runQuickAction(QuickAction? action) {
-    _closeQuickActions();
-    if (action != null) widget.onQuickAction?.call(action);
   }
 
   @override
@@ -473,29 +372,6 @@ class _BottomNavButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _AvatarImage extends StatelessWidget {
-  const _AvatarImage({required this.path});
-  final String path;
-  @override
-  Widget build(BuildContext context) {
-    if (kIsWeb)
-      return Image.network(
-        path,
-        width: double.infinity,
-        height: double.infinity,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-      );
-    return Image.file(
-      File(path),
-      width: double.infinity,
-      height: double.infinity,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
     );
   }
 }

@@ -131,292 +131,22 @@ class ContactTile extends StatefulWidget {
   State<ContactTile> createState() => _ContactTileState();
 }
 
-class _ContactSortBar extends StatelessWidget {
-  const _ContactSortBar({
-    required this.selectedMode,
-    required this.contactCount,
-    required this.onChanged,
-    required this.columns,
-    required this.onColumnsChanged,
-  });
-
-  final String selectedMode;
-  final int contactCount;
-  final ValueChanged<String> onChanged;
-  final int columns;
-  final ValueChanged<int> onColumnsChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: _ContactSortDropdown(
-              selectedMode: selectedMode,
-              onChanged: onChanged,
-            ),
-          ),
-          const SizedBox(width: 8),
-          _ContactCountBadge(count: contactCount),
-          const SizedBox(width: 8),
-          _ContactLayoutTile(columns: columns, onChanged: onColumnsChanged),
-        ],
-      ),
-    );
-  }
-}
-
-class _ContactLayoutTile extends StatelessWidget {
-  const _ContactLayoutTile({required this.columns, required this.onChanged});
-
-  final int columns;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: context.appColors.surfaceSoft,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: context.appColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final value in [1, 2, 3])
-            InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () => onChanged(value),
-              child: Container(
-                width: 25,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: columns == value
-                      ? context.appColors.brandSoft
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  value.toString(),
-                  style: TextStyle(
-                    color: columns == value
-                        ? context.appColors.brand
-                        : context.appColors.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ContactCountBadge extends StatelessWidget {
-  const _ContactCountBadge({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
-      decoration: BoxDecoration(
-        color: context.appColors.surfaceSoft,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: context.appColors.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Zebrane kontakty',
-            style: TextStyle(
-              color: context.appColors.textSecondary,
-              fontSize: 9,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            count.toString(),
-            style: TextStyle(
-              color: context.appColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              height: 1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ContactSortDropdown extends StatelessWidget {
-  const _ContactSortDropdown({
-    required this.selectedMode,
-    required this.onChanged,
-  });
-
-  final String selectedMode;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<ContactStatus>>(
-      valueListenable: _customContactStatusesNotifier,
-      builder: (context, _, child) {
-        final contactTypeItems = _statusesForStage('contact_type')
-            .map(
-              (type) => DropdownMenuItem<String>(
-                value: 'type:${type.value}',
-                child: _ContactSortDropdownLabel(
-                  icon: Icons.label_outline,
-                  label: type.label,
-                ),
-              ),
-            )
-            .toList();
-        final availableModes = {
-          'latest',
-          'quality',
-          'important',
-          for (final item in contactTypeItems) item.value!,
-        };
-        final safeMode = availableModes.contains(selectedMode)
-            ? selectedMode
-            : 'latest';
-
-        return Material(
-          color: context.appColors.surfaceSoft,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            height: 34,
-            constraints: const BoxConstraints(minWidth: 0),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: context.appColors.border),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: safeMode,
-                isDense: true,
-                isExpanded: true,
-                icon: Icon(
-                  Icons.keyboard_arrow_down,
-                  size: appIconSize,
-                  color: context.appColors.textSecondary,
-                ),
-                dropdownColor: context.appColors.surfaceSoft,
-                borderRadius: BorderRadius.circular(8),
-                onChanged: (value) {
-                  if (value == null) return;
-                  onChanged(value);
-                },
-                items: [
-                  const DropdownMenuItem<String>(
-                    value: 'latest',
-                    child: _ContactSortDropdownLabel(
-                      icon: Icons.schedule_outlined,
-                      label: 'Najnowsze',
-                    ),
-                  ),
-                  const DropdownMenuItem<String>(
-                    value: 'oldest',
-                    child: _ContactSortDropdownLabel(
-                      icon: Icons.schedule_outlined,
-                      label: 'Najstarsze',
-                    ),
-                  ),
-                  const DropdownMenuItem<String>(
-                    value: 'quality',
-                    child: _ContactSortDropdownLabel(
-                      icon: Icons.star_rounded,
-                      label: 'Jakość',
-                    ),
-                  ),
-                  const DropdownMenuItem<String>(
-                    value: 'important',
-                    child: _ContactSortDropdownLabel(
-                      icon: Icons.star,
-                      label: 'Ulubione',
-                    ),
-                  ),
-                  ...contactTypeItems,
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ContactSortDropdownLabel extends StatelessWidget {
-  const _ContactSortDropdownLabel({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.max,
-      children: [
-        Icon(icon, size: appIconSize, color: context.appColors.textSecondary),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: context.appColors.textSecondary,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _ContactDetailsInfoRow extends StatelessWidget {
   const _ContactDetailsInfoRow({
     required this.label,
     required this.value,
-    this.controller,
-    this.onChanged,
-    this.keyboardType,
     this.child,
     this.icon,
     this.showDivider = true,
-    this.onTap,
     this.hideLeading = false,
     this.contentMinHeight,
   });
 
   final String label;
   final String value;
-  final TextEditingController? controller;
-  final ValueChanged<String>? onChanged;
-  final TextInputType? keyboardType;
   final Widget? child;
   final IconData? icon;
   final bool showDivider;
-  final VoidCallback? onTap;
   final bool hideLeading;
   final double? contentMinHeight;
 
@@ -428,29 +158,9 @@ class _ContactDetailsInfoRow extends StatelessWidget {
       fontWeight: FontWeight.w700,
       height: icon != null ? 1.3 : 1.25,
     );
-    final content =
-        child ??
-        (controller != null
-            ? TextField(
-                controller: controller,
-                keyboardType: keyboardType,
-                maxLines: keyboardType == TextInputType.phone ? 1 : null,
-                style: textStyle,
-                decoration: InputDecoration.collapsed(
-                  hintText: 'Brak',
-                  hintStyle: textStyle.copyWith(
-                    color: context.appColors.textSecondary,
-                  ),
-                ),
-                onChanged: onChanged,
-              )
-            : Text(
-                value.trim().isEmpty ? 'Brak' : value.trim(),
-                style: textStyle,
-              ));
+    final content = child ?? Text(value.trim().isEmpty ? 'Brak' : value.trim(), style: textStyle);
     if (icon != null) {
       return InkWell(
-        onTap: onTap,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1531,32 +1241,6 @@ class _ContactTileState extends State<ContactTile> {
     );
   }
 
-  Widget _meetingCardSeparator({required double top, required double bottom}) =>
-      Padding(
-        padding: EdgeInsets.only(top: top, bottom: bottom),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Center(
-            child: SizedBox(
-              width: (constraints.maxWidth + 20) * 0.6,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: List.generate(
-                  math.max(
-                    1,
-                    (((constraints.maxWidth + 20) * 0.6) / 7).floor(),
-                  ),
-                  (_) => SizedBox(
-                    width: 4,
-                    height: 1,
-                    child: ColoredBox(color: context.appColors.border),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
   String _meetingDateTimeText(Contact contact) {
     if (contact.contactDate == null) {
       return contact.contactTime.isEmpty ? 'Brak terminu' : contact.contactTime;
@@ -1594,53 +1278,6 @@ class _DialogTitleWithClose extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ContactQualityStars extends StatelessWidget {
-  const _ContactQualityStars({
-    required this.value,
-    this.onChanged,
-    this.size = appIconSize,
-    this.showEmptyStars = false,
-  });
-
-  final int value;
-  final ValueChanged<int>? onChanged;
-  final double size;
-  final bool showEmptyStars;
-
-  @override
-  Widget build(BuildContext context) {
-    final safeValue = value.clamp(0, _maxContactQualityStars);
-    final visibleStars = showEmptyStars ? _maxContactQualityStars : safeValue;
-    if (visibleStars == 0) return const SizedBox.shrink();
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        for (var index = 1; index <= visibleStars; index++)
-          InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: onChanged == null
-                ? null
-                : () => onChanged!(safeValue == index ? 0 : index),
-            child: Padding(
-              padding: EdgeInsets.zero,
-              child: Icon(
-                index <= safeValue
-                    ? Icons.star_rounded
-                    : Icons.star_border_rounded,
-                color: index <= safeValue
-                    ? const Color(0xFFF0B429)
-                    : context.appColors.textPrimary,
-                size: size,
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
@@ -1955,232 +1592,6 @@ Future<String?> _showContactTypesPicker(
   );
 }
 
-class _ContactTypeSelector extends StatelessWidget {
-  const _ContactTypeSelector({
-    required this.selectedValues,
-    required this.onToggle,
-    required this.onOpenSettings,
-    this.closeOnSelect = false,
-    this.compact = false,
-  });
-
-  final List<String> selectedValues;
-  final ValueChanged<ContactStatus> onToggle;
-  final VoidCallback onOpenSettings;
-  final bool closeOnSelect;
-  final bool compact;
-
-  void _showTypePicker(BuildContext context) {
-    var sheetSelectedValue = selectedValues.isEmpty
-        ? null
-        : selectedValues.first;
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      builder: (context) {
-        return ValueListenableBuilder<List<ContactStatus>>(
-          valueListenable: _customContactStatusesNotifier,
-          builder: (context, _, child) {
-            final categories = _contactProductCategories;
-
-            return StatefulBuilder(
-              builder: (context, setSheetState) {
-                return SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(context).height * 0.72,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Produkt',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Zamknij',
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          if (categories.isEmpty)
-                            Text(
-                              'Dodaj produkty w ustawieniach.',
-                              style: TextStyle(
-                                color: context.appColors.textSecondary,
-                              ),
-                            )
-                          else
-                            Flexible(
-                              child: ListView.separated(
-                                shrinkWrap: true,
-                                itemCount: categories.fold<int>(
-                                  0,
-                                  (count, category) =>
-                                      count + 1 + category.products.length,
-                                ),
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 8),
-                                itemBuilder: (context, index) {
-                                  var cursor = 0;
-                                  for (final category in categories) {
-                                    if (index == cursor) {
-                                      return _ContactProductCategoryHeader(
-                                        category: category,
-                                      );
-                                    }
-                                    cursor++;
-                                    final productIndex = index - cursor;
-                                    if (productIndex >= 0 &&
-                                        productIndex <
-                                            category.products.length) {
-                                      final type =
-                                          category.products[productIndex];
-                                      return _EditableContactTypeListTile(
-                                        type: type,
-                                        selected:
-                                            sheetSelectedValue == type.value,
-                                        onSelect: () {
-                                          setSheetState(() {
-                                            sheetSelectedValue =
-                                                sheetSelectedValue == type.value
-                                                ? null
-                                                : type.value;
-                                          });
-                                          onToggle(type);
-                                          if (closeOnSelect) {
-                                            Navigator.of(context).pop();
-                                          }
-                                        },
-                                      );
-                                    }
-                                    cursor += category.products.length;
-                                  }
-                                  final type = categories.first.products.first;
-                                  return _EditableContactTypeListTile(
-                                    type: type,
-                                    selected: sheetSelectedValue == type.value,
-                                    onSelect: () {
-                                      setSheetState(() {
-                                        sheetSelectedValue =
-                                            sheetSelectedValue == type.value
-                                            ? null
-                                            : type.value;
-                                      });
-                                      onToggle(type);
-                                      if (closeOnSelect) {
-                                        Navigator.of(context).pop();
-                                      }
-                                    },
-                                  );
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final types = _statusesForStage('contact_type');
-    final selectedTypes = [
-      for (final value in selectedValues)
-        for (final type in types)
-          if (type.value == value) type,
-    ];
-    final selectedTypeCount = selectedTypes.length;
-
-    if (compact) {
-      return InkWell(
-        onTap: () => _showTypePicker(context),
-        child: Text(
-          selectedTypes.isEmpty
-              ? 'Brak'
-              : selectedTypes.map((type) => type.label).join(', '),
-          style: TextStyle(
-            color: context.appColors.textPrimary,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            height: 1.3,
-          ),
-        ),
-      );
-    }
-
-    if (types.isEmpty) {
-      return Row(
-        children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: context.appColors.surfaceSoft,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: context.appColors.border),
-              ),
-              child: Text(
-                'Bez kategorii',
-                style: TextStyle(
-                  color: context.appColors.textSecondary,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ),
-          if (selectedTypeCount == 0) ...[
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () => _showTypePicker(context),
-              child: const Text('Wybierz produkt'),
-            ),
-          ],
-        ],
-      );
-    }
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final type in selectedTypes)
-          _ContactTypeChoice(
-            type: type,
-            selected: true,
-            onTap: () => _showTypePicker(context),
-            onLongPress: () => _showTypePicker(context),
-          ),
-        if (selectedTypeCount == 0)
-          TextButton(
-            onPressed: () => _showTypePicker(context),
-            child: const Text('Wybierz produkt'),
-          ),
-      ],
-    );
-  }
-}
-
 class _ContactProductCategoryHeader extends StatelessWidget {
   const _ContactProductCategoryHeader({
     required this.category,
@@ -2458,21 +1869,15 @@ class _ContactTypeChoice extends StatelessWidget {
   const _ContactTypeChoice({
     required this.type,
     required this.selected,
-    this.onTap,
-    this.onLongPress,
   });
 
   final ContactStatus type;
   final bool selected;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      onLongPress: onLongPress,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOutCubic,
@@ -2929,7 +2334,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
   DateTime? _contactFollowUpDate;
   bool _followUpAllDay = false;
   bool _countInStats = true;
-  bool _statsCountingLocked = false;
+
   bool _scheduleMeetingFromContact = false;
   bool _isHomeowner = false;
   bool _isEditingDetails = false;
@@ -2944,7 +2349,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
   bool _isSavingTasks = false;
   final _contactDetailsSectionKey = GlobalKey();
   final bool _isQualityExpanded = true;
-  final bool _legacyQualityLayoutEnabled = false;
+
   final bool _compactQualityLayoutEnabled = false;
   Contact? _latestSavedContact;
 
@@ -3106,7 +2511,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
       final countsInStats = _contactEventCountsInStats(event);
       setState(() {
         _countInStats = countsInStats;
-        _statsCountingLocked = countsInStats;
       });
     } catch (_) {}
   }
@@ -3259,7 +2663,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         _savedFollowUpType = _followUpType;
         _savedFollowUpDate = updatedContact.contactNotification;
         if (closeEditor) _isEditingDetails = false;
-        if (_countInStats) _statsCountingLocked = true;
       });
     } on PostgrestException catch (error) {
       if (!mounted) return;
@@ -3292,12 +2695,13 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
       if (!mounted) return;
       setState(() => _latestSavedContact = Contact.fromMap(row));
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Nie udało się zmienić oznaczenia kontaktu.'),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -3545,8 +2949,9 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
             .maybeSingle();
         if (updatedRow != null) break;
       }
-      if (updatedRow == null)
+      if (updatedRow == null) {
         throw StateError('Nie udało się zapisać załącznika. Spróbuj ponownie.');
+      }
       final updated = Contact.fromMap(Map<String, dynamic>.from(updatedRow));
       if (mounted) setState(() => _latestSavedContact = updated);
       _contactsRefreshNotifier.value++;
@@ -3605,18 +3010,20 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
           .select()
           .single();
       await _supabase.storage.from('contact-attachments').remove([path]);
-      if (mounted)
+      if (mounted) {
         setState(
           () => _latestSavedContact = Contact.fromMap(
             Map<String, dynamic>.from(updatedRow),
           ),
         );
+      }
       _contactsRefreshNotifier.value++;
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Nie udało się usunąć pliku: $error')),
         );
+      }
     } finally {
       if (mounted) setState(() => _isHandlingAttachment = false);
     }
@@ -3644,7 +3051,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     final directory = await getTemporaryDirectory();
     final file = File('${directory.path}/$name');
     await file.writeAsBytes(bytes, flush: true);
-    await Share.shareXFiles([XFile(file.path, mimeType: 'application/pdf')]);
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/pdf')]));
   }
 
   Future<void> _handleContactMenu(String action) async {
@@ -3826,12 +3233,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  Future<void> _changeContactQualityStars(int value) async {
-    if (!_isEditingDetails) return;
-    final safeValue = value.clamp(0, _maxContactQualityStars);
-    setState(() => _contactQualityStars = safeValue);
   }
 
   void _changeScheduleMeetingFromContact(bool value) {
@@ -4119,35 +3520,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     );
     if (picked == null) return;
     setState(() => _contactTime = picked);
-  }
-
-  Future<void> _toggleContactType(ContactStatus type) async {
-    if (_isSaving) return;
-    final nextTypes = [..._contactTypes];
-    if (nextTypes.contains(type.value)) {
-      nextTypes.remove(type.value);
-    } else {
-      nextTypes.add(type.value);
-    }
-    if (_stageForContactStatus(_status) == 'meeting') {
-      if (_isEditingDetails) {
-        setState(() => _contactTypes = nextTypes);
-        _queueContactDetailsAutosave();
-      }
-      return;
-    }
-    final saved = await _saveContactField(
-      'contact_type',
-      nextTypes.isEmpty ? null : _contactTypeValuesToRaw(nextTypes),
-      'Posiadany produkt',
-    );
-    if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Nie udało się zapisać produktu. Spróbuj ponownie.'),
-        ),
-      );
-    }
   }
 
   Future<bool> _saveContactField(
@@ -4809,13 +4181,14 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
         isMeeting && _status != 'meeting_done' && _status != 'signed_contract';
     final showBottomAction = !isMeeting || hasScheduledMeeting;
 
-    return WillPopScope(
-      onWillPop: () async {
-        if (_isSaving) return false;
-        if (_isEditingDetails) {
-          await _saveContactDetailsInline();
+    return PopScope<Contact>(
+      canPop: !_isSaving && !_isEditingDetails,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop || _isSaving || !_isEditingDetails) return;
+        await _saveContactDetailsInline();
+        if (mounted && context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop(result);
         }
-        return true;
       },
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.84,
@@ -5499,91 +4872,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                               : const SizedBox.shrink(),
                         ),
                         const SizedBox(height: 8),
-                        if (false &&
-                            _compactQualityLayoutEnabled &&
-                            _isQualityExpanded)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Jakość',
-                                      style: TextStyle(
-                                        color: context.appColors.textSecondary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    _ContactQualityStars(
-                                      value: _contactQualityStars,
-                                      onChanged: _isEditingDetails
-                                          ? _changeContactQualityStars
-                                          : null,
-                                      size: appIconSize,
-                                      showEmptyStars: true,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (!isMeeting)
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      CheckboxListTile(
-                                        value: _scheduleMeetingFromContact,
-                                        onChanged: _isEditingDetails
-                                            ? (value) =>
-                                                  _changeScheduleMeetingFromContact(
-                                                    value ?? false,
-                                                  )
-                                            : null,
-                                        dense: true,
-                                        visualDensity: const VisualDensity(
-                                          vertical: -4,
-                                        ),
-                                        contentPadding: EdgeInsets.zero,
-                                        controlAffinity:
-                                            ListTileControlAffinity.leading,
-                                        title: const Text('Umów spotkanie'),
-                                      ),
-                                      if (_scheduleMeetingFromContact)
-                                        _MeetingFields(
-                                          date: _contactDate,
-                                          time: _contactTime,
-                                          onPickDate: _isEditingDetails
-                                              ? _pickContactDate
-                                              : null,
-                                          onPickTime: _isEditingDetails
-                                              ? _pickContactTime
-                                              : null,
-                                        ),
-                                      if (_isWaitingContact)
-                                        OutlinedButton.icon(
-                                          onPressed: _isEditingDetails
-                                              ? _pickFollowUpDateForContact
-                                              : null,
-                                          icon: const Icon(
-                                            Icons.event_outlined,
-                                          ),
-                                          label: Text(
-                                            _contactFollowUpDate == null
-                                                ? 'Wybierz dzień'
-                                                : _formatDetailsDate(
-                                                    _contactFollowUpDate,
-                                                  ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
+
                         AnimatedSize(
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeInOut,
@@ -5595,68 +4884,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    if (false &&
-                                        _legacyQualityLayoutEnabled &&
-                                        _statsCountingLocked)
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Jakość',
-                                            style: TextStyle(
-                                              color: context
-                                                  .appColors
-                                                  .textSecondary,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          _ContactQualityStars(
-                                            value: _contactQualityStars,
-                                            onChanged: _isEditingDetails
-                                                ? _changeContactQualityStars
-                                                : null,
-                                            size: appIconSize,
-                                            showEmptyStars: true,
-                                          ),
-                                        ],
-                                      )
-                                    else if (false &&
-                                        _legacyQualityLayoutEnabled &&
-                                        _isQualityExpanded)
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                'Jakość',
-                                                style: TextStyle(
-                                                  color: context
-                                                      .appColors
-                                                      .textSecondary,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 4),
-                                              _ContactQualityStars(
-                                                value: _contactQualityStars,
-                                                onChanged: _isEditingDetails
-                                                    ? _changeContactQualityStars
-                                                    : null,
-                                                size: appIconSize,
-                                                showEmptyStars: true,
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
+
                                     if (_compactQualityLayoutEnabled &&
                                         _isQualityExpanded &&
                                         !isMeeting) ...[
@@ -6682,44 +5910,6 @@ String _contactEventFallbackLabel(String eventType) {
   };
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    if (value.trim().isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: context.appColors.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _MeetingActionPanel extends StatelessWidget {
   const _MeetingActionPanel({
     required this.onSold,
@@ -6764,7 +5954,6 @@ class _MeetingDecisionButton extends StatelessWidget {
     this.icon,
     required this.onTap,
     this.filled = false,
-    this.alignContentToStart = false,
     this.labelFontSize,
     this.backgroundColor,
     this.foregroundColor,
@@ -6776,15 +5965,12 @@ class _MeetingDecisionButton extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onTap;
   final bool filled;
-  final bool alignContentToStart;
   final double? labelFontSize;
 
   @override
   Widget build(BuildContext context) {
     final child = Row(
-      mainAxisAlignment: alignContentToStart
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (icon != null) ...[
           Icon(icon, size: appIconSize),
@@ -6810,9 +5996,7 @@ class _MeetingDecisionButton extends StatelessWidget {
                 side: BorderSide.none,
                 backgroundColor: context.appColors.success,
                 foregroundColor: foregroundColor ?? Colors.white,
-                padding: EdgeInsets.symmetric(
-                  horizontal: alignContentToStart ? 10 : 16,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
               ),
               child: child,
             )
@@ -6823,54 +6007,10 @@ class _MeetingDecisionButton extends StatelessWidget {
                 backgroundColor:
                     backgroundColor ?? context.appColors.dangerFill,
                 foregroundColor: foregroundColor ?? Colors.white,
-                padding: EdgeInsets.symmetric(
-                  horizontal: alignContentToStart ? 10 : 16,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
               ),
               child: child,
             ),
-    );
-  }
-}
-
-class _MeetingQuickActionTile extends StatelessWidget {
-  const _MeetingQuickActionTile({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 46,
-      child: Tooltip(
-        message: label,
-        child: Material(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: color.withValues(alpha: 0.35)),
-              ),
-              child: Center(
-                child: Icon(icon, color: color, size: appIconSize),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
