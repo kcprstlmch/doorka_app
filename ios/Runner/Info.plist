@@ -30,6 +30,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>io.doorka.app</string>
+				<string>com.googleusercontent.apps.232279485110-8mngot2fe9at2nic307t6l0fhfg0opqs</string>
 			</array>
 		</dict>
 	</array>
@@ -37,6 +38,8 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Doorka używa lokalizacji, żeby pokazać Twoją okolicę na mapie terenu.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Doorka używa mikrofonu do nagrywania Twoich głosówek na panelu głównym.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

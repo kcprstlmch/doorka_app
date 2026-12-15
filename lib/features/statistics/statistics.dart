@@ -10,13 +10,11 @@ class StatisticsPage extends StatefulWidget {
 class _StatsData {
   const _StatsData({
     required this.contacts,
-    required this.clients,
     required this.contactEvents,
     required this.leadSessions,
   });
 
   final List<Contact> contacts;
-  final List<Client> clients;
   final List<ContactEvent> contactEvents;
   final List<Map<String, dynamic>> leadSessions;
 }
@@ -75,32 +73,25 @@ class _StatisticsPageState extends State<StatisticsPage> {
   Future<_StatsData> _fetchStatsData() async {
     final userId = _supabase.auth.currentUser?.id;
     final contactsQuery = _supabase.from('contacts').select();
-    final clientsQuery = _supabase.from('clients').select();
-    final contactEventsQuery = _supabase.from('contact_events').select();
-    final results = await Future.wait([
-      userId == null ? contactsQuery : contactsQuery.eq('agent_id', userId),
-      userId == null ? clientsQuery : clientsQuery.eq('agent_id', userId),
-      userId == null
-          ? contactEventsQuery
-          : contactEventsQuery.eq('agent_id', userId),
+    final contactsFuture =
+        (userId == null ? contactsQuery : contactsQuery.eq('agent_id', userId))
+            .then((rows) => rows);
+    final contactEventsFuture = _fetchContactStatisticsEvents(userId: userId);
+    final results = await Future.wait<dynamic>([
+      contactsFuture,
+      contactEventsFuture,
       _fetchLeadSessionsForStats(),
     ]);
 
     final contacts = results[0]
         .map((item) => Contact.fromMap(Map<String, dynamic>.from(item)))
         .toList();
-    final clients = results[1]
-        .map((item) => Client.fromMap(Map<String, dynamic>.from(item)))
-        .toList();
-    final contactEvents = results[2]
-        .map((item) => ContactEvent.fromMap(Map<String, dynamic>.from(item)))
-        .toList();
+    final contactEvents = List<ContactEvent>.from(results[1] as List);
 
     return _StatsData(
       contacts: contacts,
-      clients: clients,
       contactEvents: contactEvents,
-      leadSessions: results[3]
+      leadSessions: results[2]
           .map((item) => Map<String, dynamic>.from(item))
           .toList(),
     );
@@ -152,7 +143,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
               snapshot.data ??
               const _StatsData(
                 contacts: [],
-                clients: [],
                 contactEvents: [],
                 leadSessions: [],
               );
@@ -166,19 +156,18 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     _isContactInRange(contact, _range),
               )
               .toList();
-          final clients = data.clients
-              .where((client) => _isClientInRange(client, _range))
-              .toList();
-          final signedClients = clients
-              .where((client) => client.status == 'signed_contract')
-              .length;
+          final signedContracts = _signedContractsInRange(
+            data.contacts,
+            data.contactEvents,
+            _range,
+          );
           final scheduledMeetings = _scheduledMeetingsInRange(
             data.contacts,
             data.contactEvents,
           );
           final completedMeetings = _completedMeetingsInRange(
             contacts,
-            clients,
+            data.contactEvents,
           );
           return RefreshIndicator(
             onRefresh: _reload,
@@ -188,7 +177,6 @@ class _StatisticsPageState extends State<StatisticsPage> {
               children: [
                 _MonthlyGoalCalendar(
                   contacts: data.contacts,
-                  clients: data.clients,
                   contactEvents: data.contactEvents,
                 ),
                 const SizedBox(height: 14),
@@ -217,12 +205,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     _StatsTileData(
                       id: 'signed_contracts',
                       displayTitle: 'Spisane umowy',
-                      value: signedClients.toString(),
-                    ),
-                    _StatsTileData(
-                      id: 'clients',
-                      displayTitle: 'W realizacji',
-                      value: clients.length.toString(),
+                      value: signedContracts.toString(),
                     ),
                   ],
                 ),
@@ -240,10 +223,43 @@ class _StatisticsPageState extends State<StatisticsPage> {
     return _isDateInRange(date, range);
   }
 
-  bool _isClientInRange(Client client, String range) {
-    final date = client.contractSignedAt;
-    if (range == 'all' || date == null) return range == 'all';
-    return _isDateInRange(date, range);
+  int _signedContractsInRange(
+    List<Contact> contacts,
+    List<ContactEvent> events,
+    String range,
+  ) {
+    final allEventContactIds = events
+        .where(
+          (event) =>
+              event.eventType == 'contract_signed' &&
+              event.contactId.isNotEmpty,
+        )
+        .map((event) => event.contactId)
+        .toSet();
+    final ids = contacts
+        .where(
+          (contact) =>
+              contact.status == 'signed_contract' &&
+              !allEventContactIds.contains(contact.id) &&
+              _isContactInRange(contact, range),
+        )
+        .map((contact) => contact.id)
+        .toSet();
+    final orphanEvents = <String>{};
+    for (final event in events) {
+      if (event.eventType != 'contract_signed' ||
+          !_contactEventCountsInStats(event)) {
+        continue;
+      }
+      final eventDate = event.createdAt;
+      if (eventDate != null && !_isDateInRange(eventDate, range)) continue;
+      if (event.contactId.isNotEmpty) {
+        ids.add(event.contactId);
+      } else if (eventDate != null) {
+        orphanEvents.add('${event.id}:${eventDate.toIso8601String()}');
+      }
+    }
+    return ids.length + orphanEvents.length;
   }
 
   bool _isDateInRange(DateTime date, String range) {
@@ -304,27 +320,32 @@ class _StatisticsPageState extends State<StatisticsPage> {
     return scheduled.length;
   }
 
-  int _completedMeetingsInRange(List<Contact> contacts, List<Client> clients) {
+  int _completedMeetingsInRange(
+    List<Contact> contacts,
+    List<ContactEvent> events,
+  ) {
     final completedContacts = contacts
         .where(
           (contact) =>
               (contact.status == 'meeting_done' &&
+                  contact.customData['meeting_result_counts_in_stats'] !=
+                      false &&
                   !_isStatsMissedMeeting(contact)) ||
               contact.status == 'signed_contract' ||
               _isStatsScheduledMeetingInPast(contact),
         )
         .toList();
-    final completedContactIds = completedContacts
-        .map((contact) => contact.id)
-        .toSet();
-    final signedClients = clients
-        .where(
-          (client) =>
-              client.sourceContactId.isEmpty ||
-              !completedContactIds.contains(client.sourceContactId),
-        )
-        .length;
-    return completedContacts.length + signedClients;
+    final orphanSignedEvents = events.where((event) {
+      if (event.eventType != 'contract_signed' ||
+          !_contactEventCountsInStats(event) ||
+          event.contactId.isNotEmpty ||
+          event.createdAt == null ||
+          !_isDateInRange(event.createdAt!, _range)) {
+        return false;
+      }
+      return true;
+    }).length;
+    return completedContacts.length + orphanSignedEvents;
   }
 
   bool _isStatsScheduledMeetingInPast(Contact contact) {
@@ -364,12 +385,10 @@ class _StatisticsPageState extends State<StatisticsPage> {
 class _MonthlyGoalCalendar extends StatefulWidget {
   const _MonthlyGoalCalendar({
     required this.contacts,
-    required this.clients,
     required this.contactEvents,
   });
 
   final List<Contact> contacts;
-  final List<Client> clients;
   final List<ContactEvent> contactEvents;
 
   @override
@@ -494,7 +513,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Center(child: Text('Kalendarz pracy')),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -505,7 +524,11 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.edit, size: 16, color: appTextSecondary),
+                Icon(
+                  Icons.edit,
+                  size: appIconSize,
+                  color: context.appColors.textSecondary,
+                ),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text('Kliknij ołówek, aby edytować plan pracy.'),
@@ -777,9 +800,6 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
   }
 
   int _signedContractsOnDay(int day) {
-    final contactsById = {
-      for (final contact in widget.contacts) contact.id: contact,
-    };
     final signedContacts = widget.contacts
         .where(
           (contact) =>
@@ -791,31 +811,19 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     final signedContactIds = signedContacts
         .map((contact) => contact.id)
         .toSet();
-    final signedClients = widget.clients.where((client) {
-      if (client.status != 'signed_contract') return false;
-      if (signedContactIds.contains(client.sourceContactId)) return false;
-      final sourceContact = contactsById[client.sourceContactId];
-      final statDate = sourceContact?.contactDate ?? client.contractSignedAt;
-      return _isDateOnVisibleDay(statDate, day);
-    }).toList();
-    final signedClientSourceIds = signedClients
-        .map((client) => client.sourceContactId)
-        .where((id) => id.isNotEmpty)
-        .toSet();
     final signedEvents = widget.contactEvents
         .where(
           (event) =>
               _contactEventCountsInStats(event) &&
               event.eventType == 'contract_signed' &&
               !signedContactIds.contains(event.contactId) &&
-              !signedClientSourceIds.contains(event.contactId) &&
               _isDateOnVisibleDay(
                 _eventDateForStats(event, preferContactDate: true),
                 day,
               ),
         )
         .length;
-    return signedContacts.length + signedClients.length + signedEvents;
+    return signedContacts.length + signedEvents;
   }
 
   int _rescheduledMeetingsFromOriginalDateOnDay(int day) {
@@ -994,6 +1002,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
         .where(
           (contact) =>
               contact.status == 'meeting_done' &&
+              contact.customData['meeting_result_counts_in_stats'] != false &&
               contact.contactDate != null &&
               !_isStatsMissedMeeting(contact) &&
               !eventContactIds.contains(contact.id) &&
@@ -1040,10 +1049,20 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             ),
       ]..sort((a, b) => _compareNullableDates(b.sortDate, a.sortDate));
     }
+    final eventContactIds = widget.contactEvents
+        .where(
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              event.eventType == 'contract_signed' &&
+              event.contactId.isNotEmpty,
+        )
+        .map((event) => event.contactId)
+        .toSet();
     final contactItems = widget.contacts
         .where(
           (contact) =>
               contact.status == 'signed_contract' &&
+              !eventContactIds.contains(contact.id) &&
               _isDateInVisibleMonth(contact.contactDate),
         )
         .map(
@@ -1061,25 +1080,29 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
             ),
           ),
         );
-    final clientItems = widget.clients
+    final eventItems = widget.contactEvents
         .where(
-          (client) =>
-              client.status == 'signed_contract' &&
-              _isDateInVisibleMonth(client.contractSignedAt),
+          (event) =>
+              _contactEventCountsInStats(event) &&
+              event.eventType == 'contract_signed' &&
+              _isDateInVisibleMonth(
+                _eventDateForStats(event, preferContactDate: true),
+              ),
         )
-        .map(
-          (client) => _StatDrilldownItem(
-            title: client.clientName.isEmpty ? 'Bez nazwy' : client.clientName,
-            middle: client.installationAddress.isNotEmpty
-                ? client.installationAddress
-                : client.correspondenceAddress,
-            detail: client.contractSignedAt == null
-                ? 'Brak daty'
-                : _statDrilldownDate(client.contractSignedAt!, ''),
-            sortDate: client.contractSignedAt,
-          ),
-        );
-    return [...contactItems, ...clientItems]
+        .map((event) {
+          final date = _eventDateForStats(event, preferContactDate: true);
+          return _StatDrilldownItem(
+            title:
+                event.metadata['contact_name']?.toString().trim().isNotEmpty ==
+                    true
+                ? event.metadata['contact_name'].toString()
+                : 'Bez nazwy',
+            middle: event.metadata['address']?.toString() ?? '',
+            detail: date == null ? 'Brak daty' : _statDrilldownDate(date, ''),
+            sortDate: date,
+          );
+        });
+    return [...contactItems, ...eventItems]
       ..sort((a, b) => _compareNullableDates(b.sortDate, a.sortDate));
   }
 
@@ -1197,9 +1220,9 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorder),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1215,10 +1238,10 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                 child: Text(
                   _monthLabel,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: appTextPrimary,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
                     fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -1312,7 +1335,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                       visualDensity: VisualDensity.compact,
                       onPressed: _showCalendarInfo,
                       icon: const Icon(Icons.info_outline),
-                      color: appTextSecondary,
+                      color: context.appColors.textSecondary,
                     ),
                     IconButton(
                       tooltip: _isEditingCalendar
@@ -1324,10 +1347,10 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                           : _startCalendarEditing,
                       icon: Icon(
                         _isEditingCalendar ? Icons.check : Icons.edit,
-                        size: 20,
+                        size: appIconSize,
                         color: _isEditingCalendar
-                            ? appTextPrimary
-                            : appTextSecondary,
+                            ? context.appColors.textPrimary
+                            : context.appColors.textSecondary,
                       ),
                     ),
                   ],
@@ -1341,12 +1364,12 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Łącznie',
                         style: TextStyle(
-                          color: appTextPrimary,
+                          color: context.appColors.textPrimary,
                           fontSize: 14,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -1382,11 +1405,14 @@ class _CalendarLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _CalendarLegendItem(color: appSuccess, label: 'Dzień leadowania'),
+        _CalendarLegendItem(
+          color: context.appColors.success,
+          label: 'Dzień leadowania',
+        ),
         SizedBox(height: 6),
         _CalendarLegendItem(
           color: Color(0xFF2374AB),
@@ -1427,8 +1453,8 @@ class _CalendarLegendItem extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(
-            color: appTextSecondary,
+          style: TextStyle(
+            color: context.appColors.textSecondary,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -1450,9 +1476,9 @@ class _MixedWorkDayDot extends StatelessWidget {
         width: size,
         height: size,
         child: Column(
-          children: const [
+          children: [
             Expanded(child: ColoredBox(color: Color(0xFF2374AB))),
-            Expanded(child: ColoredBox(color: appSuccess)),
+            Expanded(child: ColoredBox(color: context.appColors.success)),
           ],
         ),
       ),
@@ -1494,17 +1520,17 @@ class _CycleCalendarGrid extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
         decoration: BoxDecoration(
-          color: appSurfaceSoft,
+          color: context.appColors.surfaceSoft,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: appBorder),
+          border: Border.all(color: context.appColors.border),
         ),
-        child: const Text(
+        child: Text(
           'Aby zobaczyć zawartość, pierw zaznacz, które dni są pracujące.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: appTextSecondary,
+            color: context.appColors.textSecondary,
             fontSize: 13,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             height: 1.2,
           ),
         ),
@@ -1656,8 +1682,8 @@ class _CalendarWeekdayLabel extends StatelessWidget {
     return Center(
       child: Text(
         label,
-        style: const TextStyle(
-          color: appTextSecondary,
+        style: TextStyle(
+          color: context.appColors.textSecondary,
           fontSize: 11,
           fontWeight: FontWeight.w700,
         ),
@@ -1705,12 +1731,12 @@ class _GoalCalendarDay extends StatelessWidget {
     final isOffDay = kind == _CalendarDayKind.off;
     final hasSignedContract = (signedGoal ?? 0) > 0;
     final activeColor = isLeadDay
-        ? appSuccess
+        ? context.appColors.success
         : isSalesDay
         ? const Color(0xFF2374AB)
         : isMixedDay
-        ? appBrand
-        : appTextPrimary;
+        ? context.appColors.brand
+        : context.appColors.textPrimary;
     final activeWorkDay =
         isLeadDay || isSalesDay || isMixedDay || hasSignedContract;
     final showTodayState = today && !anyDaySelected;
@@ -1723,14 +1749,14 @@ class _GoalCalendarDay extends StatelessWidget {
         : historical
         ? Colors.transparent
         : isLeadDay
-        ? appSuccess.withValues(alpha: 0.14)
+        ? context.appColors.success.withValues(alpha: 0.14)
         : isSalesDay
         ? const Color(0xFF2374AB).withValues(alpha: 0.14)
         : isMixedDay
-        ? appBrandSoft.withValues(alpha: 0.78)
+        ? context.appColors.brandSoft.withValues(alpha: 0.78)
         : isOffDay
-        ? appTextPrimary.withValues(alpha: 0.12)
-        : appSurfaceSoft;
+        ? context.appColors.textPrimary.withValues(alpha: 0.12)
+        : context.appColors.surfaceSoft;
     final borderColor = selected && activeWorkDay
         ? activeColor.withValues(alpha: 0.9)
         : showTodayState && activeWorkDay
@@ -1738,30 +1764,30 @@ class _GoalCalendarDay extends StatelessWidget {
         : editing && activeWorkDay && editable
         ? activeColor.withValues(alpha: 0.72)
         : editing && editable
-        ? appTextPrimary.withValues(alpha: 0.38)
+        ? context.appColors.textPrimary.withValues(alpha: 0.38)
         : historical && isLeadDay
-        ? appSuccess.withValues(alpha: 0.48)
+        ? context.appColors.success.withValues(alpha: 0.48)
         : historical && isSalesDay
         ? const Color(0xFF2374AB).withValues(alpha: 0.48)
         : historical && isMixedDay
-        ? appBrand.withValues(alpha: 0.5)
+        ? context.appColors.brand.withValues(alpha: 0.5)
         : historical
-        ? appTextPrimary.withValues(alpha: 0.18)
+        ? context.appColors.textPrimary.withValues(alpha: 0.18)
         : isLeadDay
-        ? appSuccess.withValues(alpha: 0.48)
+        ? context.appColors.success.withValues(alpha: 0.48)
         : isSalesDay
         ? const Color(0xFF2374AB).withValues(alpha: 0.48)
         : isMixedDay
-        ? appBrand.withValues(alpha: 0.68)
+        ? context.appColors.brand.withValues(alpha: 0.68)
         : isOffDay
-        ? appTextPrimary.withValues(alpha: 0.18)
-        : appBorder;
+        ? context.appColors.textPrimary.withValues(alpha: 0.18)
+        : context.appColors.border;
     final visibleValue = isSalesDay ? completedGoal : scheduledGoal;
     final visibleColor = hasSignedContract
         ? const Color(0xFFD4A017)
         : isSalesDay
         ? const Color(0xFF2374AB)
-        : appBrand;
+        : context.appColors.brand;
     final showVisibleValue = visibleValue != null;
     return Opacity(
       opacity: editing && !editable ? 0.56 : 1,
@@ -1803,11 +1829,13 @@ class _GoalCalendarDay extends StatelessWidget {
                       Text(
                         day.toString(),
                         style: TextStyle(
-                          color: isOffDay ? appTextSecondary : appTextPrimary,
+                          color: isOffDay
+                              ? context.appColors.textSecondary
+                              : context.appColors.textPrimary,
                           fontSize: 13,
                           fontWeight: selected || showTodayState
-                              ? FontWeight.w900
-                              : FontWeight.w800,
+                              ? FontWeight.w700
+                              : FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -1849,9 +1877,9 @@ class _GoalDayBadge extends StatelessWidget {
         value.toString(),
         textAlign: TextAlign.center,
         style: TextStyle(
-          color: appSurface.withValues(alpha: 0.82),
+          color: context.appColors.surface.withValues(alpha: 0.82),
           fontSize: 10,
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -1883,7 +1911,7 @@ class _MonthlyCalendarSummary extends StatelessWidget {
           child: _DayStatTile(
             label: 'Umówione spotkania',
             value: scheduled,
-            color: appBrand,
+            color: context.appColors.brand,
             items: scheduledItems,
           ),
         ),
@@ -1940,7 +1968,7 @@ class _DayStatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: appSurfaceSoft,
+      color: context.appColors.surfaceSoft,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -1950,7 +1978,7 @@ class _DayStatTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: appBorder),
+            border: Border.all(color: context.appColors.border),
           ),
           child: Row(
             children: [
@@ -1959,8 +1987,8 @@ class _DayStatTile extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: appTextSecondary,
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     height: 1.1,
@@ -1970,10 +1998,10 @@ class _DayStatTile extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 value.toString(),
-                style: const TextStyle(
-                  color: appTextPrimary,
+                style: TextStyle(
+                  color: context.appColors.textPrimary,
                   fontSize: 20,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   height: 1,
                 ),
               ),
@@ -2002,17 +2030,21 @@ class _StatDrilldownPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
+      backgroundColor: context.appColors.background,
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Wróć',
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(Icons.arrow_back),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        bottom: const PreferredSize(
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        bottom: PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+          child: Divider(
+            height: 1,
+            thickness: 1,
+            color: context.appColors.border,
+          ),
         ),
       ),
       body: _PageShell(
@@ -2041,9 +2073,9 @@ class _StatDrilldownRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorder),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Row(
         children: [
@@ -2053,15 +2085,15 @@ class _StatDrilldownRow extends StatelessWidget {
               item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: appTextPrimary,
+              style: TextStyle(
+                color: context.appColors.textPrimary,
                 fontSize: 13,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          Container(width: 1, height: 14, color: appBorder),
+          Container(width: 1, height: 14, color: context.appColors.border),
           const SizedBox(width: 8),
           Expanded(
             flex: 34,
@@ -2069,8 +2101,8 @@ class _StatDrilldownRow extends StatelessWidget {
               item.middle.trim().isEmpty ? 'Brak adresu' : item.middle.trim(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: appTextSecondary,
+              style: TextStyle(
+                color: context.appColors.textSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
@@ -2084,8 +2116,8 @@ class _StatDrilldownRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: appTextSecondary,
+              style: TextStyle(
+                color: context.appColors.textSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
@@ -2108,7 +2140,7 @@ class _StatsTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
@@ -2117,7 +2149,7 @@ class _StatsTile extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: appBorder),
+              border: Border.all(color: context.appColors.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2126,8 +2158,8 @@ class _StatsTile extends StatelessWidget {
                   tile.displayTitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: appTextPrimary,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     height: 1.15,
@@ -2136,10 +2168,10 @@ class _StatsTile extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   tile.value,
-                  style: const TextStyle(
-                    color: appTextPrimary,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
                     fontSize: 28,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     height: 1,
                   ),
                 ),
@@ -2169,7 +2201,7 @@ class _StatsRangeSelector extends StatelessWidget {
           Expanded(
             child: TextButton(
               style: TextButton.styleFrom(
-                foregroundColor: appTextPrimary,
+                foregroundColor: context.appColors.textPrimary,
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
@@ -2182,7 +2214,7 @@ class _StatsRangeSelector extends StatelessWidget {
                   fontSize: 12,
                   fontWeight: currentRange == range.value
                       ? FontWeight.w700
-                      : FontWeight.w500,
+                      : FontWeight.w400,
                 ),
               ),
             ),

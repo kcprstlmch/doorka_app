@@ -2,7 +2,6 @@
 Szczegółowe opisy mechanizmów, funkcji i zachowań głównych sekcji znajdują się w folderze `docs/sections/`:
 - Dashboard: `docs/sections/Dashboard.md`
 - Kontakty: `docs/sections/Contacts.md`
-- W realizacji: `docs/sections/In_process.md`
 - Statystyka: `docs/sections/Statistics.md`
 - Ustawienia: `docs/sections/Settings.md`
 

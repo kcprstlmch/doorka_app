@@ -1,5 +1,13 @@
 # SQL
 
+## Aktualizacja 2026-11-25
+Osobna tabela i funkcje `public.clients` / „Realizacje” są wycofane.
+Migracja `supabase/migrations/20261125000000_remove_realizations.sql` zachowuje
+podpisane umowy w historii zdarzeń, a następnie usuwa tabelę oraz kolumnę
+`contacts.moved_to_client_at`. Wykonaj ją w Supabase SQL Editor przed
+uruchomieniem nowej wersji aplikacji. Poniższy opis schematu sprzed tej zmiany
+ma charakter historyczny.
+
 Ten plik opisuje aktualny model danych i historyczne notatki SQL.
 Nowe zmiany Supabase dopisuj jako osobne, małe migracje w `docs/sql/migrations/`.
 

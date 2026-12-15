@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'dart:io' show File;
 import 'dart:math' as math;
 
@@ -7,11 +8,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_ios/google_sign_in_ios.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart' as apple;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:flutter/services.dart';
+import 'package:excel/excel.dart' as excel;
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -21,20 +27,29 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_design.dart';
 import 'app_models.dart';
+import 'features/auth/google_ios_auth.dart';
+import 'features/auth/apple_auth.dart';
+import 'features/contacts/contact_inline_field.dart';
+import 'features/contacts/contact_history_list.dart';
+import 'features/settings/calculator_math.dart';
+import 'features/dashboard/voice_notes.dart';
+import 'features/dashboard/text_notes.dart';
 
 part 'data/local_app_data.dart';
 part 'shared/helpers/app_helpers.dart';
 part 'features/auth/auth.dart';
 part 'shared/widgets/navigation_widgets.dart';
 part 'data/contact_data.dart';
+part 'data/contact_icons.dart';
 part 'features/dashboard/dashboard.dart';
-part 'features/in_realizations/in_realizations.dart';
 part 'features/field/field.dart';
 part 'features/contacts/contacts_page.dart';
+part 'features/search/search_page.dart';
 part 'features/meetings/meetings.dart';
 part 'features/contacts/contact_widgets.dart';
 part 'features/statistics/statistics.dart';
 part 'features/settings/settings.dart';
+part 'features/settings/app_preferences.dart';
 part 'features/contacts/add_contact_sheet.dart';
 
 const _supabaseUrl = 'https://xcroireqjttpofihfnql.supabase.co';
@@ -50,6 +65,7 @@ Future<void> main() async {
     url: _supabaseUrl,
     publishableKey: _supabaseAnonKey,
   );
+  await _loadAppearancePreferences();
   unawaited(_syncPendingOfflineContacts());
 
   runApp(const DoorkaApp());
@@ -57,7 +73,5 @@ Future<void> main() async {
 
 SupabaseClient get _supabase => Supabase.instance.client;
 
-final Future<SharedPreferences> _sharedPreferencesInstance =
+Future<SharedPreferences> _sharedPreferences() =>
     SharedPreferences.getInstance();
-
-Future<SharedPreferences> _sharedPreferences() => _sharedPreferencesInstance;

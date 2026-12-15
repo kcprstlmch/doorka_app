@@ -1,4 +1,4 @@
-package com.example.doorka
+package com.doorka.app
 
 import android.content.Intent
 import android.content.ActivityNotFoundException

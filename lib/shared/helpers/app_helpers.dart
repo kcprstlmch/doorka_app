@@ -12,14 +12,6 @@ bool _isAdminUser(User? user) {
   return (user?.email ?? '').toLowerCase() == _adminEmail;
 }
 
-String _welcomeCompletedPreferenceKeyFor(User user) {
-  return '$_welcomeCompletedPreferencePrefix.${user.id}';
-}
-
-String _onboardingSkippedPreferenceKeyFor(User user) {
-  return '$_onboardingSkippedPreferencePrefix.${user.id}';
-}
-
 String _userScopedPreferenceKey(String baseKey) {
   final user = _supabase.auth.currentUser;
   if (_isAdminUser(user)) return baseKey;
@@ -87,50 +79,6 @@ Future<void> _setCalendarMonthUnconfigured(DateTime month) async {
 Future<bool> _isCurrentMonthCalendarConfigured() {
   final now = DateTime.now();
   return _isCalendarMonthConfigured(DateTime(now.year, now.month));
-}
-
-Future<void> _saveSalesAgentOnboardingResult(
-  User user,
-  _SalesAgentOnboardingResult result,
-) async {
-  final email = user.email?.toLowerCase();
-  final nickname = result.nickname.trim();
-  try {
-    await _supabase.auth.updateUser(
-      UserAttributes(
-        data: {
-          ...?user.userMetadata,
-          'full_name': nickname,
-          'doorka_experience': result.experience,
-          'doorka_work_mode': result.workMode,
-          'doorka_contact_work_mode': result.contactWorkMode,
-          'doorka_service_timing': result.serviceTiming,
-          'doorka_work_system': result.workSystem,
-          'doorka_main_goal': result.goal,
-          'doorka_daily_scheduled_goal': result.dailyScheduledGoal,
-          'doorka_daily_completed_goal': result.dailyCompletedGoal,
-          'doorka_daily_signed_goal': result.dailySignedGoal,
-          'doorka_welcome_completed': true,
-        },
-      ),
-    );
-  } catch (_) {
-    // Metadane auth są pomocnicze; profil jest głównym zapisem dla aplikacji.
-  }
-
-  try {
-    await _supabase
-        .from('profiles')
-        .upsert({
-          'id': user.id,
-          'email': email,
-          'full_name': nickname,
-          'role': email == _adminEmail ? 'admin' : 'agent',
-        })
-        .timeout(const Duration(seconds: 5));
-  } catch (_) {
-    // Brak zapisu profilu nie może blokować wejścia do aplikacji.
-  }
 }
 
 List<T> _sortItemsBySavedOrder<T>(

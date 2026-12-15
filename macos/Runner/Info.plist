@@ -26,6 +26,8 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Doorka używa lokalizacji, żeby pokazać Twoją okolicę na mapie terenu.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Doorka używa mikrofonu do nagrywania Twoich głosówek na panelu głównym.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

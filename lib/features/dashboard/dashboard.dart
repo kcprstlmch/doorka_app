@@ -11,14 +11,12 @@ class _DashboardData {
   const _DashboardData({
     required this.contacts,
     required this.statsContacts,
-    required this.clients,
     required this.contactEvents,
     required this.leadSessions,
   });
 
   final List<Contact> contacts;
   final List<Contact> statsContacts;
-  final List<Client> clients;
   final List<ContactEvent> contactEvents;
   final List<Map<String, dynamic>> leadSessions;
 }
@@ -28,27 +26,222 @@ class _DashboardPageState extends State<DashboardPage> {
   _CalendarDayKind _todayCalendarKind = _CalendarDayKind.off;
   bool _isCalendarConfigured = false;
   final Map<int, _CalendarDayKind> _currentMonthDayKinds = {};
-  List<String> _dashboardMeetingOrderIds = [];
-  List<String> _dashboardContactOrderIds = [];
+  _DashboardLayout _layout = _DashboardLayout();
+  bool _savingCollapse = false;
+  String _dashboardSearch = '';
+
+  bool contactMatchesSearch(Contact contact, String query) {
+    final text = _normalizeContactSearch(
+      '${contact.contactName} ${contact.phone} ${contact.address} ${contact.note}',
+    );
+    final normalized = _normalizeContactSearch(query.trim());
+    final digits = query.replaceAll(RegExp(r'\D'), '');
+    return text.contains(normalized) ||
+        (digits.isNotEmpty &&
+            contact.phone.replaceAll(RegExp(r'\D'), '').contains(digits));
+  }
+
+  Future<void> _toggleSection(String id) async {
+    if (_savingCollapse) return;
+    final previous = _layout;
+    final key = _dashboardLayoutKey();
+    final collapsed = Set<String>.of(previous.collapsed);
+    if (!collapsed.remove(id)) collapsed.add(id);
+    final next = _DashboardLayout(
+      order: List.of(previous.order),
+      hidden: Set.of(previous.hidden),
+      collapsed: collapsed,
+    );
+    setState(() {
+      _layout = next;
+      _savingCollapse = true;
+    });
+    try {
+      await _saveDashboardLayout(key, next);
+    } catch (_) {
+      if (!mounted || key != _dashboardLayoutKey()) return;
+      setState(() => _layout = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nie udało się zapisać układu.')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingCollapse = false);
+    }
+  }
+
+  Future<void> _loadLayout() async {
+    final key = _dashboardLayoutKey();
+    final layout = await _loadDashboardLayout(key);
+    if (!mounted || key != _dashboardLayoutKey()) return;
+    setState(() => _layout = layout);
+  }
+
+  Widget _searchSection(List<Contact> contacts) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _DashboardBodyPadding(
+        child: Padding(
+          padding: EdgeInsets.zero,
+          child: TextField(
+            onChanged: (value) => setState(() => _dashboardSearch = value),
+            textAlignVertical: TextAlignVertical.center,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w300,
+              color: context.appColors.textSecondary,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Kliknij sekcję, aby wyszukać',
+              hintStyle: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w300,
+                color: context.appColors.textSecondary,
+              ),
+              // Filled Material fields add another 4 px before the text.
+              contentPadding: const EdgeInsets.fromLTRB(8, 12, 12, 12),
+              suffixIconConstraints: const BoxConstraints.tightFor(
+                width: 46,
+                height: 48,
+              ),
+              suffixIcon: Icon(
+                Icons.search,
+                size: 22,
+                color: context.appColors.textSecondary,
+              ),
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: BorderSide(
+                  color: context.appColors.border,
+                  width: 1,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: BorderSide(
+                  color: context.appColors.border,
+                  width: 1,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+                borderSide: BorderSide(
+                  color: context.appColors.brand,
+                  width: 1,
+                ),
+              ),
+            ),
+            onTapOutside: (_) => FocusScope.of(context).unfocus(),
+          ),
+        ),
+      ),
+      if (_dashboardSearch.trim().isNotEmpty)
+        _DashboardBodyPadding(
+          child: Column(
+            children: [
+              for (final contact in contacts.where(
+                (item) => contactMatchesSearch(item, _dashboardSearch),
+              ))
+                ListTile(
+                  title: Text(contact.contactName),
+                  subtitle: Text(contact.phone),
+                  onTap: () async {
+                    final updated = await showContactDetailsSheet(
+                      context,
+                      contact,
+                    );
+                    if (updated != null) _updateDashboardContact(updated);
+                  },
+                ),
+              if (!contacts.any(
+                (item) => contactMatchesSearch(item, _dashboardSearch),
+              ))
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Brak wyników'),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  Widget _planner(Map<String, Widget> sections, List<Contact> contacts) {
+    sections = {
+      'voice_notes': const _DashboardBodyPadding(child: DashboardVoiceNotes()),
+      'text_notes': _DashboardBodyPadding(
+        child: DashboardTextNotes(
+          agentId: Supabase.instance.client.auth.currentUser?.id ?? '',
+        ),
+      ),
+      'search': _searchSection(contacts),
+      'route_plan': const _DashboardBodyPadding(child: _DashboardRouteTile()),
+      ...sections,
+    };
+    final order = List<String>.of(_layout.order);
+    if (!order.contains('voice_notes')) order.insert(0, 'voice_notes');
+    if (!order.contains('text_notes')) {
+      order.insert(order.indexOf('voice_notes') + 1, 'text_notes');
+    }
+    if (!order.contains('route_plan')) {
+      final searchIndex = order.indexOf('search');
+      order.insert(searchIndex < 0 ? 0 : searchIndex + 1, 'route_plan');
+    }
+    order.removeWhere((id) => id == 'realizations');
+    order.remove('field');
+    order.insert(0, 'field');
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 96),
+      children: [
+        for (final id in order)
+          if ((!_layout.hidden.contains(id) ||
+                  _requiredDashboardSections.contains(id)) &&
+              sections.containsKey(id))
+            Padding(
+              key: ValueKey('dashboard-section-$id'),
+              padding: const EdgeInsets.only(top: 14),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: sections[id]!,
+              ),
+            ),
+      ],
+    );
+  }
+
+  Widget _pendingDashboard(Widget status) => ListView(
+    padding: const EdgeInsets.only(bottom: 96),
+    children: [
+      const Padding(
+        key: ValueKey('dashboard-section-voice_notes'),
+        padding: EdgeInsets.only(top: 14),
+        child: _DashboardBodyPadding(child: DashboardVoiceNotes()),
+      ),
+      Padding(padding: const EdgeInsets.all(20), child: status),
+    ],
+  );
 
   @override
   void initState() {
     super.initState();
     _dashboardFuture = _fetchDashboardData();
     _loadCalendarState();
-    _loadDashboardOrderIds();
+    _loadLayout();
+    _dashboardLayoutRefreshNotifier.addListener(_loadLayout);
+    _authRefreshNotifier.addListener(_loadLayout);
     _calendarLayoutRefreshNotifier.addListener(_loadCalendarState);
     _contactsRefreshNotifier.addListener(_reload);
     _statsRefreshNotifier.addListener(_reload);
-    _clientsRefreshNotifier.addListener(_reload);
   }
 
   @override
   void dispose() {
+    _dashboardLayoutRefreshNotifier.removeListener(_loadLayout);
+    _authRefreshNotifier.removeListener(_loadLayout);
     _calendarLayoutRefreshNotifier.removeListener(_loadCalendarState);
     _contactsRefreshNotifier.removeListener(_reload);
     _statsRefreshNotifier.removeListener(_reload);
-    _clientsRefreshNotifier.removeListener(_reload);
     super.dispose();
   }
 
@@ -90,52 +283,21 @@ class _DashboardPageState extends State<DashboardPage> {
     return result;
   }
 
-  Future<void> _loadDashboardOrderIds() async {
-    final meetingIds = await _loadSavedOrderIds(
-      _dashboardMeetingOrderPreferenceKey,
-    );
-    final contactIds = await _loadSavedOrderIds(
-      _dashboardContactOrderPreferenceKey,
-    );
-    if (!mounted) return;
-    setState(() {
-      _dashboardMeetingOrderIds = meetingIds;
-      _dashboardContactOrderIds = contactIds;
-    });
-  }
-
   Future<_DashboardData> _fetchDashboardData() async {
     final userId = _supabase.auth.currentUser?.id;
     final contacts = await _fetchActiveContacts();
     final statsContactsQuery = _supabase.from('contacts').select();
-    final clientsQuery = _supabase
-        .from('clients')
-        .select()
-        .isFilter('archived_at', null);
-    final contactEventsQuery = _supabase.from('contact_events').select();
+    final contactEventsFuture = _fetchContactStatisticsEvents(userId: userId);
     final statsContactsData = userId == null
         ? await statsContactsQuery
         : await statsContactsQuery.eq('agent_id', userId);
-    final clientsData = userId == null
-        ? await clientsQuery
-        : await clientsQuery.eq('agent_id', userId);
-    final contactEventsData = userId == null
-        ? await contactEventsQuery
-        : await contactEventsQuery.eq('agent_id', userId);
+    final contactEvents = await contactEventsFuture;
     final leadSessions = await _fetchLeadSessionsForDashboard();
 
     final statsContacts = _contactsFromSupabaseData(statsContactsData);
-    final clients = clientsData
-        .map((item) => Client.fromMap(Map<String, dynamic>.from(item)))
-        .toList();
-    final contactEvents = contactEventsData
-        .map((item) => ContactEvent.fromMap(Map<String, dynamic>.from(item)))
-        .toList();
-
     return _DashboardData(
       contacts: contacts,
       statsContacts: statsContacts,
-      clients: clients,
       contactEvents: contactEvents,
       leadSessions: leadSessions
           .map((item) => Map<String, dynamic>.from(item))
@@ -189,7 +351,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 else
                   contact,
             ],
-            clients: data.clients,
             contactEvents: data.contactEvents,
             leadSessions: data.leadSessions,
           ),
@@ -197,73 +358,6 @@ class _DashboardPageState extends State<DashboardPage> {
       });
       unawaited(_reload());
     });
-  }
-
-  void _updateDashboardClient(Client updatedClient) {
-    _dashboardFuture.then((data) {
-      if (!mounted) return;
-      final nextClients = data.clients
-          .map(
-            (client) => client.id == updatedClient.id ? updatedClient : client,
-          )
-          .where(_isActiveRealization)
-          .toList();
-      setState(() {
-        _dashboardFuture = Future.value(
-          _DashboardData(
-            contacts: data.contacts,
-            statsContacts: data.statsContacts,
-            clients: nextClients,
-            contactEvents: data.contactEvents,
-            leadSessions: data.leadSessions,
-          ),
-        );
-      });
-    });
-  }
-
-  bool _isDashboardMeetingOnDay(Contact contact, DateTime day) {
-    if (!_isCurrentOrUpcomingMeeting(contact) || contact.contactDate == null) {
-      return false;
-    }
-    return _isSameDay(contact.contactDate!, day);
-  }
-
-  Future<void> _deleteDashboardContact(Contact contact) async {
-    await _hideContactFromActiveWork(contact, 'Kontakt usunięty z dashboardu.');
-    _reload();
-  }
-
-  void _openDashboardMeetingsDay(DateTime day) {
-    _meetingsRequestedDayNotifier.value = DateTime(
-      day.year,
-      day.month,
-      day.day,
-    );
-    _BottomNavController.maybeOf(context)?.jumpTo(2);
-  }
-
-  Future<bool?> _askRemoveMeetingFromStats(Contact meeting) {
-    return showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Usunąć ze statystyk?'),
-        content: Text(
-          'Czy spotkanie ${meeting.contactName.isEmpty ? '' : 'z ${meeting.contactName} '}ma zostać odjęte od statystyk?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Zostaw w statystykach'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: appDanger),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Usuń ze statystyk'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -274,14 +368,18 @@ class _DashboardPageState extends State<DashboardPage> {
         future: _dashboardFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return _pendingDashboard(
+              const Center(child: CircularProgressIndicator()),
+            );
           }
 
           if (snapshot.hasError) {
-            return _EmptyState(
-              icon: Icons.error_outline,
-              text: 'Nie udało się pobrać danych startowych.',
-              detail: snapshot.error.toString(),
+            return _pendingDashboard(
+              _EmptyState(
+                icon: Icons.error_outline,
+                text: 'Nie udało się pobrać danych startowych.',
+                detail: snapshot.error.toString(),
+              ),
             );
           }
 
@@ -290,48 +388,9 @@ class _DashboardPageState extends State<DashboardPage> {
               const _DashboardData(
                 contacts: [],
                 statsContacts: [],
-                clients: [],
                 contactEvents: [],
                 leadSessions: [],
               );
-          final today = DateTime.now();
-          final todayOnly = DateTime(today.year, today.month, today.day);
-          final tomorrowOnly = todayOnly.add(const Duration(days: 1));
-          final todayMeetings =
-              data.contacts
-                  .where(
-                    (contact) => _isDashboardMeetingOnDay(contact, todayOnly),
-                  )
-                  .toList()
-                ..sort(
-                  (a, b) =>
-                      _compareContactsByDateAndTime(a, b, newestFirst: false),
-                );
-          final tomorrowMeetings =
-              data.contacts
-                  .where(
-                    (contact) =>
-                        _isDashboardMeetingOnDay(contact, tomorrowOnly),
-                  )
-                  .toList()
-                ..sort(
-                  (a, b) =>
-                      _compareContactsByDateAndTime(a, b, newestFirst: false),
-                );
-          final plannedContacts = data.contacts
-              .where(
-                (contact) =>
-                    !_isMeetingStatus(contact.status) &&
-                    contact.status != 'signed_contract' &&
-                    contact.archivedAt == null &&
-                    contact.contactNotification != null &&
-                    !DateTime(
-                      contact.contactNotification!.year,
-                      contact.contactNotification!.month,
-                      contact.contactNotification!.day,
-                    ).isAfter(todayOnly),
-              )
-              .toList();
           final overdueMeetings = data.contacts.where((contact) {
             return _isUnprocessedMeeting(contact);
           }).toList();
@@ -339,191 +398,18 @@ class _DashboardPageState extends State<DashboardPage> {
             _unprocessedMeetingsNotifier.value = overdueMeetings.length;
           });
           final pulseStats = _buildDashboardPulseStats(data);
-          final showTodayMeetings =
-              _todayCalendarKind == _CalendarDayKind.sales;
-          final dashboardMeetings = _sortItemsBySavedOrder(
-            showTodayMeetings ? todayMeetings : tomorrowMeetings,
-            _dashboardMeetingOrderIds,
-            (contact) => contact.id,
-          );
-          const dashboardMeetingsTitle = 'Umówione spotkania';
-          final dashboardMeetingsDay = showTodayMeetings
-              ? todayOnly
-              : tomorrowOnly;
-          final dashboardMeetingsEmptyText = showTodayMeetings
-              ? 'Brak umówionych spotkań na dzisiaj.'
-              : 'Brak umówionych spotkań na jutro.';
-          plannedContacts.sort(
-            (a, b) => (b.createdAt ?? DateTime(1900)).compareTo(
-              a.createdAt ?? DateTime(1900),
-            ),
-          );
-          final dashboardContacts = _sortItemsBySavedOrder(
-            plannedContacts,
-            _dashboardContactOrderIds,
-            (contact) => contact.id,
-          );
-          final importantContacts =
-              data.contacts
-                  .where(
-                    (contact) =>
-                        contact.isImportant &&
-                        contact.archivedAt == null &&
-                        contact.status != 'signed_contract',
-                  )
-                  .toList()
-                ..sort(
-                  (a, b) => (b.createdAt ?? DateTime(1900)).compareTo(
-                    a.createdAt ?? DateTime(1900),
-                  ),
-                );
-          final activeRealizations = data.clients
-              .where(_isActiveRealization)
-              .toList();
-
           return RefreshIndicator(
             onRefresh: _reload,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 96),
-              children: [
-                const SizedBox(height: 16),
-                const _DashboardBodyPadding(child: _FieldSessionControlTile()),
-                const SizedBox(height: 16),
-                _DashboardBodyPadding(
-                  child: _isCalendarConfigured
-                      ? _DashboardPulseTile(stats: pulseStats)
-                      : const _DashboardCalendarNotConfiguredTile(),
-                ),
-                const SizedBox(height: 16),
-                _DashboardBodyPadding(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () =>
-                            _openDashboardMeetingsDay(dashboardMeetingsDay),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _DashboardSectionTitle(
-                                  dashboardMeetingsTitle,
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: appTextSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      _DashboardList(
-                        title: dashboardMeetingsTitle,
-                        emptyText: dashboardMeetingsEmptyText,
-                        contacts: dashboardMeetings,
-                        onDelete: _deleteDashboardContact,
-                        onContactChanged: _updateDashboardContact,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _DashboardBodyPadding(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () =>
-                            _BottomNavController.maybeOf(context)?.jumpTo(1),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _DashboardSectionTitle(
-                                  'Dzisiaj do zrobienia',
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: appTextSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      _DashboardList(
-                        title: 'Dzisiaj do zrobienia',
-                        emptyText: 'Brak zaplanowanych kontaktów na dzisiaj.',
-                        contacts: dashboardContacts,
-                        leadingIcon: Icons.groups_outlined,
-                        onDelete: _deleteDashboardContact,
-                        onContactChanged: _updateDashboardContact,
-                      ),
-                    ],
-                  ),
-                ),
-                if (importantContacts.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _DashboardBodyPadding(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: () =>
-                              _BottomNavController.maybeOf(context)?.jumpTo(1),
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 2),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: _DashboardSectionTitle(
-                                    'Ważne kontakty',
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right,
-                                  size: 18,
-                                  color: appTextSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        _DashboardList(
-                          title: 'Ważne kontakty',
-                          emptyText: 'Brak ważnych kontaktów.',
-                          contacts: importantContacts,
-                          onDelete: _deleteDashboardContact,
-                          onContactChanged: _updateDashboardContact,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                _DashboardBodyPadding(
-                  child: _DashboardRealizationsSection(
-                    clients: activeRealizations,
-                    onOpen: () =>
-                        _BottomNavController.maybeOf(context)?.jumpTo(3),
-                    onRefresh: _reload,
-                    onClientChanged: _updateDashboardClient,
-                  ),
-                ),
-              ],
-            ),
+            child: _planner({
+              'field': const _DashboardBodyPadding(
+                child: _FieldSessionControlTile(),
+              ),
+              'stats': _DashboardBodyPadding(
+                child: _isCalendarConfigured
+                    ? _DashboardPulseTile(stats: pulseStats)
+                    : const _DashboardCalendarNotConfiguredTile(),
+              ),
+            }, data.contacts),
           );
         },
       ),
@@ -736,73 +622,82 @@ class _FieldSessionControlTile extends StatelessWidget {
     return ValueListenableBuilder<_FieldTrackingState>(
       valueListenable: _fieldTrackingNotifier,
       builder: (context, state, _) {
-        final isRunning = state.active && !state.paused;
         return DecoratedBox(
+          key: const ValueKey('field-session-panel'),
           decoration: BoxDecoration(
-            color: appSurface,
-            borderRadius: BorderRadius.circular(appRadius),
-            border: Border.all(
-              color: isRunning ? appBrand : appBorderStrong,
-              width: isRunning ? 2 : 1,
-            ),
+            color: context.appColors.textSecondary,
+            borderRadius: BorderRadius.circular(6),
+            border: DashboardFlatSection.of(context)
+                ? null
+                : Border.all(color: context.appColors.textSecondary, width: 1),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.timer_outlined,
-                  color: isRunning ? appBrand : appTextSecondary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _format(state.elapsed),
-                  style: const TextStyle(
-                    color: appTextPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    fontFeatures: [FontFeature.tabularFigures()],
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Icon(Icons.timer_outlined, size: 22, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Text(
+                    _format(state.elapsed),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-                const Spacer(),
-                if (!state.active)
-                  _FieldSessionButton(
-                    label: 'START',
-                    icon: Icons.play_arrow_rounded,
-                    color: appBrand,
-                    onPressed: () async {
-                      final started = await _startFieldTracking(context);
-                      if (!started && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Bez zgody na lokalizację licznik nie zostanie uruchomiony.',
+                  const Spacer(),
+                  if (!state.active)
+                    IconButton(
+                      tooltip: 'Start',
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.centerRight,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(22, 22),
+                        maximumSize: const Size(22, 22),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(
+                        Icons.play_circle_fill,
+                        size: 22,
+                        color: Colors.white,
+                      ),
+                      onPressed: () async {
+                        final started = await _startFieldTracking(context);
+                        if (!started && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Bez zgody na lokalizację licznik nie zostanie uruchomiony.',
+                              ),
                             ),
-                          ),
-                        );
-                      }
-                    },
-                  )
-                else ...[
-                  _FieldSessionButton(
-                    label: state.paused ? 'WZNÓW' : 'PAUZA',
-                    icon: state.paused
-                        ? Icons.play_arrow_rounded
-                        : Icons.pause_rounded,
-                    color: appTextPrimary,
-                    onPressed: state.paused
-                        ? () => _resumeFieldTracking()
-                        : _pauseFieldTracking,
-                  ),
-                  const SizedBox(width: 6),
-                  _FieldSessionButton(
-                    label: 'STOP',
-                    icon: Icons.stop_rounded,
-                    color: appDanger,
-                    onPressed: _stopFieldTracking,
-                  ),
+                          );
+                        }
+                      },
+                    )
+                  else ...[
+                    _FieldSessionButton(
+                      label: state.paused ? 'WZNÓW' : 'PAUZA',
+                      icon: state.paused
+                          ? Icons.play_arrow_rounded
+                          : Icons.pause_rounded,
+                      color: Colors.white,
+                      onPressed: state.paused
+                          ? () => _resumeFieldTracking()
+                          : _pauseFieldTracking,
+                    ),
+                    const SizedBox(width: 6),
+                    _FieldSessionButton(
+                      label: 'STOP',
+                      icon: Icons.stop_rounded,
+                      color: Colors.white,
+                      onPressed: _stopFieldTracking,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );
@@ -817,31 +712,170 @@ class _FieldSessionButton extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.onPressed,
+    this.showBorder = true,
   });
 
   final String label;
   final IconData icon;
   final Color color;
   final VoidCallback onPressed;
+  final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: onPressed,
-      icon: Icon(icon, size: 18, color: color),
+      icon: Icon(icon, size: appIconSize, color: color),
       label: Text(
         label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w900),
+        style: TextStyle(color: color, fontWeight: FontWeight.w700),
       ),
       style: OutlinedButton.styleFrom(
         foregroundColor: color,
-        side: BorderSide(color: color),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        minimumSize: Size.zero,
+        side: showBorder ? BorderSide(color: color) : BorderSide.none,
+        padding: EdgeInsets.symmetric(
+          horizontal: DashboardFlatSection.of(context) ? 0 : 10,
+          vertical: 8,
+        ),
+        minimumSize: const Size(0, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
   }
+}
+
+class DashboardImportantContacts extends StatelessWidget {
+  const DashboardImportantContacts({
+    super.key,
+    required this.contacts,
+    required this.onContactChanged,
+  });
+  final List<Contact> contacts;
+  final ValueChanged<Contact> onContactChanged;
+
+  @override
+  Widget build(BuildContext context) => contacts.isEmpty
+      ? Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: context.appColors.surface,
+            border: Border.all(color: context.appColors.border, width: 1),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Dodaj kontakt do ulubionych, aby go wyświetlić',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w300,
+                    color: context.appColors.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.star,
+                size: 22,
+                color: context.appColors.textSecondary,
+              ),
+            ],
+          ),
+        )
+      : Container(
+          key: const ValueKey('important-contacts-group'),
+          clipBehavior: Clip.antiAlias,
+          padding: const EdgeInsets.all(1),
+          decoration: BoxDecoration(
+            color: context.appColors.surface,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          foregroundDecoration: BoxDecoration(
+            border: Border.all(
+              color: context.appColors.danger.withValues(alpha: 0.4),
+              width: 2,
+            ),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: DashboardFlatSection(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var index = 0; index < contacts.length; index++) ...[
+                  if (index > 0)
+                    FractionallySizedBox(
+                      widthFactor: 0.9,
+                      alignment: Alignment.center,
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: context.appColors.border,
+                      ),
+                    ),
+                  _RecentContactTile(
+                    contact: contacts[index],
+                    onContactChanged: onContactChanged,
+                    canDelete: false,
+                    onDelete: () async {},
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+}
+
+class _DashboardRouteTile extends StatelessWidget {
+  const _DashboardRouteTile();
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.appColors.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(6),
+      side: DashboardFlatSection.of(context)
+          ? BorderSide.none
+          : BorderSide(color: context.appColors.border),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      key: const ValueKey('dashboard-plan-route'),
+      onTap: () => _BottomNavController.maybeOf(context)?.jumpTo(3),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SizedBox(
+          height: 48,
+          child: Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Kliknij sekcję, aby zaplanować trasę',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w300,
+                      color: context.appColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                _BottomNavBarState._items[3].icon,
+                size: 22,
+                color: context.appColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _DashboardBodyPadding extends StatelessWidget {
@@ -852,7 +886,9 @@ class _DashboardBodyPadding extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(
+        horizontal: DashboardFlatSection.of(context) ? 0 : 20,
+      ),
       child: child,
     );
   }
@@ -867,10 +903,10 @@ class _DashboardSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
-        color: appTextPrimary,
+      style: TextStyle(
+        color: context.appColors.textPrimary,
         fontSize: 14,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w700,
       ),
     );
   }
@@ -902,72 +938,6 @@ class _DashboardPulseMetric {
   final int secondaryValue;
 }
 
-class _DashboardRealizationsSection extends StatelessWidget {
-  const _DashboardRealizationsSection({
-    required this.clients,
-    required this.onOpen,
-    required this.onRefresh,
-    required this.onClientChanged,
-  });
-
-  final List<Client> clients;
-  final VoidCallback onOpen;
-  final Future<void> Function() onRefresh;
-  final ValueChanged<Client> onClientChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              children: [
-                Expanded(child: _DashboardSectionTitle('Realizacje')),
-                const Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: appTextSecondary,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (clients.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: appPixelPanelDecoration(),
-            child: const Text(
-              'Brak realizacji w trakcie',
-              style: TextStyle(color: appTextSecondary, fontSize: 13),
-            ),
-          )
-        else
-          Column(
-            children: [
-              for (var index = 0; index < clients.length; index++) ...[
-                if (index > 0) const SizedBox(height: 10),
-                _ClientTile(
-                  key: ValueKey('dashboard-realization-${clients[index].id}'),
-                  client: clients[index],
-                  onClientChanged: onClientChanged,
-                  onClientRemoved: (_) => unawaited(onRefresh()),
-                  onRestoredToMeeting: () {},
-                ),
-              ],
-            ],
-          ),
-      ],
-    );
-  }
-}
-
 class _DashboardCalendarNotConfiguredTile extends StatelessWidget {
   const _DashboardCalendarNotConfiguredTile();
 
@@ -975,11 +945,32 @@ class _DashboardCalendarNotConfiguredTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: appPixelPanelDecoration(),
-      child: const Text(
-        'Najpierw skonfiguruj kalendarz, żeby wyświetlić statystyki.',
-        style: TextStyle(color: appTextSecondary, fontSize: 13, height: 1.35),
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: appPixelPanelDecoration(
+        context,
+        borderColor: context.appColors.border,
+      ).copyWith(borderRadius: BorderRadius.circular(6)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Skonfiguruj kalendarz, aby wyświetlić statystyki.',
+              style: TextStyle(
+                color: context.appColors.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w300,
+                height: 1.35,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.bar_chart,
+            size: 22,
+            color: context.appColors.textSecondary,
+          ),
+        ],
       ),
     );
   }
@@ -998,8 +989,11 @@ class _DashboardPulseTile extends StatelessWidget {
     final monthProgressPercent = (monthProgress * 100).round();
 
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: appPixelPanelDecoration(),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      decoration: appPixelPanelDecoration(
+        context,
+        borderColor: context.appColors.border,
+      ).copyWith(borderRadius: BorderRadius.circular(6)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1037,18 +1031,22 @@ class _DashboardPulseTile extends StatelessWidget {
                   child: LinearProgressIndicator(
                     value: monthProgress,
                     minHeight: 6,
-                    backgroundColor: appBorder.withValues(alpha: 0.45),
-                    valueColor: const AlwaysStoppedAnimation<Color>(appBrand),
+                    backgroundColor: context.appColors.border.withValues(
+                      alpha: 0.45,
+                    ),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      context.appColors.brand,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '$monthProgressPercent%',
-                style: const TextStyle(
-                  color: appTextSecondary,
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
                   fontSize: 10,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -1074,8 +1072,11 @@ class _DashboardPulsePrimary extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: appInsetPanelDecoration(),
+      padding: EdgeInsets.symmetric(
+        horizontal: DashboardFlatSection.of(context) ? 0 : 12,
+        vertical: 12,
+      ),
+      decoration: appInsetPanelDecoration(context),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -1085,19 +1086,19 @@ class _DashboardPulsePrimary extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: appTextSecondary,
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
                     fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   value.toString(),
-                  style: const TextStyle(
-                    color: appTextPrimary,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
                     fontSize: 36,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     height: 1,
                   ),
                 ),
@@ -1105,12 +1106,12 @@ class _DashboardPulsePrimary extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          const Text(
+          Text(
             '/',
             style: TextStyle(
-              color: appTextSecondary,
+              color: context.appColors.textSecondary,
               fontSize: 28,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               height: 1,
             ),
           ),
@@ -1120,18 +1121,18 @@ class _DashboardPulsePrimary extends StatelessWidget {
             children: [
               Text(
                 secondaryValue.toString(),
-                style: const TextStyle(
-                  color: appTextPrimary,
+                style: TextStyle(
+                  color: context.appColors.textPrimary,
                   fontSize: 20,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   height: 1,
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Cel',
                 style: TextStyle(
-                  color: appTextSecondary,
+                  color: context.appColors.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   height: 1.1,
@@ -1159,8 +1160,11 @@ class _DashboardPulseMini extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: appInsetPanelDecoration(),
+      padding: EdgeInsets.symmetric(
+        horizontal: DashboardFlatSection.of(context) ? 0 : 10,
+        vertical: 9,
+      ),
+      decoration: appInsetPanelDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1175,19 +1179,19 @@ class _DashboardPulseMini extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: appTextSecondary,
+                      style: TextStyle(
+                        color: context.appColors.textSecondary,
                         fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       value.toString(),
-                      style: const TextStyle(
-                        color: appTextPrimary,
+                      style: TextStyle(
+                        color: context.appColors.textPrimary,
                         fontSize: 18,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         height: 1,
                       ),
                     ),
@@ -1195,12 +1199,12 @@ class _DashboardPulseMini extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 '/',
                 style: TextStyle(
-                  color: appTextSecondary,
+                  color: context.appColors.textSecondary,
                   fontSize: 18,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   height: 1,
                 ),
               ),
@@ -1210,18 +1214,18 @@ class _DashboardPulseMini extends StatelessWidget {
                 children: [
                   Text(
                     secondaryValue.toString(),
-                    style: const TextStyle(
-                      color: appTextPrimary,
+                    style: TextStyle(
+                      color: context.appColors.textPrimary,
                       fontSize: 16,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       height: 1,
                     ),
                   ),
                   const SizedBox(height: 3),
-                  const Text(
+                  Text(
                     'Cel',
                     style: TextStyle(
-                      color: appTextSecondary,
+                      color: context.appColors.textSecondary,
                       fontSize: 9,
                       fontWeight: FontWeight.w700,
                       height: 1,
@@ -1250,7 +1254,7 @@ class _DashboardList extends StatelessWidget {
   final String title;
   final String emptyText;
   final List<Contact> contacts;
-  final ValueChanged<Contact> onDelete;
+  final Future<void> Function(Contact) onDelete;
   final ValueChanged<Contact>? onContactChanged;
   final IconData? leadingIcon;
 
@@ -1260,16 +1264,30 @@ class _DashboardList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (contacts.isEmpty)
-          SizedBox(
-            width: double.infinity,
-            child: Text(
-              emptyText,
-              style: const TextStyle(color: appTextSecondary),
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: DashboardFlatSection.of(context) ? 12 : 0,
+              vertical: DashboardFlatSection.of(context) ? 10 : 0,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(
+                emptyText,
+                style: TextStyle(color: context.appColors.textSecondary),
+              ),
             ),
           )
         else
           for (var index = 0; index < contacts.length; index++) ...[
-            if (index > 0) const SizedBox(height: 10),
+            if (index > 0)
+              if (DashboardFlatSection.of(context))
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: context.appColors.borderStrong,
+                )
+              else
+                const SizedBox(height: 10),
             _RecentContactTile(
               contact: contacts[index],
               onDelete: () => onDelete(contacts[index]),
@@ -1291,7 +1309,7 @@ class _RecentContactTile extends StatefulWidget {
   });
 
   final Contact contact;
-  final VoidCallback onDelete;
+  final Future<void> Function() onDelete;
   final ValueChanged<Contact>? onContactChanged;
   final bool canDelete;
 
@@ -1337,6 +1355,15 @@ class _RecentContactTileState extends State<_RecentContactTile> {
       trailingText: trailingText,
     );
 
+    if (!isMeeting) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => unawaited(_openDetails(context)),
+        onLongPress: () {},
+        child: tile,
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final actionsWidth = constraints.maxWidth * 0.3;
@@ -1376,7 +1403,7 @@ class _RecentContactTileState extends State<_RecentContactTile> {
                 curve: Curves.easeOutCubic,
                 transform: Matrix4.translationValues(_dragOffset, 0, 0),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                   onTap: () async {
                     final updatedContact = await showContactDetailsSheet(
                       context,
@@ -1396,6 +1423,13 @@ class _RecentContactTileState extends State<_RecentContactTile> {
     );
   }
 
+  Future<void> _openDetails(BuildContext context) async {
+    final updated = await showContactDetailsSheet(context, _displayContact);
+    if (updated == null || !mounted) return;
+    setState(() => _displayContact = updated);
+    widget.onContactChanged?.call(updated);
+  }
+
   Future<void> _confirmDelete(BuildContext context) async {
     if (!widget.canDelete) return;
     final confirmed = await showDialog<bool>(
@@ -1408,7 +1442,9 @@ class _RecentContactTileState extends State<_RecentContactTile> {
         ),
         actions: [
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: appDanger),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.appColors.dangerFill,
+            ),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Usuń'),
           ),
@@ -1437,67 +1473,269 @@ class _ContactDashboardTileContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final isMeeting = _isMeetingStatus(contact.status);
     return Material(
-      color: appSurfaceSoft,
-      borderRadius: BorderRadius.circular(8),
+      color: context.appColors.surfaceSoft,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: DashboardFlatSection.of(context)
+            ? BorderSide.none
+            : BorderSide(color: context.appColors.border, width: 1),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          children: [
-            if (isMeeting && trailingText.isNotEmpty) ...[
-              Expanded(
-                flex: 15,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    trailingText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: appTextPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: !isMeeting
+            ? DashboardContactInfoRow(contact: contact)
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isMeeting && trailingText.isNotEmpty) ...[
+                    Expanded(
+                      flex: 15,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          trailingText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.appColors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    flex: isMeeting ? 85 : 1,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _DashboardContactText(contact: contact),
                     ),
                   ),
-                ),
+                  if (!isMeeting && trailingText.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      trailingText,
+                      style: TextStyle(
+                        color: context.appColors.brand,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(width: 8),
-            ] else ...[
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: appBrandSoft,
-                foregroundColor: appBrand,
-                child: Text(
-                  _initials(contact.contactName),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-            Expanded(
-              flex: isMeeting ? 85 : 1,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _DashboardContactText(contact: contact),
-              ),
-            ),
-            if (!isMeeting && trailingText.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              Text(
-                trailingText,
-                style: const TextStyle(
-                  color: appBrand,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }
+}
+
+class DashboardContactInfoRow extends StatelessWidget {
+  const DashboardContactInfoRow({super.key, required this.contact});
+  final Contact contact;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = contact.contactDate ?? contact.contactNotification;
+    final time = date == null
+        ? contact.contactTime
+        : _displayDateTime(
+            date,
+            contact.contactTime.isNotEmpty
+                ? contact.contactTime
+                : TimeOfDay.fromDateTime(date).format(context),
+          );
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.max(0, constraints.maxWidth - 141),
+            ),
+            child: Text(
+              contact.contactName.isEmpty ? 'Bez nazwy' : contact.contactName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: context.appColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _DashboardInfoIcon(
+            icon: Icons.schedule,
+            label: 'Godzina',
+            value: time,
+          ),
+          const SizedBox(width: 4),
+          _DashboardInfoIcon(
+            icon: Icons.sticky_note_2_outlined,
+            label: 'Notatka',
+            value: contact.note,
+          ),
+          const Spacer(),
+          const SizedBox(width: 6),
+          SizedBox(
+            key: const ValueKey('dashboard-contact-actions-divider'),
+            width: 1,
+            height: 16,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(
+                4,
+                (_) => Container(
+                  width: 1,
+                  height: 2.5,
+                  color: context.appColors.border,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          _DashboardInfoIcon(
+            icon: Icons.phone_outlined,
+            label: 'Telefon',
+            value: contact.phone,
+            alignment: Alignment.centerRight,
+          ),
+          const SizedBox(width: 4),
+          _DashboardInfoIcon(
+            icon: Icons.location_on_outlined,
+            label: 'Adres',
+            value: _displayTileContactAddress(contact),
+            alignment: Alignment.centerRight,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardInfoIcon extends StatefulWidget {
+  const _DashboardInfoIcon({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.alignment = Alignment.center,
+    this.iconSize = 22,
+  });
+  final IconData icon;
+  final String label;
+  final String value;
+  final Alignment alignment;
+  final double iconSize;
+
+  @override
+  State<_DashboardInfoIcon> createState() => _DashboardInfoIconState();
+}
+
+class _DashboardInfoIconState extends State<_DashboardInfoIcon> {
+  final _controller = OverlayPortalController();
+  final _group = Object();
+  double _left = 0;
+  double _top = 0;
+  double _width = 0;
+
+  String get _message =>
+      widget.value.trim().isEmpty ? 'Brak informacji' : widget.value;
+  TextStyle get _popupStyle => TextStyle(
+    inherit: false,
+    fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+    fontSize: 11,
+    fontWeight: FontWeight.w400,
+    height: 1.25,
+    color: context.appColors.textPrimary,
+  );
+
+  void _toggle() {
+    if (_controller.isShowing) {
+      _controller.hide();
+      return;
+    }
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final box = context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final maxWidth = math.min(280.0, overlay.size.width - 24);
+    final painter = TextPainter(
+      text: TextSpan(text: _message, style: _popupStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: maxWidth - 20);
+    _width = math.min(maxWidth, painter.width.ceilToDouble() + 20);
+    _left = (origin.dx + box.size.width / 2 - _width / 2).clamp(
+      12.0,
+      overlay.size.width - _width - 12,
+    );
+    _top = math.max(
+      MediaQuery.paddingOf(context).top + 8,
+      origin.dy - painter.height - 20 - 8,
+    );
+    painter.dispose();
+    _controller.show();
+  }
+
+  @override
+  Widget build(BuildContext context) => TapRegion(
+    groupId: _group,
+    onTapOutside: (_) => _controller.hide(),
+    child: OverlayPortal(
+      controller: _controller,
+      overlayChildBuilder: (context) => Positioned(
+        left: _left,
+        top: _top,
+        width: _width,
+        child: TapRegion(
+          groupId: _group,
+          child: Material(
+            elevation: 4,
+            color: context.appColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(6),
+              side: BorderSide(color: context.appColors.borderStrong),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Text(_message, style: _popupStyle),
+            ),
+          ),
+        ),
+      ),
+      child: Semantics(
+        label: widget.label,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _toggle,
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: OverflowBox(
+              alignment: widget.alignment,
+              minWidth: widget.iconSize,
+              maxWidth: widget.iconSize,
+              minHeight: widget.iconSize,
+              maxHeight: widget.iconSize,
+              child: Transform.flip(
+                flipX: widget.icon == Icons.phone_outlined,
+                child: Icon(
+                  widget.icon,
+                  size: widget.iconSize,
+                  color: widget.icon == Icons.location_on_outlined
+                      ? context.appColors.warning
+                      : widget.icon == Icons.phone_outlined
+                      ? context.appColors.brand
+                      : context.appColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _DashboardContactText extends StatelessWidget {
@@ -1510,7 +1748,6 @@ class _DashboardContactText extends StatelessWidget {
     final subtitle = _dashboardContactSubtitle(context, contact);
     final isMeeting = _isMeetingStatus(contact.status);
     final locality = isMeeting ? _displayTileContactAddress(contact) : '';
-    final intuition = contact.agentIntuition ?? 'unknown';
 
     if (isMeeting) {
       return Column(
@@ -1526,20 +1763,12 @@ class _DashboardContactText extends StatelessWidget {
                       : contact.contactName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: appTextPrimary,
-                    fontWeight: FontWeight.w900,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              if (contact.isImportant) ...[
-                const SizedBox(width: 5),
-                const Icon(
-                  Icons.priority_high_rounded,
-                  size: 16,
-                  color: appDanger,
-                ),
-              ],
             ],
           ),
           if (locality.isNotEmpty)
@@ -1548,10 +1777,10 @@ class _DashboardContactText extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.visible,
               softWrap: true,
-              style: const TextStyle(
-                color: appTextSecondary,
+              style: TextStyle(
+                color: context.appColors.textSecondary,
                 fontSize: 12,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           if (subtitle.isNotEmpty) ...[
@@ -1561,7 +1790,10 @@ class _DashboardContactText extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.visible,
               softWrap: true,
-              style: const TextStyle(color: appTextSecondary, fontSize: 12),
+              style: TextStyle(
+                color: context.appColors.textSecondary,
+                fontSize: 12,
+              ),
             ),
           ],
         ],
@@ -1580,38 +1812,19 @@ class _DashboardContactText extends StatelessWidget {
                 contact.contactName.isEmpty ? 'Bez nazwy' : contact.contactName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: appTextPrimary,
-                  fontWeight: FontWeight.w900,
+                style: TextStyle(
+                  color: context.appColors.textPrimary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            if (contact.isImportant) ...[
-              const SizedBox(width: 5),
-              const Icon(
-                Icons.priority_high_rounded,
-                size: 16,
-                color: appDanger,
-              ),
-            ],
-            if (intuition != 'unknown') ...[
-              const SizedBox(width: 5),
-              _AgentIntuitionLabel(value: intuition),
-            ],
-            if (!isMeeting && contact.contactNotification != null) ...[
-              const SizedBox(width: 6),
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: appDanger,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
             if (locality.isNotEmpty) ...[
               const SizedBox(width: 6),
-              Container(width: 1, height: 14, color: appBorderStrong),
+              Container(
+                width: 1,
+                height: 14,
+                color: context.appColors.borderStrong,
+              ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
@@ -1619,10 +1832,10 @@ class _DashboardContactText extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.visible,
                   softWrap: true,
-                  style: const TextStyle(
-                    color: appTextSecondary,
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
                     fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -1635,7 +1848,10 @@ class _DashboardContactText extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: appTextSecondary, fontSize: 12),
+            style: TextStyle(
+              color: context.appColors.textSecondary,
+              fontSize: 12,
+            ),
           ),
         ],
       ],

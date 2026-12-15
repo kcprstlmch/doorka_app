@@ -35,12 +35,36 @@ Pomysly odlozone na przyszlosc sa trzymane w `docs/for_the_future/`.
 Agent może samodzielnie utworzyć konto w aplikacji.
 
 ## Kontakt
-Ktoś kogo agent pozyskał. Kontakt można dodać, usunąć z aktywnego widoku, przenieść do umówionych spotkań albo dalej do realizacji.
-Aplikacja prowadzi rekord przez trzy ukryte etapy systemowe: Kontakt, Umówione i W realizacji.
-Te etapy nie są widocznym polem statusu dla agenta.
-Typ kontaktu jest osobną tekstową etykietą widoczną na kafelku kontaktu.
-Agent może zapisać przy kontakcie własne przewidywanie: Sprzedam, Nie wiem albo Nie sprzedam. Jest to indywidualna wskazówka agenta i nie wpływa na statystyki ani sortowanie.
-Po dodaniu kontaktu do sekcji Moi Klienci kontakt automatycznie znika z listy kontaktów.
+Kontakt może zostać dodany przez agenta w terenie albo zaimportowany z istniejącej bazy.
+
+Każdy kontakt ma podstawowe dane: imię i nazwisko, numer telefonu oraz adres. Dodatkowo ma trzy rodzaje informacji:
+
+- **Kategoria** - określa branżę lub produkt, np. OZE albo ubezpieczenia. Kategorie są wybierane podczas konfiguracji agenta. Ich lista jest zarządzana przez administratora.
+- **Tagi** - krótkie, własne oznaczenia agenta. Agent dodaje i usuwa je bezpośrednio przy kontakcie. Kontakt może nie mieć żadnego tagu.
+- **Status** - etap kontaktu wynikający z procesu, np. kontakt, umówione spotkanie, odbyte spotkanie, niesprzedane, nieodbyte albo spisana umowa. Statusy nie są zarządzane w ustawieniach przez agenta.
+
+Źródło kontaktu jest zapisywane automatycznie i może mieć wartość `Teren`, `Baza` albo `Zimny lead`. Agent nie zmienia źródła ręcznie.
+
+Kontakt może zostać przeniesiony do umówionych spotkań albo do realizacji. Historia zdarzeń zapisuje najważniejsze zmiany. Po dodaniu kontaktu do sekcji Moi Klienci kontakt automatycznie znika z listy kontaktów.
+
+## Statusy, filtry i sortowanie kontaktów
+
+Status kontaktu pokazuje aktualny etap relacji z klientem. Przykładowe statusy to: pierwszy kontakt, klient nie odebrał, umówiony przegląd, umówione spotkanie i odbyte spotkanie. Status wynika z przebiegu kontaktu i nie jest listą kategorii do dowolnego zarządzania przez agenta.
+
+W sekcji kontaktów agent może używać dwóch osobnych mechanizmów:
+
+- **Filtr** - ogranicza listę do wybranych kontaktów, np. pokazuje tylko kontakty ze statusem `Umówiony przegląd`.
+- **Sortowanie** - zmienia kolejność kontaktów, np. według daty dodania, jakości kontaktu albo szansy sprzedaży.
+
+Filtr określa, które kontakty są widoczne. Sortowanie określa ich kolejność.
+
+## Import i eksport kontaktów
+
+Import i eksport znajdują się w `Ustawienia -> Kontakty`.
+
+Import obsługuje CSV i XLSX. Aplikacja rozpoznaje podstawowe kolumny: imię i nazwisko, telefon oraz adres. Pozostałe kolumny pokazuje jako dodatkowe informacje, które agent może zaznaczyć albo odznaczyć przed importem.
+
+Aplikacja nie sprawdza duplikatów, nie poprawia danych agenta i nie wykonuje geokodowania. Importuje dane przygotowane przez agenta. Import nie tworzy zmian w statystykach ani historii kontaktów.
 
 Każdy kontakt jest indywidualnie przypisany do danego agenta.
 Agent nie może widzieć czyichś kontaktów ani statystyk i nic innego, poza swoimi danymi

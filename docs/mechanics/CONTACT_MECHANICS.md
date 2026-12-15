@@ -6,6 +6,9 @@ Nadpisuje poprzednia uproszczona mechanike 1.2.
 ## Glowna idea
 
 Aplikacja ma byc dzienniczkiem i systemem prowadzenia handlowca przez zycie kontaktu.
+Dodanie kontaktu do aplikacji oznacza jego ożywienie i rozpoczyna życie kontaktu w systemie.
+Kolejne działania rozwijają ten kontakt w kierunku podpisania umowy; ożywienie nie wymaga wcześniejszej rozmowy.
+Nie określamy jeszcze procentowego postępu za samo dodanie kontaktu.
 Najwiekszy problem agenta to chaos w kontaktach, umowionych spotkaniach i realizacjach.
 Aplikacja ma zarzadzac tym chaosem za agenta przez trzy ukryte etapy systemowe, sekcje i pytania.
 
@@ -126,16 +129,6 @@ Robocze typy:
 - `Agent terenowy` - praktyk, ktory chce prostego dzienniczka bez przeszkadzania w pracy.
 - `Outsider` - osoba spoza OZE, ktora chce dopasowac aplikacje do swojego procesu.
 
-## Onboarding i pytania aplikacji
-
-Aplikacja powinna zadawac pytania, ktore pomoga ustalic:
-- jakiego rodzaju handlowcem jest uzytkownik,
-- jakie ma doswiadczenie,
-- jaki ma cel zarobkowy,
-- po co chce uzywac aplikacji,
-- jak mocno aplikacja ma go prowadzic.
-
-To bedzie podstawa do pozniejszego dopasowania mechaniki i komunikatow.
 
 ## Statusy widoczne dla uzytkownika
 
@@ -369,13 +362,14 @@ Dziennik zapisuje zdarzenia takie jak:
 
 Zasada usuwania:
 agent nie kasuje kontaktu permanentnie.
-Przycisk `Usun` oznacza ukrycie kontaktu z aktywnej pracy.
+Istniejące ukrywanie kontaktu oznacza wyłączenie go z aktywnej pracy.
+Kafelki kontaktów nie mają gestów przesuwania ani trybu zaznaczania.
 Rekord zostaje w bazie, dostaje `archived_at`, a dziennik zapisuje zdarzenie `contact_hidden`.
 
 Permanentne kasowanie danych moze wykonywac tylko admin na poziomie bazy albo osobnego panelu administracyjnego.
 
 W szczegolach kontaktu na dole widoczna jest sekcja `Historia zdarzen kontaktu`.
-W ustawieniach docelowo moze powstac zbiorczy widok historii kontaktow, gdzie agent zobaczy kontakty ukryte z aktywnych list.
+Zbiorcza historia zdarzeń całej aplikacji w Ustawieniach i przywracanie akcji są planem na później; nie są częścią obecnego zakresu.
 
 ## Zasada projektowa
 

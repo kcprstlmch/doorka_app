@@ -1,5 +1,20 @@
 part of '../main.dart';
 
+const _multiStageContactLabel = 'klient kilkuetapowy';
+
+bool _hasMultiStageLabel(Contact contact) =>
+    contact.customData['contact_labels'] is List &&
+    (contact.customData['contact_labels'] as List).contains(
+      _multiStageContactLabel,
+    );
+
+const _conversationDirectionOptions = <({String value, String label})>[
+  (value: 'price_increases', label: 'Podwyżki'),
+  (value: 'network_operator_change', label: 'Zmiana operatora sieci'),
+  (value: 'grants', label: 'Dotacje'),
+  (value: 'audit_service', label: 'Audyt/Serwis'),
+];
+
 class ContactStatus {
   const ContactStatus(
     this.value,
@@ -75,7 +90,7 @@ const _contactStatuses = [
   ContactStatus(
     'not_interested',
     'Niezainteresowany',
-    Color(0xFFD64545),
+    Color(0xFFB64B3C),
     stage: 'contact',
   ),
   ContactStatus(
@@ -97,13 +112,13 @@ const _defaultEditableContactTypes = [
   ),
   ContactStatus(
     'contact_type_law',
-    'PRAWO',
+    'Odszkodowania',
     Color(0xFF6D6A75),
     stage: 'contact_type',
   ),
   ContactStatus(
     'contact_type_health',
-    'ZDROWIE',
+    'Świadczenia zdrowotne',
     Color(0xFF2374AB),
     stage: 'contact_type',
   ),
@@ -121,6 +136,13 @@ class ContactProductCategory {
   final String label;
   final IconData icon;
   final List<ContactStatus> products;
+
+  Color get color => switch (value) {
+    'contact_type_oze' => const Color(0xFF4F7D34),
+    'contact_type_law' => const Color(0xFF344563),
+    'contact_type_health' => const Color(0xFF168B8A),
+    _ => const Color(0xFF6F695C),
+  };
 }
 
 const _contactProductCategories = <ContactProductCategory>[
@@ -175,7 +197,7 @@ const _contactProductCategories = <ContactProductCategory>[
   ),
   ContactProductCategory(
     value: 'contact_type_law',
-    label: 'PRAWO',
+    label: 'Odszkodowania',
     icon: Icons.account_balance_outlined,
     products: [
       ContactStatus(
@@ -185,11 +207,23 @@ const _contactProductCategories = <ContactProductCategory>[
         stage: 'contact_type',
         icon: Icons.balance_outlined,
       ),
+      ContactStatus(
+        'product_credit_sanctions',
+        'Sankcje kredytowe',
+        Color(0xFF6D6A75),
+        stage: 'contact_type',
+      ),
+      ContactStatus(
+        'product_mining_damage',
+        'Szkody górnicze',
+        Color(0xFF6D6A75),
+        stage: 'contact_type',
+      ),
     ],
   ),
   ContactProductCategory(
     value: 'contact_type_health',
-    label: 'ZDROWIE',
+    label: 'Świadczenia zdrowotne',
     icon: Icons.health_and_safety_outlined,
     products: [
       ContactStatus(
@@ -210,81 +244,6 @@ List<ContactStatus> _contactProductStatuses() {
   ];
 }
 
-const _contactLabels = <ContactStatus>[
-  ContactStatus(
-    'label_decision_maker',
-    'Decyzyjny',
-    Color(0xFF2F5D50),
-    stage: 'contact_label',
-    icon: Icons.gavel_outlined,
-  ),
-  ContactStatus(
-    'label_relationship',
-    'Relacyjny',
-    Color(0xFF2374AB),
-    stage: 'contact_label',
-    icon: Icons.favorite_border_outlined,
-  ),
-  ContactStatus(
-    'label_offer_hunter',
-    'Ofertowicz',
-    Color(0xFFB7791F),
-    stage: 'contact_label',
-    icon: Icons.request_quote_outlined,
-  ),
-  ContactStatus(
-    'label_suspicious',
-    'Podejrzliwy',
-    Color(0xFFD64545),
-    stage: 'contact_label',
-    icon: Icons.visibility_outlined,
-  ),
-  ContactStatus(
-    'label_specific',
-    'Konkretny',
-    Color(0xFF0F766E),
-    stage: 'contact_label',
-    icon: Icons.task_alt_outlined,
-  ),
-];
-
-String _normalizeContactThinkingStyle(String? value) {
-  final raw = value?.trim();
-  return switch (raw) {
-    'will_sell' => 'label_specific',
-    'likely_will_sell' => 'label_relationship',
-    'decision_maker' => 'label_decision_maker',
-    'relationship' => 'label_relationship',
-    'offer_hunter' => 'label_offer_hunter',
-    'suspicious' => 'label_suspicious',
-    'specific' => 'label_specific',
-    'label_decision_maker' ||
-    'label_relationship' ||
-    'label_offer_hunter' ||
-    'label_suspicious' ||
-    'label_specific' => raw!,
-    _ => 'unknown',
-  };
-}
-
-bool _hasContactLabel(String? value) {
-  final normalized = _normalizeContactThinkingStyle(value);
-  return normalized != 'unknown';
-}
-
-ContactStatus _contactLabelStatus(String? value) {
-  final normalized = _normalizeContactThinkingStyle(value);
-  return _contactLabels.firstWhere(
-    (label) => label.value == normalized,
-    orElse: () => _contactLabels.last,
-  );
-}
-
-String _contactProcessStageLabel(String? value) {
-  if (!_hasContactLabel(value)) return 'Etykieta kontaktu';
-  return _contactLabelStatus(value).label;
-}
-
 const _statusPalette = [
   Color(0xFF2F5D50),
   Color(0xFF0F766E),
@@ -293,7 +252,7 @@ const _statusPalette = [
   Color(0xFF7B61FF),
   Color(0xFFB7791F),
   Color(0xFFF0A202),
-  Color(0xFFD64545),
+  Color(0xFFB64B3C),
   Color(0xFF6D6A75),
   Color(0xFF2E2D2A),
 ];
@@ -322,6 +281,152 @@ bool _isMeetingStatus(String status) {
       _customContactStatusesNotifier.value.any(
         (item) => item.value == status && item.stage == 'meeting',
       );
+}
+
+Future<Contact> _recordSignedContract(Contact contact) async {
+  final user = _supabase.auth.currentUser;
+  if (user == null) throw StateError('Zaloguj się ponownie.');
+  if (contact.status == 'signed_contract') return contact;
+
+  final row = await _supabase
+      .from('contacts')
+      .update({
+        'status': 'signed_contract',
+        'meeting_result': 'signed_contract',
+        'archived_at': null,
+        'contact_notification': null,
+      })
+      .eq('id', contact.id)
+      .eq('agent_id', user.id)
+      .select()
+      .single();
+  final updated = Contact.fromMap(Map<String, dynamic>.from(row));
+  await _logContactEvent(
+    contact: updated,
+    eventType: 'contract_signed',
+    eventNote: 'Spisana umowa.',
+    metadata: {
+      'contact_name': contact.contactName,
+      'address': contact.address,
+      'previous_status': contact.status,
+      'contact_date': updated.contactDate?.toIso8601String(),
+      'contact_time': updated.contactTime,
+    },
+  );
+  _contactsRefreshNotifier.value++;
+  _statsRefreshNotifier.value++;
+  return updated;
+}
+
+const _agentReasons = [
+  'Klient mi nie zaufał',
+  'Źle przeprowadziłem prezentację',
+  'Nie polubili mnie na wejściu',
+  'Presja źle na nich zadziałała',
+  'Oddałem kontrolę spotkania i nie umiałem jej przywrócić',
+  'Straciłem autorytet w oczach klientów',
+  'Nie domknąłem sprzedaży',
+  'Nie zbudowałem odpowiedniej wartości produktu',
+];
+const _notNowReasons = [
+  'Sytuacja finansowa u klienta',
+  'Klient dokonał sporo zakupów w ostatnim czasie',
+  'Choroba',
+  'Czekają na wyniki badań',
+  'Czekają na rozliczenie z energetyki',
+  'Czekają na nową pulę dotacyjną',
+  'Czekają na zakończenie spraw spadkowych',
+  'Śmierć osoby bliskiej',
+];
+
+const _externalReasons = [
+  'Nie teraz',
+  'BZK (brak zdolności kredytowej)',
+  'BMM (brak możliwości montażowych)',
+  'Oferta konkurencji przebiła moją',
+  'Finanse',
+];
+const _meetingCompletionReasons = [
+  'BZK (brak zdolności kredytowej)',
+  'Spisane umowy',
+  'Zbyt wysoka cena',
+  'Brak potrzeby',
+  'BMM (brak możliwości montażowych)',
+  'BSS',
+  'Finanse',
+  'Zdrowie',
+  'Nieznany',
+];
+
+Future<Contact> _completeMeetingWithOutcome(
+  Contact contact,
+  String reason, {
+  String? attendanceNote,
+  String? influence,
+  bool countInStats = true,
+}) async {
+  if (reason != 'Spotkanie się nie odbyło' &&
+      !_meetingCompletionReasons.contains(reason) &&
+      !_externalReasons.contains(reason) &&
+      !_notNowReasons.any((item) => reason == 'Nie teraz: $item') &&
+      reason != 'Trudno określić' &&
+      !_agentReasons.any((item) => reason == 'Miałem wpływ: $item') &&
+      !reason.startsWith('Nie teraz: Inne: ') &&
+      !reason.startsWith('Inne: ')) {
+    throw ArgumentError.value(reason, 'reason', 'Nieznany wynik spotkania');
+  }
+  final user = _supabase.auth.currentUser;
+  if (user == null) throw StateError('Zaloguj się ponownie.');
+
+  final isContract = reason == 'Spisane umowy';
+  final archivedAt = isContract
+      ? null
+      : DateTime.now().toUtc().toIso8601String();
+  final row = await _supabase
+      .from('contacts')
+      .update({
+        'status': isContract ? 'signed_contract' : 'meeting_done',
+        'meeting_result': isContract ? 'signed_contract' : 'not_interested',
+        'not_interested_reason': reason,
+        if (!countInStats ||
+            contact.customData.containsKey('meeting_result_counts_in_stats'))
+          'custom_data': {
+            ...contact.customData,
+            'meeting_result_counts_in_stats': countInStats,
+          },
+        if (attendanceNote != null && attendanceNote.trim().isNotEmpty)
+          'note': [
+            if (contact.note.trim().isNotEmpty) contact.note.trim(),
+            '${reason == 'BSS' ? 'Powód braku spotkania sprzedażowego' : 'Powód nieodbytego spotkania'}: ${attendanceNote.trim()}',
+          ].join('\n\n'),
+        'contact_notification': null,
+        'archived_at': archivedAt,
+      })
+      .eq('id', contact.id)
+      .eq('agent_id', user.id)
+      .select()
+      .single()
+      .timeout(_manualRefreshTimeout);
+  final updated = Contact.fromMap(Map<String, dynamic>.from(row));
+
+  await _logContactEvent(
+    contact: updated,
+    eventType: isContract ? 'contract_signed' : 'meeting_not_sold',
+    eventNote: isContract ? 'Spisano umowę.' : 'Spotkanie: $reason.',
+    metadata: {
+      'influence': ?influence,
+      if (!countInStats) 'count_in_stats': false,
+      'reason': reason,
+      'contact_date': contact.contactDate == null
+          ? null
+          : _dateOnly(contact.contactDate!),
+      'contact_time': contact.contactTime,
+      'archived_at': archivedAt,
+    },
+  );
+  _contactsRefreshNotifier.value++;
+  _statsRefreshNotifier.value++;
+  return updated;
 }
 
 bool _isUnprocessedMeeting(Contact contact) {
@@ -367,9 +472,11 @@ int _compareContactsByDateAndTime(
 }
 
 List<Contact> _contactsFromSupabaseData(Object? data) {
-  return (data as List)
+  final contacts = (data as List)
       .map((item) => Contact.fromMap(Map<String, dynamic>.from(item)))
       .toList();
+  unawaited(_ensureContactIcons(contacts));
+  return contacts;
 }
 
 List<ContactEvent> _contactEventsFromSupabaseData(Object? data) {
@@ -482,17 +589,110 @@ Future<void> _logContactEvent({
   }
 }
 
-Future<List<ContactEvent>> _fetchContactEvents(String contactId) async {
-  try {
-    final data = await _supabase
-        .from('contact_events')
-        .select()
-        .eq('contact_id', contactId)
-        .order('created_at', ascending: false);
-    return _contactEventsFromSupabaseData(data);
-  } catch (_) {
-    return const [];
+const _contactStatisticsEventTypes = {
+  'contact_created',
+  'meeting_scheduled',
+  'meeting_rescheduled',
+  'meeting_returned_to_contact',
+  'meeting_not_sold',
+  'meeting_missed',
+  'contract_signed',
+};
+
+Future<void> _deleteContactPreservingStatistics(String contactId) async {
+  final events = await _supabase
+      .from('contact_events')
+      .select('id,agent_id,contact_id,event_type,metadata,created_at')
+      .eq('contact_id', contactId);
+
+  final savedStatisticsEvents = <Map<String, dynamic>>[];
+  for (final rawEvent in events) {
+    final event = Map<String, dynamic>.from(rawEvent);
+    final eventId = event['id']?.toString() ?? '';
+    if (eventId.isEmpty ||
+        !_contactStatisticsEventTypes.contains(event['event_type'])) {
+      continue;
+    }
+
+    final metadata = Map<String, dynamic>.from(
+      event['metadata'] is Map ? event['metadata'] as Map : const {},
+    );
+    final statisticsMetadata = <String, dynamic>{
+      for (final key in [
+        'count_in_stats',
+        'contact_date',
+        'contact_time',
+        'previous_contact_date',
+        if (event['event_type'] == 'meeting_not_sold') 'reason',
+      ])
+        if (metadata.containsKey(key)) key: metadata[key],
+    };
+    savedStatisticsEvents.add({
+      'id': eventId,
+      'agent_id': event['agent_id'],
+      'contact_id': event['contact_id'],
+      'event_type': event['event_type'],
+      'metadata': statisticsMetadata,
+      'created_at': event['created_at'],
+    });
   }
+
+  if (savedStatisticsEvents.isNotEmpty) {
+    await _supabase
+        .from('contact_statistics_events')
+        .upsert(
+          savedStatisticsEvents,
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        );
+  }
+  try {
+    await _supabase.from('contacts').delete().eq('id', contactId);
+  } catch (_) {
+    if (savedStatisticsEvents.isNotEmpty) {
+      await _supabase
+          .from('contact_statistics_events')
+          .delete()
+          .inFilter(
+            'id',
+            savedStatisticsEvents.map((event) => event['id']).toList(),
+          );
+    }
+    rethrow;
+  }
+  _statsRefreshNotifier.value++;
+}
+
+Future<List<ContactEvent>> _fetchContactStatisticsEvents({
+  required String? userId,
+}) async {
+  final regularQuery = _supabase.from('contact_events').select();
+  final regularEvents = userId == null
+      ? await regularQuery
+      : await regularQuery.eq('agent_id', userId);
+  List<dynamic> preservedEvents = const [];
+  try {
+    final preservedQuery = _supabase.from('contact_statistics_events').select();
+    preservedEvents = userId == null
+        ? await preservedQuery
+        : await preservedQuery.eq('agent_id', userId);
+  } catch (_) {}
+  final eventsById = <String, ContactEvent>{};
+  for (final raw in [...regularEvents, ...preservedEvents]) {
+    final event = ContactEvent.fromMap(Map<String, dynamic>.from(raw as Map));
+    eventsById[event.id] = event;
+  }
+  return eventsById.values.toList();
+}
+
+Future<List<ContactEvent>> _fetchContactEvents(String contactId) async {
+  final data = await _supabase
+      .from('contact_events')
+      .select()
+      .eq('contact_id', contactId)
+      .order('created_at', ascending: false)
+      .timeout(const Duration(seconds: 15));
+  return _contactEventsFromSupabaseData(data);
 }
 
 Future<void> _hideContactFromActiveWork(Contact contact, String note) async {
@@ -542,8 +742,7 @@ Future<List<Contact>> _fetchActiveContacts() async {
   final data = await _supabase
       .from('contacts')
       .select()
-      .isFilter('archived_at', null)
-      .isFilter('moved_to_client_at', null);
+      .isFilter('archived_at', null);
 
   final contacts = _contactsFromSupabaseData(data);
   return _movePostponedMeetingsToTomorrow(contacts);
@@ -614,7 +813,7 @@ Future<List<Contact>> _movePostponedMeetingsToTomorrow(
 const _notSoldReasons = [
   'Brak potrzeby',
   'Wysoka cena',
-  'Brak zaufania',
+  'Relacja',
   'Nie teraz',
   'Brak kontaktu',
   'Nie zainteresowany',
@@ -682,7 +881,6 @@ List<String> _contactTypeValuesFromRaw(String raw) {
       .where((value) => value.isNotEmpty)
       .map(_normalizeContactProductValue)
       .toSet()
-      .take(1)
       .toList();
 }
 
@@ -692,7 +890,6 @@ String _contactTypeValuesToRaw(List<String> values) {
       .where((value) => value.isNotEmpty)
       .map(_normalizeContactProductValue)
       .toSet()
-      .take(1)
       .join(',');
 }
 
@@ -730,8 +927,7 @@ List<ContactStatus> _contactTypeStatusesFor(Contact contact) {
     }
   }
 
-  if (statuses.isEmpty) return [];
-  return statuses.take(1).toList();
+  return statuses;
 }
 
 int _contactQualityStarsFromRaw(String rawQuality) {
@@ -1245,6 +1441,7 @@ Future<String?> _uploadBusinessCard(XFile image) async {
 Future<void> _sendBusinessCard(
   BuildContext context, {
   String phone = '',
+  String? businessCardPath,
 }) async {
   if (phone.trim().isEmpty) {
     if (!context.mounted) return;
@@ -1256,7 +1453,7 @@ Future<void> _sendBusinessCard(
     return;
   }
 
-  final path = await _loadBusinessCardPath();
+  final path = businessCardPath ?? await _loadBusinessCardPath();
   if (path == null || path.isEmpty) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
@@ -1308,11 +1505,58 @@ String _normalizePhone(String phone) {
   return phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
 }
 
-Future<void> _openMap(BuildContext context, String address) async {
-  final uri = Uri.https('www.google.com', '/maps/search/', {
-    'api': '1',
-    'query': address,
-  });
+bool isStreetViewPilotContact(Contact contact) {
+  final name = _normalizeContactSearch(contact.contactName);
+  return RegExp(r'\banna\b').hasMatch(name);
+}
+
+Future<void> _openContactStreetView(
+  BuildContext context,
+  Contact contact,
+) async {
+  final latitude = contact.latitude;
+  final longitude = contact.longitude;
+  if ((latitude == null || longitude == null) &&
+      contact.address.trim().isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ten kontakt nie ma przypisanego adresu.')),
+    );
+    return;
+  }
+  try {
+    final uri = latitude != null && longitude != null
+        ? Uri.https('www.google.com', '/maps/@', {
+            'api': '1',
+            'map_action': 'pano',
+            'viewpoint': '$latitude,$longitude',
+          })
+        : Uri.https('www.google.com', '/maps', {
+            'q': contact.address.trim(),
+            'layer': 'c',
+          });
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched) throw StateError('Nie otwarto map');
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Nie udało się otworzyć Street View.')),
+    );
+  }
+}
+
+Future<void> _openMap(
+  BuildContext context,
+  String address, {
+  bool preferAppleMaps = false,
+}) async {
+  final useAppleMaps =
+      preferAppleMaps && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  final uri = useAppleMaps
+      ? Uri.https('maps.apple.com', '/', {'q': address})
+      : Uri.https('www.google.com', '/maps/search/', {
+          'api': '1',
+          'query': address,
+        });
   final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (launched || !context.mounted) return;
 

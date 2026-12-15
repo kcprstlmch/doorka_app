@@ -86,7 +86,7 @@ Przykładowe rozmiary używane w aplikacji:
 - małe etykiety: `9.5-12px`
 - opisy i podpisy: `12px`
 - nazwy kategorii ustawień: `15px`
-- nagłówki w popupach / onboardingu: `18-22px`
+- nagłówki w popupach: `18-22px`
 - większe liczby w kafelkach: około `24px`
 
 ## Kolory główne
@@ -104,7 +104,7 @@ Docelowa paleta bazuje na obecnych kolorach aplikacji:
 ### Kolor marki / akcje pozytywne
 - Główna zieleń Doorka: `#2F5D50`
 - Jasna zieleń akcji pozytywnej: `#62BE72`
-- Zielony akcent postępu/onboardingu: `#54D376`
+- Zielony akcent postępu: `#54D376`
 - Bardzo jasne zielone tło ikon/inicjałów: `#E7EFE8`
 - Jasne zielone tło elementów aktywnych: `#EAF2EF`
 
@@ -195,9 +195,6 @@ Elementy okrągłe:
 - małe znaczniki i progress bary: radius `999px`
 - małe znaczniki statusu: pełne koło albo radius `999px`
 
-Popup onboardingu ma większy promień:
-- `18px`
-
 ## Kafelki i listy
 Kafelki zwykle mają:
 - białe albo prawie białe tło
@@ -268,18 +265,6 @@ Kafelek wersji aplikacji jest informacyjny i nie musi mieć strzałki.
 Po kliknięciu kategorii ekran szczegółów wsuwa się z prawej strony.
 Przejścia w ustawieniach mają sprawiać wrażenie jednej, warstwowej przestrzeni.
 
-## Onboarding
-Podgląd onboardingu działa jako popup / warstwa nad aktualnym ekranem.
-Popup:
-- ma ciemny nagłówek `#172019`
-- używa jasnego tła `#F7F4ED`
-- ma promień `18px`
-- pokazuje pasek postępu z zielonym akcentem `#54D376`
-
-Przejścia między krokami onboardingu:
-- mają lekkie przesunięcie
-- mają przenikanie treści
-- powinny być płynne i spokojne
 
 ## Dashboard
 Dashboard nie ma dodatkowego nagłówka z nazwą sekcji.

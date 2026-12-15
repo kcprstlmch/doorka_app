@@ -619,18 +619,19 @@ class _FieldPageState extends State<FieldPage> {
   LatLng _center = _polandCenter;
   LatLng? _selectedPoint;
   double _zoom = _defaultZoom;
+  bool _hasManualMapView = false;
+  bool _followAgent = true;
+  int _mapViewRevision = 0;
   bool _isLocating = true;
   bool _isSearching = false;
   bool _isLoadingSuggestions = false;
   bool _isLoadingContacts = false;
   bool _isSyncingContacts = false;
   bool _centeredOnLastMeeting = false;
-  bool _isSatelliteMap = false;
   List<Contact> _mapContacts = [];
   List<_FieldProductDefinition> _fieldProducts = _defaultFieldProducts;
   List<_FieldAddressProduct> _fieldAddressProducts = [];
   List<_FieldAddressSuggestion> _addressSuggestions = [];
-  List<LatLng> _agentTracePoints = [];
   Set<String> _visibleLegendKeys = {};
   String? _selectedAddress;
   String? _locationMessage;
@@ -720,16 +721,12 @@ class _FieldPageState extends State<FieldPage> {
       _previousTrackedPoint = point;
       _trackedHeading = heading;
       _isAgentWalking = isWalking;
-      if (!trackingState.paused) {
+      if (!trackingState.paused && _followAgent) {
         _center = point;
-        _zoom = math.max(_mapController.camera.zoom, _agentLocationZoom);
       }
     });
-    if (!trackingState.paused) {
-      _mapController.move(
-        point,
-        math.max(_mapController.camera.zoom, _agentLocationZoom),
-      );
+    if (!trackingState.paused && _followAgent) {
+      _mapController.move(point, _zoom);
     }
   }
 
@@ -754,7 +751,11 @@ class _FieldPageState extends State<FieldPage> {
           position: lastKnownPosition,
           elapsed: _fieldTrackingNotifier.value.elapsed,
         );
-        _showAgentPosition(lastKnownPosition, zoom: _agentLocationZoom);
+        _showAgentPosition(
+          lastKnownPosition,
+          zoom: _agentLocationZoom,
+          initialOnly: true,
+        );
       }
 
       final position = await Geolocator.getCurrentPosition(
@@ -770,7 +771,7 @@ class _FieldPageState extends State<FieldPage> {
         position: position,
         elapsed: _fieldTrackingNotifier.value.elapsed,
       );
-      _showAgentPosition(position, zoom: _agentLocationZoom);
+      _showAgentPosition(position, zoom: _agentLocationZoom, initialOnly: true);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLocating = false);
@@ -778,6 +779,7 @@ class _FieldPageState extends State<FieldPage> {
   }
 
   Future<void> _centerOnCurrentAgentLocation() async {
+    final viewRevision = _mapViewRevision;
     setState(() {
       _isLocating = true;
       _locationMessage = null;
@@ -815,6 +817,11 @@ class _FieldPageState extends State<FieldPage> {
         );
         return;
       }
+      if (!mounted) return;
+      if (viewRevision != _mapViewRevision) {
+        setState(() => _isLocating = false);
+        return;
+      }
       _showAgentPosition(position, zoom: _agentLocationZoom);
     } catch (_) {
       if (!mounted) return;
@@ -830,19 +837,27 @@ class _FieldPageState extends State<FieldPage> {
     required double zoom,
     bool initialOnly = false,
   }) {
-    if (!mounted || (initialOnly && _centeredOnLastMeeting)) return;
+    if (!mounted) return;
+    if (initialOnly && (_centeredOnLastMeeting || _hasManualMapView)) {
+      setState(() => _isLocating = false);
+      return;
+    }
     final center = LatLng(position.latitude, position.longitude);
     setState(() {
       _center = center;
       _zoom = zoom;
       _isLocating = false;
       _locationMessage = null;
+      _followAgent = true;
+      if (!initialOnly) _hasManualMapView = true;
     });
     _mapController.move(center, zoom);
   }
 
   void _centerOnLocalFieldImport() {
-    if (!mounted || _localFieldImportProducts.isEmpty) return;
+    if (!mounted || _hasManualMapView || _localFieldImportProducts.isEmpty) {
+      return;
+    }
     final averageLatitude =
         _localFieldImportProducts
             .map((item) => item.latitude)
@@ -874,15 +889,19 @@ class _FieldPageState extends State<FieldPage> {
   void _usePolandFallback(String message) {
     if (!mounted) return;
     setState(() {
-      _center = _polandCenter;
-      _zoom = _defaultZoom;
       _isLocating = false;
       _locationMessage = message;
     });
-    _mapController.move(_polandCenter, _defaultZoom);
+  }
+
+  void _keepManualMapView() {
+    _hasManualMapView = true;
+    _followAgent = false;
+    _mapViewRevision++;
   }
 
   void _zoomBy(double delta) {
+    _keepManualMapView();
     final nextZoom = (_mapController.camera.zoom + delta).clamp(4.0, 19.0);
     if (nextZoom < _localityMarkerZoomThreshold && _selectedLocality != null) {
       setState(() {
@@ -896,6 +915,9 @@ class _FieldPageState extends State<FieldPage> {
 
   bool get _showsAddressLevel =>
       _zoom >= _localityMarkerZoomThreshold || _selectedLocality != null;
+
+  // Keep locality overlays available while the map prioritizes contacts.
+  final bool _showLocalityInfo = false;
 
   List<_FieldLocalityGroup> _fieldLocalityGroups() {
     final groups = <String, List<_FieldLocalityPoint>>{};
@@ -973,6 +995,7 @@ class _FieldPageState extends State<FieldPage> {
   }
 
   Future<void> _openLocality(_FieldLocalityGroup group) async {
+    _keepManualMapView();
     final points = group.points.map((item) => item.point).toList();
     if (points.isEmpty) return;
     final center = group.center;
@@ -1095,22 +1118,6 @@ class _FieldPageState extends State<FieldPage> {
         .toList();
   }
 
-  void _leaveAgentTrace() {
-    final position = _trackedPosition;
-    if (position == null) return;
-    setState(() {
-      _agentTracePoints = [
-        ..._agentTracePoints,
-        LatLng(position.latitude, position.longitude),
-      ];
-    });
-  }
-
-  void _clearAgentTraces() {
-    if (_agentTracePoints.isEmpty) return;
-    setState(() => _agentTracePoints = []);
-  }
-
   Future<void> _selectMapPoint(LatLng point) async {
     setState(() {
       _selectedPoint = point;
@@ -1197,8 +1204,7 @@ class _FieldPageState extends State<FieldPage> {
           .from('contacts')
           .select()
           .eq('agent_id', user.id)
-          .isFilter('archived_at', null)
-          .isFilter('moved_to_client_at', null);
+          .isFilter('archived_at', null);
 
       final contacts = (data as List)
           .map((item) => Contact.fromMap(Map<String, dynamic>.from(item)))
@@ -1338,6 +1344,7 @@ class _FieldPageState extends State<FieldPage> {
 
   void _centerOnLastScheduledMeeting(List<Contact> contacts) {
     if (!mounted ||
+        _hasManualMapView ||
         _centeredOnLastMeeting ||
         _trackedPosition != null ||
         _localFieldImportProducts.isNotEmpty) {
@@ -1528,7 +1535,7 @@ class _FieldPageState extends State<FieldPage> {
                 item.mapAddress,
                 style: Theme.of(
                   context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -1554,7 +1561,7 @@ class _FieldPageState extends State<FieldPage> {
                 Text(
                   'Dodano: ${_shortDate(addedAt)} ${_timeOnly(TimeOfDay.fromDateTime(addedAt))}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: appTextSecondary,
+                    color: context.appColors.textSecondary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1565,9 +1572,9 @@ class _FieldPageState extends State<FieldPage> {
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: appWarning,
+                        backgroundColor: context.appColors.warning,
                         foregroundColor: Colors.white,
-                        textStyle: const TextStyle(fontWeight: FontWeight.w900),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       onPressed: () {
                         Navigator.of(context).pop();
@@ -1580,9 +1587,9 @@ class _FieldPageState extends State<FieldPage> {
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: appDanger,
+                        backgroundColor: context.appColors.dangerFill,
                         foregroundColor: Colors.white,
-                        textStyle: const TextStyle(fontWeight: FontWeight.w900),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       onPressed: () {
                         Navigator.of(context).pop();
@@ -1675,11 +1682,11 @@ class _FieldPageState extends State<FieldPage> {
                         });
                         Navigator.of(context).pop();
                       },
-                      child: const Text(
+                      child: Text(
                         'Usuń',
                         style: TextStyle(
-                          color: appDanger,
-                          fontWeight: FontWeight.w900,
+                          color: context.appColors.danger,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -1702,10 +1709,10 @@ class _FieldPageState extends State<FieldPage> {
                         color: product.color,
                       ),
                     if (activeItem.isLeaflet)
-                      const _FieldImportInfoChip(
+                      _FieldImportInfoChip(
                         icon: Icons.sticky_note_2_outlined,
                         label: 'Karteczka',
-                        color: appWarning,
+                        color: context.appColors.warning,
                       ),
                   ],
                 ),
@@ -1741,7 +1748,7 @@ class _FieldPageState extends State<FieldPage> {
                 Text(
                   'Dodano: ${_shortDate(activeItem.addedAt)} ${_timeOnly(TimeOfDay.fromDateTime(activeItem.addedAt))}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: appTextSecondary,
+                    color: context.appColors.textSecondary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1966,7 +1973,7 @@ class _FieldPageState extends State<FieldPage> {
 
     try {
       if (action == 'contact') {
-        await _supabase.from('contacts').delete().eq('id', contact.id);
+        await _deleteContactPreservingStatistics(contact.id);
       } else if (action == 'meeting') {
         await _supabase
             .from('contacts')
@@ -2101,6 +2108,7 @@ class _FieldPageState extends State<FieldPage> {
   }
 
   void _moveToSuggestion(_FieldAddressSuggestion suggestion) {
+    _keepManualMapView();
     final center = LatLng(suggestion.latitude, suggestion.longitude);
     setState(() {
       _center = center;
@@ -2138,7 +2146,7 @@ class _FieldPageState extends State<FieldPage> {
               .where((group) => group.name == _selectedLocality)
               .firstOrNull;
 
-    return Stack(
+    final map = Stack(
       children: [
         FlutterMap(
           mapController: _mapController,
@@ -2152,6 +2160,7 @@ class _FieldPageState extends State<FieldPage> {
             ),
             onPositionChanged: (camera, hasGesture) {
               if (!mounted) return;
+              if (hasGesture) _keepManualMapView();
               final nextZoom = camera.zoom;
               final shouldClearLocality =
                   hasGesture &&
@@ -2170,26 +2179,41 @@ class _FieldPageState extends State<FieldPage> {
             onTap: (_, point) => unawaited(_selectMapPoint(point)),
           ),
           children: [
-            TileLayer(
-              urlTemplate: _isSatelliteMap
-                  ? 'https://server.arcgisonline.com/ArcGIS/rest/services/'
-                        'World_Imagery/MapServer/tile/{z}/{y}/{x}'
-                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'io.doorka.app',
-            ),
-            if (_isSatelliteMap)
-              TileLayer(
+            ColorFiltered(
+              colorFilter: const ColorFilter.matrix([
+                0.2126,
+                0.7152,
+                0.0722,
+                0,
+                0,
+                0.2126,
+                0.7152,
+                0.0722,
+                0,
+                0,
+                0.2126,
+                0.7152,
+                0.0722,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+              ]),
+              child: TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'io.doorka.app',
-                tileDisplay: const TileDisplay.instantaneous(opacity: 0.36),
               ),
-            if (_selectedLocalityBoundary != null)
+            ),
+            if (_showLocalityInfo && _selectedLocalityBoundary != null)
               PolygonLayer(
                 polygons: [
                   Polygon(
                     points: _selectedLocalityBoundary!,
-                    color: appDanger.withValues(alpha: 0.08),
-                    borderColor: appDanger,
+                    color: context.appColors.danger.withValues(alpha: 0.08),
+                    borderColor: context.appColors.danger,
                     borderStrokeWidth: 3,
                   ),
                 ],
@@ -2204,12 +2228,13 @@ class _FieldPageState extends State<FieldPage> {
                     child: const Icon(
                       Icons.location_on,
                       color: Color(0xFFC23B22),
-                      size: 42,
+                      size: appIconSize,
                     ),
                   ),
                 ],
               ),
-            if ((!showAddressLevel || _selectedLocality != null) &&
+            if (_showLocalityInfo &&
+                (!showAddressLevel || _selectedLocality != null) &&
                 localityGroups.isNotEmpty)
               MarkerLayer(
                 markers: [
@@ -2227,18 +2252,19 @@ class _FieldPageState extends State<FieldPage> {
                       ),
                 ],
               ),
-            if (showAddressLevel && _mapContacts.isNotEmpty)
+            if (_mapContacts.isNotEmpty)
               MarkerLayer(
                 markers: [
                   for (final contact in _mapContacts)
                     if (contact.latitude != null &&
                         contact.longitude != null &&
                         _isLegendVisible(_legendKeyForContact(contact)) &&
-                        _isPointInSelectedLocality(
-                          contact.mapAddress?.trim().isNotEmpty == true
-                              ? contact.mapAddress!
-                              : contact.address,
-                        ))
+                        (!_showLocalityInfo ||
+                            _isPointInSelectedLocality(
+                              contact.mapAddress?.trim().isNotEmpty == true
+                                  ? contact.mapAddress!
+                                  : contact.address,
+                            )))
                       Marker(
                         point: LatLng(contact.latitude!, contact.longitude!),
                         width: 34,
@@ -2307,18 +2333,6 @@ class _FieldPageState extends State<FieldPage> {
                       ),
                 ],
               ),
-            if (_agentTracePoints.isNotEmpty)
-              MarkerLayer(
-                markers: [
-                  for (final point in _agentTracePoints)
-                    Marker(
-                      point: point,
-                      width: 24,
-                      height: 24,
-                      child: const _FieldAgentTraceDot(),
-                    ),
-                ],
-              ),
             if (_trackedPosition != null)
               MarkerLayer(
                 markers: [
@@ -2338,7 +2352,7 @@ class _FieldPageState extends State<FieldPage> {
               ),
           ],
         ),
-        if (selectedLocalityGroup != null)
+        if (_showLocalityInfo && selectedLocalityGroup != null)
           Positioned(
             left: 12,
             right: 12,
@@ -2353,79 +2367,11 @@ class _FieldPageState extends State<FieldPage> {
               ),
             ),
           ),
-        Positioned(
-          left: 12,
-          right: 12,
-          top: 12,
-          child: SafeArea(
-            bottom: false,
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    textInputAction: TextInputAction.search,
-                    onChanged: _onSearchChanged,
-                    onSubmitted: (_) => unawaited(_searchPlace()),
-                    decoration: InputDecoration(
-                      hintText: _locationMessage ?? 'Wpisz miejscowość',
-                      filled: true,
-                      fillColor: appSurface.withValues(alpha: 0.94),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(appRadius),
-                        borderSide: const BorderSide(color: appBorderStrong),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(appRadius),
-                        borderSide: const BorderSide(color: appBorderStrong),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(appRadius),
-                        borderSide: const BorderSide(color: appBrand),
-                      ),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: IconButton(
-                        tooltip: isTypingSearch ? 'Zamknij' : 'Szukaj',
-                        onPressed: _isSearching
-                            ? null
-                            : isTypingSearch
-                            ? _clearSearchFocus
-                            : _searchPlace,
-                        icon: Icon(
-                          _isSearching
-                              ? Icons.hourglass_top_rounded
-                              : isTypingSearch
-                              ? Icons.close_rounded
-                              : Icons.arrow_forward_rounded,
-                        ),
-                      ),
-                    ),
-                    style: const TextStyle(
-                      color: appTextPrimary,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _FieldMapButton(
-                  tooltip: 'Moja lokalizacja',
-                  icon: _isLocating
-                      ? Icons.hourglass_top_rounded
-                      : Icons.my_location_rounded,
-                  onPressed: _isLocating ? null : _centerOnCurrentAgentLocation,
-                ),
-              ],
-            ),
-          ),
-        ),
         if (_addressSuggestions.isNotEmpty || _isLoadingSuggestions)
           Positioned(
             left: 12,
             right: 68,
-            top: 78,
+            top: 0,
             child: SafeArea(
               top: false,
               bottom: false,
@@ -2445,18 +2391,18 @@ class _FieldPageState extends State<FieldPage> {
               top: false,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: appSurface.withValues(alpha: 0.94),
+                  color: context.appColors.surface.withValues(alpha: 0.94),
                   borderRadius: BorderRadius.circular(appRadius),
-                  border: Border.all(color: appBorderStrong),
+                  border: Border.all(color: context.appColors.borderStrong),
                 ),
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.all(12),
                   child: Text(
                     'Wczytuję spotkania i kontakty na mapie...',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: appTextPrimary,
-                      fontWeight: FontWeight.w900,
+                      color: context.appColors.textPrimary,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -2464,50 +2410,25 @@ class _FieldPageState extends State<FieldPage> {
             ),
           ),
         Positioned(
-          left: 12,
-          bottom: 18,
-          child: SafeArea(
-            top: false,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _FieldMapTextButton(
-                  label: 'Zostaw ślad',
-                  onPressed: _trackedPosition == null ? null : _leaveAgentTrace,
-                ),
-                const SizedBox(width: 8),
-                _FieldMapTextButton(
-                  label: 'Wyczyść ślady',
-                  onPressed: _agentTracePoints.isEmpty
-                      ? null
-                      : _clearAgentTraces,
-                ),
-              ],
-            ),
-          ),
-        ),
-        Positioned(
           right: 12,
-          bottom: 18,
+          bottom: 12,
           child: SafeArea(
             top: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _FieldMapButton(
-                  tooltip: 'Legenda',
-                  icon: Icons.star_outline_rounded,
-                  onPressed: () => unawaited(_showLegendDialog()),
+                  tooltip: 'Moja lokalizacja',
+                  icon: _isLocating
+                      ? Icons.hourglass_top_rounded
+                      : Icons.my_location_rounded,
+                  onPressed: _isLocating ? null : _centerOnCurrentAgentLocation,
                 ),
                 const SizedBox(height: 8),
                 _FieldMapButton(
-                  tooltip: _isSatelliteMap ? 'Mapa' : 'Satelita',
-                  icon: _isSatelliteMap
-                      ? Icons.map_outlined
-                      : Icons.satellite_alt_outlined,
-                  onPressed: () {
-                    setState(() => _isSatelliteMap = !_isSatelliteMap);
-                  },
+                  tooltip: 'Legenda',
+                  icon: Icons.star_outline_rounded,
+                  onPressed: () => unawaited(_showLegendDialog()),
                 ),
                 const SizedBox(height: 8),
                 _FieldMapButton(
@@ -2527,7 +2448,109 @@ class _FieldPageState extends State<FieldPage> {
         ),
       ],
     );
+    return Column(
+      children: [
+        SafeArea(
+          top: false,
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    textInputAction: TextInputAction.search,
+                    onChanged: _onSearchChanged,
+                    onSubmitted: (_) => unawaited(_searchPlace()),
+                    decoration: InputDecoration(
+                      hintText: _locationMessage ?? 'Wpisz miejscowość',
+                      filled: true,
+                      fillColor: context.appColors.surface.withValues(
+                        alpha: 0.94,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(appRadius),
+                        borderSide: BorderSide(
+                          color: context.appColors.borderStrong,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(appRadius),
+                        borderSide: BorderSide(
+                          color: context.appColors.borderStrong,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(appRadius),
+                        borderSide: BorderSide(color: context.appColors.brand),
+                      ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                      prefixIcon: const Icon(Icons.search, size: appIconSize),
+                      suffixIcon: IconButton(
+                        tooltip: isTypingSearch ? 'Zamknij' : 'Szukaj',
+                        onPressed: _isSearching
+                            ? null
+                            : isTypingSearch
+                            ? _clearSearchFocus
+                            : _searchPlace,
+                        icon: Icon(
+                          _isSearching
+                              ? Icons.hourglass_top_rounded
+                              : isTypingSearch
+                              ? Icons.close_rounded
+                              : Icons.arrow_forward_rounded,
+                        ),
+                      ),
+                    ),
+                    style: TextStyle(
+                      color: context.appColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: context.appColors.brand, width: 2),
+              borderRadius: BorderRadius.circular(appRadius),
+            ),
+            child: const AccountPage(profileOnly: true),
+          ),
+        ),
+        Expanded(child: map),
+      ],
+    );
   }
+}
+
+class FieldContactMapDot extends StatelessWidget {
+  const FieldContactMapDot({super.key, required this.isMeeting});
+  final bool isMeeting;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SizedBox(
+      key: const ValueKey('field-contact-map-dot'),
+      width: 8,
+      height: 8,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: isMeeting
+              ? context.appColors.brand
+              : context.appColors.warning,
+        ),
+      ),
+    ),
+  );
 }
 
 class _FieldMapMarkerIcon extends StatelessWidget {
@@ -2537,34 +2560,57 @@ class _FieldMapMarkerIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(child: Icon(item.icon, color: item.color, size: 28));
-  }
-}
-
-class _FieldAgentTraceDot extends StatelessWidget {
-  const _FieldAgentTraceDot();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: appDanger,
-          shape: BoxShape.circle,
-          border: Border.all(color: appSurface, width: 2),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black26,
-              blurRadius: 4,
-              offset: Offset(0, 1),
-            ),
-          ],
+    if (item.key == 'contacts' || item.key == 'scheduled_meetings') {
+      return FieldContactMapDot(isMeeting: item.key == 'scheduled_meetings');
+    }
+    return RepaintBoundary(
+      child: Center(
+        child: CustomPaint(
+          size: const Size(34, 34),
+          painter: _FieldFloatingPersonPainter(item.color),
         ),
       ),
     );
   }
+}
+
+class _FieldFloatingPersonPainter extends CustomPainter {
+  const _FieldFloatingPersonPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 34, size.height / 34);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(17, 29.5), width: 14, height: 3),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.20)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+    canvas.translate((34 - appIconSize) / 2, 1);
+    final icon = Icons.account_circle;
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: appIconSize,
+          color: color,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    textPainter.paint(canvas, Offset.zero);
+    textPainter.dispose();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FieldFloatingPersonPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _FieldAgentLocationMarker extends StatefulWidget {
@@ -2663,24 +2709,24 @@ class _FieldAgentLocationMarkerState extends State<_FieldAgentLocationMarker>
                         top: -8,
                         child: Icon(
                           Icons.navigation_rounded,
-                          color: appDanger,
-                          size: widget.isWalking ? 22 : 18,
+                          color: context.appColors.danger,
+                          size: appIconSize,
                         ),
                       ),
                       Icon(
                         widget.isWalking
                             ? Icons.directions_walk_rounded
                             : Icons.accessibility_new_rounded,
-                        color: appBrand,
-                        size: widget.isWalking ? 42 : 38,
-                        shadows: const [
+                        color: context.appColors.brand,
+                        size: appIconSize,
+                        shadows: [
                           Shadow(
                             color: Colors.black38,
                             blurRadius: 5,
                             offset: Offset(0, 2),
                           ),
                           Shadow(
-                            color: appSurface,
+                            color: context.appColors.surface,
                             blurRadius: 2,
                             offset: Offset(0, 0),
                           ),
@@ -2707,15 +2753,15 @@ class _FieldLocalityMapIcon extends StatelessWidget {
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         shape: BoxShape.circle,
-        border: Border.all(color: appBorderStrong, width: 2),
+        border: Border.all(color: context.appColors.borderStrong, width: 2),
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
       ),
-      child: const Icon(
+      child: Icon(
         Icons.location_city_rounded,
-        color: appTextPrimary,
-        size: 21,
+        color: context.appColors.textPrimary,
+        size: appIconSize,
       ),
     );
   }
@@ -2742,9 +2788,9 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
         .join(', ');
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: appSurface.withValues(alpha: 0.96),
+        color: context.appColors.surface.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(appRadius),
-        border: Border.all(color: appBorderStrong),
+        border: Border.all(color: context.appColors.borderStrong),
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12)],
       ),
       child: Padding(
@@ -2755,10 +2801,10 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.location_city_rounded,
-                  color: appTextPrimary,
-                  size: 18,
+                  color: context.appColors.textPrimary,
+                  size: appIconSize,
                 ),
                 const SizedBox(width: 7),
                 Expanded(
@@ -2766,18 +2812,18 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
                     group.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: appTextPrimary,
+                    style: TextStyle(
+                      color: context.appColors.textPrimary,
                       fontSize: 15,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Zamknij',
                   onPressed: onClose,
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  color: appTextSecondary,
+                  icon: const Icon(Icons.close_rounded, size: appIconSize),
+                  color: context.appColors.textSecondary,
                   visualDensity: VisualDensity.compact,
                 ),
               ],
@@ -2830,10 +2876,10 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
                 productSummary,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: appTextSecondary,
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
                   fontSize: 11,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -2843,8 +2889,8 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
                 hasBoundary
                     ? 'Obrys miejscowości pobrany z OSM.'
                     : 'Pobieram obrys miejscowości...',
-                style: const TextStyle(
-                  color: appTextSecondary,
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                 ),
@@ -2873,28 +2919,28 @@ class _FieldLocalityStatChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
-        color: appSurfaceSoft,
+        color: context.appColors.surfaceSoft,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorder),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: appTextSecondary),
+          Icon(icon, size: 14, color: context.appColors.textSecondary),
           const SizedBox(width: 5),
           Text(
             value,
-            style: const TextStyle(
-              color: appTextPrimary,
+            style: TextStyle(
+              color: context.appColors.textPrimary,
               fontSize: 12,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(width: 3),
           Text(
             label,
-            style: const TextStyle(
-              color: appTextSecondary,
+            style: TextStyle(
+              color: context.appColors.textSecondary,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -2912,7 +2958,9 @@ class _FieldProductMapIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(child: Icon(product.icon, color: product.color, size: 24));
+    return Center(
+      child: Icon(product.icon, color: product.color, size: appIconSize),
+    );
   }
 }
 
@@ -2940,12 +2988,16 @@ class _FieldImportProductMapIcon extends StatelessWidget {
           width: 32,
           height: 32,
           decoration: BoxDecoration(
-            color: appSurface,
+            color: context.appColors.surface,
             shape: BoxShape.circle,
             border: Border.all(color: firstProduct.color, width: 2),
             boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
           ),
-          child: Icon(firstProduct.icon, color: firstProduct.color, size: 20),
+          child: Icon(
+            firstProduct.icon,
+            color: firstProduct.color,
+            size: appIconSize,
+          ),
         ),
         if (hasMultipleProducts)
           Positioned(
@@ -2956,16 +3008,19 @@ class _FieldImportProductMapIcon extends StatelessWidget {
               height: 17,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: appWorkDark,
+                color: context.appColors.workDark,
                 shape: BoxShape.circle,
-                border: Border.all(color: appSurface, width: 1.5),
+                border: Border.all(
+                  color: context.appColors.surface,
+                  width: 1.5,
+                ),
               ),
               child: Text(
                 item.productIds.length.toString(),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 10,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -2978,14 +3033,17 @@ class _FieldImportProductMapIcon extends StatelessWidget {
               width: 18,
               height: 18,
               decoration: BoxDecoration(
-                color: appWarning,
+                color: context.appColors.warning,
                 shape: BoxShape.circle,
-                border: Border.all(color: appSurface, width: 1.5),
+                border: Border.all(
+                  color: context.appColors.surface,
+                  width: 1.5,
+                ),
               ),
               child: const Icon(
                 Icons.sticky_note_2_outlined,
                 color: Colors.white,
-                size: 12,
+                size: appIconSize,
               ),
             ),
           ),
@@ -3017,13 +3075,13 @@ class _FieldImportInfoChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 16),
+          Icon(icon, color: color, size: appIconSize),
           const SizedBox(width: 6),
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               fontSize: 12,
             ),
           ),
@@ -3374,7 +3432,7 @@ const _baseLegendItems = [
     key: 'contacts',
     label: 'Kontakty',
     icon: Icons.person,
-    color: appBrand,
+    color: appWarning,
   ),
   _FieldLegendItem(
     key: 'scheduled_meetings',
@@ -3520,7 +3578,7 @@ class _FieldLegendDialog extends StatelessWidget {
             ListTile(
               title: const Text(
                 'Legenda',
-                style: TextStyle(fontWeight: FontWeight.w900),
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
               trailing: IconButton(
                 tooltip: 'Zamknij',
@@ -3575,9 +3633,9 @@ class _FieldLegendRow extends StatelessWidget {
             opacity: active ? 1 : 0.34,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: appSurface,
+                color: context.appColors.surface,
                 borderRadius: BorderRadius.circular(appRadius),
-                border: Border.all(color: appBorderStrong),
+                border: Border.all(color: context.appColors.borderStrong),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -3586,14 +3644,24 @@ class _FieldLegendRow extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(item.icon, color: item.color, size: 26),
+                    if (item.key == 'contacts' ||
+                        item.key == 'scheduled_meetings')
+                      SizedBox(
+                        width: appIconSize,
+                        height: appIconSize,
+                        child: FieldContactMapDot(
+                          isMeeting: item.key == 'scheduled_meetings',
+                        ),
+                      )
+                    else
+                      Icon(item.icon, color: item.color, size: appIconSize),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         item.label,
-                        style: const TextStyle(
-                          color: appTextPrimary,
-                          fontWeight: FontWeight.w800,
+                        style: TextStyle(
+                          color: context.appColors.textPrimary,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -3604,7 +3672,9 @@ class _FieldLegendRow extends StatelessWidget {
           ),
           if (!active)
             Positioned.fill(
-              child: Center(child: Container(height: 3, color: appDanger)),
+              child: Center(
+                child: Container(height: 3, color: context.appColors.danger),
+              ),
             ),
         ],
       ),
@@ -3700,16 +3770,16 @@ class _FieldMapIconPickerDialogState extends State<_FieldMapIconPickerDialog> {
                   widget.address,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: appTextPrimary,
-                    fontWeight: FontWeight.w900,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Dodano: ${_shortDate(widget.addedAt)} ${_timeOnly(TimeOfDay.fromDateTime(widget.addedAt))}',
-                  style: const TextStyle(
-                    color: appTextSecondary,
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -3824,15 +3894,15 @@ class _FieldPickerIconButton extends StatelessWidget {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Icon(icon, color: color, size: 30),
+                  Icon(icon, color: color, size: appIconSize),
                   if (selected)
-                    const Positioned(
+                    Positioned(
                       right: 1,
                       bottom: 1,
                       child: Icon(
                         Icons.check_circle,
-                        color: appBrand,
-                        size: 15,
+                        color: context.appColors.brand,
+                        size: appIconSize,
                       ),
                     ),
                 ],
@@ -3845,10 +3915,10 @@ class _FieldPickerIconButton extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: appTextPrimary,
+                style: TextStyle(
+                  color: context.appColors.textPrimary,
                   fontSize: 10,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   height: 1.05,
                 ),
               ),
@@ -3927,14 +3997,14 @@ class _FieldAddressSuggestionsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: appSurface.withValues(alpha: 0.98),
+        color: context.appColors.surface.withValues(alpha: 0.98),
         borderRadius: BorderRadius.circular(appRadius),
-        border: Border.all(color: appBorderStrong),
+        border: Border.all(color: context.appColors.borderStrong),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: 250),
         child: isLoading && suggestions.isEmpty
-            ? const Padding(
+            ? Padding(
                 padding: EdgeInsets.all(14),
                 child: Row(
                   children: [
@@ -3947,8 +4017,8 @@ class _FieldAddressSuggestionsPanel extends StatelessWidget {
                     Text(
                       'Szukam adresu...',
                       style: TextStyle(
-                        color: appTextSecondary,
-                        fontWeight: FontWeight.w800,
+                        color: context.appColors.textSecondary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
@@ -3959,7 +4029,7 @@ class _FieldAddressSuggestionsPanel extends StatelessWidget {
                 shrinkWrap: true,
                 itemCount: suggestions.length,
                 separatorBuilder: (_, _) =>
-                    const Divider(height: 1, color: appBorder),
+                    Divider(height: 1, color: context.appColors.border),
                 itemBuilder: (context, index) {
                   final suggestion = suggestions[index];
                   return ListTile(
@@ -3969,7 +4039,7 @@ class _FieldAddressSuggestionsPanel extends StatelessWidget {
                       suggestion.shortLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w900),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
                       suggestion.label,
@@ -3999,50 +4069,13 @@ class _FieldMapButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: appSurface.withValues(alpha: 0.94),
+      color: context.appColors.surface.withValues(alpha: 0.94),
       borderRadius: BorderRadius.circular(appRadius),
       child: IconButton(
         tooltip: tooltip,
         onPressed: onPressed,
-        color: appTextPrimary,
+        color: context.appColors.textPrimary,
         icon: Icon(icon),
-      ),
-    );
-  }
-}
-
-class _FieldMapTextButton extends StatelessWidget {
-  const _FieldMapTextButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: appSurface.withValues(alpha: 0.94),
-      borderRadius: BorderRadius.circular(appRadius),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(appRadius),
-        child: Opacity(
-          opacity: onPressed == null ? 0.42 : 1,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(appRadius),
-              border: Border.all(color: appBorderStrong),
-            ),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: appTextPrimary,
-                fontWeight: FontWeight.w900,
-                fontSize: 13,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

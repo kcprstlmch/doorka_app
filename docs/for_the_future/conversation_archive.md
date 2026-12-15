@@ -201,10 +201,9 @@ W core mechanizmie rozrozniamy:
 
 Pozyskane leady obejmuja m.in. umowione spotkania i Do podjechania.
 Szybka notatka nie liczy sie jako pozyskany lead.
-Kontakt roboczy nie liczy sie jako pozyskany lead.
 Kontakt Niezainteresowany nie powinien byc liczony jako pozyskany lead, bo jest statusem po odbytym spotkaniu.
 
-Robocza nazwa "Kontakt roboczy" oznacza kontakt zapisany po to, zeby agent o nim nie zapomnial, ale bez zaliczania do statystyk.
+Robocza nazwa "Kontakt roboczy" oznacza kontakt zapisany po to, zeby agent o nim nie zapomnial. Aktualna zasada: kazdy nowy kontakt dodany przez formularz jest liczony automatycznie, bez recznego przelacznika.
 Przyklad: osoba trzecia podaje numer telefonu do osoby decyzyjnej.
 Szybka notatka jest jeszcze luzniejsza: zwykly tekst na Dashboardzie, bez statystyk.
 
@@ -255,7 +254,6 @@ Do tematu wrocimy osobno, szczegolnie w kontekscie:
 ## Pozniej
 
 - Ikony aplikacji dla iOS i Android.
-- Finalny onboarding.
 - Polityka prywatnosci i regulamin.
 - Przypomnienia.
 - Planowanie miesiaca, tygodnia i dnia.

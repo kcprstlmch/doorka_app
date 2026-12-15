@@ -36,9 +36,16 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  excel: ^4.0.6
   flutter_map: ^8.1.1
+  flutter_svg: ^2.3.2
   geolocator: ^14.0.2
   google_fonts: ^6.3.3
+  google_sign_in: ^7.2.0
+  google_sign_in_ios: ^6.3.8
+  google_sign_in_platform_interface: ^3.1.0
+  crypto: ^3.0.7
+  sign_in_with_apple: ^8.2.0
   http: ^1.6.0
   image_picker: ^1.2.1
   file_picker: ^10.3.3
@@ -48,6 +55,11 @@ dependencies:
   share_plus: ^12.0.1
   supabase_flutter: ^2.10.3
   url_launcher: ^6.3.2
+  record: ^7.1.2
+  just_audio: ^0.10.6
+  uuid: ^4.6.0
+  wav: ^1.5.0
+  synchronized: ^3.6.1+1
 
 dev_dependencies:
   flutter_test:
@@ -73,7 +85,10 @@ flutter:
 
   assets:
     - assets/images/
-    - assets/images/onboarding/
+    - assets/images/logo/doorka.svg
+    - assets/images/logo/doorka-3d.png
+    - assets/images/logo/doorka-house.svg
+    - assets/images/logo/doorka-arrow.svg
 
   # To add assets to your application, add an assets section, like this:
   # assets:

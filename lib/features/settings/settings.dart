@@ -1,7 +1,9 @@
 part of '../../main.dart';
 
 class AccountPage extends StatefulWidget {
-  const AccountPage({super.key});
+  const AccountPage({super.key, this.profileOnly = false});
+
+  final bool profileOnly;
 
   @override
   State<AccountPage> createState() => _AccountPageState();
@@ -60,16 +62,24 @@ class _ContactImportExportPageState extends State<ContactImportExportPage> {
         'note',
         'status',
         'contact_type',
-        'agent_intuition',
         'contact_date',
         'contact_time',
         'contact_notification',
         'contact_follow_up_type',
+        'custom_data',
       ];
       final lines = <String>[
         fields.map(_csvValue).join(','),
         for (final row in rows)
-          fields.map((field) => _csvValue(row[field])).join(','),
+          fields
+              .map(
+                (field) => _csvValue(
+                  field == 'custom_data'
+                      ? jsonEncode(row[field] ?? const {})
+                      : row[field],
+                ),
+              )
+              .join(','),
       ];
       await _shareFile(
         name: 'doorka-kontakty-${DateTime.now().millisecondsSinceEpoch}.csv',
@@ -77,34 +87,6 @@ class _ContactImportExportPageState extends State<ContactImportExportPage> {
       );
       if (mounted) {
         setState(() => _message = 'Wyeksportowano ${rows.length} kontaktów.');
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(
-          () => _message = 'Nie udało się wyeksportować kontaktów: $error',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _exportJson() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
-    try {
-      final rows = await _loadContacts();
-      await _shareFile(
-        name: 'doorka-kontakty-${DateTime.now().millisecondsSinceEpoch}.json',
-        content: const JsonEncoder.withIndent('  ').convert(rows),
-      );
-      if (mounted) {
-        setState(
-          () => _message = 'Wyeksportowano pełną kopię danych kontaktów.',
-        );
       }
     } catch (error) {
       if (mounted) {
@@ -141,134 +123,170 @@ class _ContactImportExportPageState extends State<ContactImportExportPage> {
     return values;
   }
 
-  Future<void> _importCsv() async {
-    if (_busy) return;
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['csv'],
-      withData: true,
-    );
-    if (result == null || result.files.single.bytes == null) return;
-    final content = utf8.decode(result.files.single.bytes!);
-    final lines = content
+  Future<List<List<String>>> _readImportRows(PlatformFile file) async {
+    final bytes = file.bytes;
+    if (bytes == null) return const [];
+    if (file.extension?.toLowerCase() == 'xlsx') {
+      final workbook = excel.Excel.decodeBytes(bytes);
+      if (workbook.tables.isEmpty) return const [];
+      final sheet = workbook.tables[workbook.tables.keys.first];
+      return [
+        for (final row in sheet?.rows ?? const <List<excel.Data?>>[])
+          row.map((cell) => cell?.value?.toString() ?? '').toList(),
+      ];
+    }
+    final content = utf8.decode(bytes);
+    return content
         .replaceAll('\r\n', '\n')
         .split('\n')
         .where((line) => line.trim().isNotEmpty)
+        .map(_parseCsvLine)
         .toList();
-    if (lines.length < 2) {
-      setState(() => _message = 'Plik CSV nie zawiera kontaktów.');
-      return;
-    }
-    final headers = _parseCsvLine(
-      lines.first,
-    ).map((header) => header.toLowerCase().trim()).toList();
-    final rows = lines.skip(1).map(_parseCsvLine).toList();
-    final nameIndex = headers.indexOf('contact_name');
-    if (nameIndex < 0) {
-      setState(() => _message = 'CSV musi zawierać kolumnę contact_name.');
-      return;
-    }
-    final phoneIndex = headers.indexOf('phone');
-    final addressIndex = headers.indexOf('address');
-    final validRows = rows
-        .where(
-          (row) => row.length > nameIndex && row[nameIndex].trim().isNotEmpty,
-        )
-        .toList();
-    final confirmed = await showDialog<bool>(
+  }
+
+  Future<void> _importFile() async {
+    if (_busy) return;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['csv', 'xlsx'],
+      withData: true,
+    );
+    if (result == null) return;
+    final rows = await _readImportRows(result.files.single);
+    if (rows.length < 2) return;
+
+    final headers = rows.first.map(_canonicalImportHeader).toList();
+    const basicHeaders = {'contact_name', 'phone', 'address'};
+    final additionalHeaders = [
+      for (final header in headers)
+        if (header.isNotEmpty && !basicHeaders.contains(header)) header,
+    ];
+    final selected = <String>{...additionalHeaders};
+    if (!mounted) return;
+    final shouldImport = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Podgląd importu'),
-        content: Text(
-          'Znaleziono ${validRows.length} kontaktów. Import nie zmieni statystyk. Kontakty z tym samym numerem telefonu lub adresem zostaną pominięte.',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Dodatkowe informacje'),
+          content: additionalHeaders.isEmpty
+              ? const Text('Plik zawiera podstawowe informacje kontaktów.')
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Poza podstawowymi informacjami znaleziono również:',
+                      ),
+                      const SizedBox(height: 10),
+                      for (final header in additionalHeaders)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: selected.contains(header),
+                          title: Text(header),
+                          onChanged: (value) => setDialogState(() {
+                            if (value == true) {
+                              selected.add(header);
+                            } else {
+                              selected.remove(header);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Anuluj'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Importuj kontakty'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Anuluj'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Importuj'),
-          ),
-        ],
       ),
     );
-    if (confirmed != true) return;
+    if (shouldImport != true) return;
     final user = _supabase.auth.currentUser;
     if (user == null) return;
     setState(() {
       _busy = true;
       _message = null;
     });
-    var imported = 0;
-    var skipped = 0;
     try {
-      final existing = await _loadContacts();
-      final keys = existing
-          .map(
-            (row) =>
-                '${row['phone'] ?? ''}|${row['address'] ?? ''}'.toLowerCase(),
-          )
-          .toSet();
-      for (final row in validRows) {
-        String value(String header) {
-          final index = headers.indexOf(header);
-          return index >= 0 && index < row.length ? row[index].trim() : '';
-        }
+      final indexByHeader = {
+        for (var index = 0; index < headers.length; index++)
+          headers[index]: index,
+      };
+      String cell(List<String> row, String header) {
+        final index = indexByHeader[header];
+        return index != null && index < row.length ? row[index].trim() : '';
+      }
 
-        final phone = phoneIndex >= 0 && phoneIndex < row.length
-            ? row[phoneIndex].trim()
-            : '';
-        final address = addressIndex >= 0 && addressIndex < row.length
-            ? row[addressIndex].trim()
-            : '';
-        final key = '$phone|$address'.toLowerCase();
-        if (keys.contains(key)) {
-          skipped++;
-          continue;
-        }
-        await _supabase.from('contacts').insert({
+      for (final row in rows.skip(1)) {
+        final payload = <String, dynamic>{
           'agent_id': user.id,
-          'contact_name': value('contact_name'),
-          'phone': phone,
-          'address': address,
-          'note': value('note'),
+          'contact_name': cell(row, 'contact_name'),
+          'phone': cell(row, 'phone'),
+          'address': cell(row, 'address'),
           'status': 'contact',
-          'contact_type': value('contact_type').isEmpty
-              ? null
-              : value('contact_type'),
-          'agent_intuition': value('agent_intuition').isEmpty
-              ? 'unknown'
-              : value('agent_intuition'),
-          'contact_notification': value('contact_notification').isEmpty
-              ? null
-              : value('contact_notification'),
-          'contact_follow_up_type': value('contact_follow_up_type').isEmpty
-              ? null
-              : value('contact_follow_up_type'),
-        });
-        keys.add(key);
-        imported++;
+        };
+        payload['custom_data'] = <String, dynamic>{
+          for (final header in selected) header: cell(row, header),
+          'contact_icon': ContactAppearance.random().toJson(),
+        };
+        await _supabase.from('contacts').insert(payload);
       }
       _contactsRefreshNotifier.value++;
       if (mounted) {
-        setState(
-          () => _message =
-              'Zaimportowano $imported, pominięto $skipped duplikatów.',
-        );
+        setState(() => _message = 'Kontakty zostały zaimportowane.');
       }
     } catch (error) {
-      if (mounted) setState(() => _message = 'Import przerwany: $error');
+      if (mounted) {
+        setState(() => _message = 'Nie udało się zaimportować kontaktów.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  String _canonicalImportHeader(String value) {
+    final header = value.trim().toLowerCase();
+    if (const {
+      'contact_name',
+      'imię i nazwisko',
+      'imie i nazwisko',
+      'nazwa',
+      'kontakt',
+    }.contains(header)) {
+      return 'contact_name';
+    }
+    if (const {
+      'phone',
+      'telefon',
+      'nr telefonu',
+      'numer telefonu',
+    }.contains(header)) {
+      return 'phone';
+    }
+    if (const {'address', 'adres'}.contains(header)) return 'address';
+    return value.trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Import i eksport kontaktów')),
+      appBar: _settingsAppBar(
+        context,
+        AppBar(title: const Text('Import i eksport kontaktów')),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
+        title: const Text('Import i eksport kontaktów'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -279,8 +297,8 @@ class _ContactImportExportPageState extends State<ContactImportExportPage> {
           const SizedBox(height: 18),
           _SettingsAction(
             icon: Icons.file_upload_outlined,
-            label: 'Importuj kontakty CSV',
-            onTap: _busy ? () {} : _importCsv,
+            label: 'Importuj kontakty',
+            onTap: _busy ? () {} : _importFile,
           ),
           const SizedBox(height: 8),
           _SettingsAction(
@@ -289,18 +307,16 @@ class _ContactImportExportPageState extends State<ContactImportExportPage> {
             onTap: _busy ? () {} : _exportCsv,
           ),
           const SizedBox(height: 8),
-          _SettingsAction(
-            icon: Icons.backup_outlined,
-            label: 'Eksportuj kopię JSON',
-            onTap: _busy ? () {} : _exportJson,
-          ),
           if (_busy) ...[
             const SizedBox(height: 18),
             const LinearProgressIndicator(),
           ],
           if (_message != null) ...[
             const SizedBox(height: 18),
-            Text(_message!, style: const TextStyle(color: appTextSecondary)),
+            Text(
+              _message!,
+              style: TextStyle(color: context.appColors.textSecondary),
+            ),
           ],
         ],
       ),
@@ -313,14 +329,6 @@ class _AccountPageState extends State<AccountPage> {
     _pushSettingsSubpage(context, page);
   }
 
-  void _openOnboarding() {
-    _pushAccountPage(const _SalesAgentOnboardingPage());
-  }
-
-  void _openRealizations() {
-    _pushAccountPage(const _RealizationsSettingsPage());
-  }
-
   void _openSettingsCategory({
     required String title,
     required IconData icon,
@@ -329,52 +337,6 @@ class _AccountPageState extends State<AccountPage> {
     _pushAccountPage(
       _SettingsDetailPage(title: title, icon: icon, children: children),
     );
-  }
-
-  void _showAvatarOptions() {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Zdjęcie profilowe',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  Navigator.pop(context);
-                  await _pickAvatarImage();
-                },
-                icon: const Icon(Icons.photo_camera_outlined),
-                label: const Text('Dodaj zdjęcie'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _pickAvatarImage() async {
-    final image = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 900,
-      imageQuality: 85,
-    );
-    if (image == null) return;
-
-    final preferences = await _sharedPreferences();
-    await preferences.setString(_avatarPathPreferenceKey, image.path);
-    _avatarPathNotifier.value = image.path;
   }
 
   Future<void> _pickBusinessCardImage() async {
@@ -437,14 +399,14 @@ class _AccountPageState extends State<AccountPage> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Ksywka'),
+        title: const Text('Imię i nazwisko'),
         content: TextField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(
-            labelText: 'Ksywka',
-            hintText: 'Np. Kacper',
+            labelText: 'Imię i nazwisko',
+            hintText: 'Np. Jan Kowalski',
           ),
         ),
         actions: [
@@ -571,18 +533,103 @@ class _AccountPageState extends State<AccountPage> {
         ? _userDisplayName(user)
         : localName;
     final metadata = user?.userMetadata ?? <String, dynamic>{};
-    final experience = metadata['doorka_experience']?.toString() ?? 'Brak';
     final workMode = metadata['doorka_work_mode']?.toString() ?? 'Brak';
-    final contactWorkMode =
-        metadata['doorka_contact_work_mode']?.toString() ?? '';
-    final goal = metadata['doorka_main_goal']?.toString() ?? 'Brak';
-    final isAdmin = email.toLowerCase() == _adminEmail;
+    final startAddress = metadata['doorka_start_address']?.toString() ?? 'Brak';
+    final isOwnerAccount = email.toLowerCase() == _adminEmail;
+    final savedPosition = metadata['doorka_position']?.toString().trim() ?? '';
+    final savedEmployment =
+        metadata['doorka_employment_type']?.toString().trim() ?? '';
+    // Temporary owner-only values; saved profile data takes precedence.
+    final position = savedPosition.isNotEmpty
+        ? savedPosition
+        : isOwnerAccount
+        ? 'Dyrektor Regionalny'
+        : '';
+    final employment = savedEmployment.isNotEmpty
+        ? savedEmployment
+        : isOwnerAccount
+        ? 'Samozatrudnienie'
+        : '';
+    final profileDescription = [
+      position,
+      employment,
+    ].where((value) => value.isNotEmpty).join(' · ');
+    final savedOrganization =
+        metadata['doorka_organization']?.toString().trim() ?? '';
+    final organization = savedOrganization.isNotEmpty
+        ? savedOrganization
+        : isOwnerAccount
+        ? 'PRO-NETWORK'
+        : 'Brak';
+
+    if (widget.profileOnly)
+      return _AccountHeader(
+        name: name,
+        description: profileDescription,
+        onTap: () => _openSettingsCategory(
+          title: 'Konto',
+          icon: Icons.person,
+          children: [
+            ValueListenableBuilder<String?>(
+              valueListenable: _displayNameOverrideNotifier,
+              builder: (context, overrideName, _) {
+                final currentName = (overrideName?.trim().isNotEmpty ?? false)
+                    ? overrideName!.trim()
+                    : _userDisplayName(_supabase.auth.currentUser);
+                return _SettingsRow(
+                  icon: Icons.badge,
+                  label: 'Imię i nazwisko',
+                  value: currentName,
+                  onTap: () => _editNickname(currentName),
+                );
+              },
+            ),
+            _SettingsRow(
+              icon: Icons.email,
+              label: 'E-mail',
+              value: email.isEmpty ? 'Brak e-maila' : email,
+            ),
+            _SettingsRow(
+              icon: Icons.home_work,
+              label: 'Adres startowy',
+              value: startAddress,
+            ),
+            _SettingsRow(
+              icon: Icons.badge,
+              label: 'Stanowisko',
+              value: position.isEmpty ? 'Brak' : position,
+            ),
+            _SettingsRow(
+              icon: Icons.work,
+              label: 'Forma zatrudnienia',
+              value: employment.isEmpty ? 'Brak' : employment,
+            ),
+            _SettingsRow(
+              icon: Icons.business,
+              label: 'Organizacja',
+              value: organization,
+            ),
+            _SettingsRow(icon: Icons.work, label: 'Praca', value: workMode),
+            _SettingsRow(
+              icon: Icons.contact_page_outlined,
+              label: 'Wizytówka',
+              value: 'Zmień obraz',
+              onTap: _pickBusinessCardImage,
+            ),
+          ],
+        ),
+      );
 
     return Stack(
       children: [
         Positioned.fill(
-          top: 96,
-          child: _PageShell(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              56 + MediaQuery.paddingOf(context).bottom,
+            ),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return SingleChildScrollView(
@@ -592,225 +639,45 @@ class _AccountPageState extends State<AccountPage> {
                     ),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 460),
-                      child: SizedBox(
-                        height: constraints.maxHeight,
+                      child: IntrinsicHeight(
                         child: Column(
                           children: [
-                            ValueListenableBuilder<String?>(
-                              valueListenable: _avatarPathNotifier,
-                              builder: (context, avatarPath, _) {
-                                return _AccountHeader(
-                                  name: name,
-                                  email: email,
-                                  initials: _userInitials(user),
-                                  avatarPath: avatarPath,
-                                  onAvatarTap: _showAvatarOptions,
-                                );
-                              },
-                            ),
+                            const Spacer(),
                             const SizedBox(height: 14),
                             _SettingsCategoryTile(
-                              icon: Icons.person_outline,
-                              title: 'Konto',
-                              subtitle: 'Dane agenta i wylogowanie',
-                              onTap: () => _openSettingsCategory(
-                                title: 'Konto',
-                                icon: Icons.person_outline,
-                                children: [
-                                  ValueListenableBuilder<String?>(
-                                    valueListenable:
-                                        _displayNameOverrideNotifier,
-                                    builder: (context, overrideName, _) {
-                                      final currentName =
-                                          (overrideName?.trim().isNotEmpty ??
-                                              false)
-                                          ? overrideName!.trim()
-                                          : _userDisplayName(
-                                              _supabase.auth.currentUser,
-                                            );
-                                      return _SettingsRow(
-                                        icon: Icons.badge_outlined,
-                                        label: 'Ksywka',
-                                        value: currentName,
-                                        onTap: () => _editNickname(currentName),
-                                      );
-                                    },
-                                  ),
-                                  _SettingsRow(
-                                    icon: Icons.alternate_email_outlined,
-                                    label: 'Adres e-mail',
-                                    value: email.isEmpty
-                                        ? 'Brak e-maila'
-                                        : email,
-                                  ),
-                                  const _SettingsRow(
-                                    icon: Icons.phone_outlined,
-                                    label: 'Numer telefonu',
-                                    value: 'Opcjonalny',
-                                  ),
-                                  const _SettingsRow(
-                                    icon: Icons.confirmation_number_outlined,
-                                    label: 'Numer agenta',
-                                    value: 'Do uzupełnienia',
-                                  ),
-                                  ValueListenableBuilder<String?>(
-                                    valueListenable: _businessCardPathNotifier,
-                                    builder: (context, path, _) {
-                                      return FutureBuilder<String?>(
-                                        future: path == null
-                                            ? _loadBusinessCardPath()
-                                            : Future.value(path),
-                                        builder: (context, snapshot) {
-                                          final activePath =
-                                              path ?? snapshot.data;
-                                          if (activePath == null ||
-                                              activePath.isEmpty) {
-                                            return _SettingsRow(
-                                              icon: Icons.badge_outlined,
-                                              label: 'Wizytówka',
-                                              value: 'Dodaj PNG',
-                                              onTap: _pickBusinessCardImage,
-                                            );
-                                          }
-                                          return FutureBuilder<String>(
-                                            future: _businessCardDisplayName(
-                                              activePath,
-                                            ),
-                                            builder: (context, nameSnapshot) {
-                                              return _SettingsRow(
-                                                icon: Icons.badge_outlined,
-                                                label: 'Wizytówka',
-                                                value:
-                                                    nameSnapshot.data ??
-                                                    _fileNameFromPath(
-                                                      activePath,
-                                                    ),
-                                                onTap: _pickBusinessCardImage,
-                                              );
-                                            },
-                                          );
-                                        },
-                                      );
-                                    },
-                                  ),
-                                  _SettingsRow(
-                                    icon: Icons.school_outlined,
-                                    label: 'Doświadczenie',
-                                    value: experience,
-                                  ),
-                                  _SettingsRow(
-                                    icon: Icons.groups_outlined,
-                                    label: 'Tryb pracy',
-                                    value: workMode,
-                                  ),
-                                  ValueListenableBuilder<int>(
-                                    valueListenable:
-                                        _contactWorkModeRefreshNotifier,
-                                    builder: (context, _, child) {
-                                      return FutureBuilder<String>(
-                                        future: _loadContactWorkMode(
-                                          contactWorkMode,
-                                        ),
-                                        builder: (context, snapshot) {
-                                          final mode =
-                                              snapshot.data ??
-                                              (contactWorkMode.isEmpty
-                                                  ? 'Praca w terenie'
-                                                  : contactWorkMode);
-                                          return _SettingsRow(
-                                            icon: Icons.work_outline,
-                                            label: 'Rodzaj pracy',
-                                            value: mode,
-                                            onTap: () =>
-                                                _editContactWorkMode(mode),
-                                          );
-                                        },
-                                      );
-                                    },
-                                  ),
-                                  _SettingsRow(
-                                    icon: Icons.flag_outlined,
-                                    label: 'Cel w aplikacji',
-                                    value: goal,
-                                  ),
-                                  _SettingsCategoryTile(
-                                    icon: Icons.waving_hand_outlined,
-                                    title: 'Onboarding',
-                                    subtitle: 'Uruchom ponownie powitanie',
-                                    onTap: _openOnboarding,
-                                  ),
-                                  if (isAdmin)
-                                    _SettingsCategoryTile(
-                                      icon: Icons.admin_panel_settings_outlined,
-                                      title: 'Admin',
-                                      subtitle: 'Dodawanie kont agentów',
-                                      onTap: () => _pushAccountPage(
-                                        const AdminUsersPage(),
-                                      ),
-                                    ),
-                                  _SettingsAction(
-                                    icon: Icons.delete_forever_outlined,
-                                    label: 'Usuń konto',
-                                    destructive: true,
-                                    onTap: () {},
-                                  ),
-                                ],
-                              ),
-                            ),
-                            _SettingsCategoryTile(
-                              icon: Icons.precision_manufacturing_outlined,
-                              title: 'Realizacja',
-                              subtitle: 'Aktywne i rozliczone realizacje',
-                              onTap: _openRealizations,
-                            ),
-                            _SettingsCategoryTile(
-                              icon: Icons.sell_outlined,
-                              title: 'Kontakty',
-                              subtitle: 'Realne problemy klientów',
-                              onTap: () =>
-                                  _pushAccountPage(const ContactStatusesPage()),
-                            ),
-                            _SettingsCategoryTile(
-                              icon: Icons.import_export_outlined,
-                              title: 'Import i eksport kontaktów',
-                              subtitle: 'CSV i kopia zapasowa JSON',
+                              title: 'Ekran główny',
+                              icon: Icons.dashboard,
+                              subtitle: 'Panel główny aplikacji',
                               onTap: () => _pushAccountPage(
-                                const ContactImportExportPage(),
+                                const _DashboardLayoutSettingsPage(),
                               ),
                             ),
                             _SettingsCategoryTile(
-                              icon: Icons.map_outlined,
+                              title: 'Konto',
+                              icon: Icons.person_outline,
+                              subtitle: 'Kontakty, spotkania i dane agenta',
+                              onTap: () => _pushAccountPage(
+                                const _AccountSettingsPage(),
+                              ),
+                            ),
+                            _SettingsCategoryTile(
                               title: 'Teren',
+                              icon: Icons.near_me,
                               subtitle: 'Miejscowości i punkty na mapie',
                               onTap: () =>
                                   _pushAccountPage(const FieldSettingsPage()),
                             ),
                             _SettingsCategoryTile(
-                              icon: Icons.archive_outlined,
-                              title: 'Spotkania',
-                              subtitle: 'Spotkania i usunięte kontakty',
-                              onTap: () =>
-                                  _pushAccountPage(const ArchiveSettingsPage()),
-                            ),
-                            const _SettingsCategoryTile(
-                              icon: Icons.info_outline,
-                              title: 'Wersja aplikacji: 0.0.1',
-                              subtitle: '0.0.1',
-                              onTap: null,
-                            ),
-                            const Spacer(),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                foregroundColor: appDanger,
-                                textStyle: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w400,
-                                ),
+                              title: 'Ustawienia',
+                              icon: Icons.settings,
+                              subtitle: 'Ustawienia aplikacji',
+                              showDivider: false,
+                              onTap: () => _pushAccountPage(
+                                _AppSettingsPage(onSignOut: _signOut),
                               ),
-                              onPressed: _signOut,
-                              child: const Text('Wyloguj'),
                             ),
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 14),
+                            const Spacer(),
                           ],
                         ),
                       ),
@@ -822,11 +689,11 @@ class _AccountPageState extends State<AccountPage> {
           ),
         ),
         Positioned(
-          top: 0,
+          bottom: 0,
           left: 0,
           right: 0,
           child: _SettingsPanelCloseButton(
-            onClose: () => Navigator.pop(context),
+            onClose: () => _closeAllSettings(context),
           ),
         ),
       ],
@@ -834,145 +701,254 @@ class _AccountPageState extends State<AccountPage> {
   }
 }
 
-class _SettingsPanelCloseButton extends StatelessWidget {
-  const _SettingsPanelCloseButton({required this.onClose});
-
-  final VoidCallback onClose;
+class _AccountSettingsPage extends StatelessWidget {
+  const _AccountSettingsPage();
 
   @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(0, 8, 12, 0),
-        child: Align(
-          alignment: Alignment.topRight,
-          child: IconButton(
-            tooltip: 'Zamknij',
-            onPressed: onClose,
-            icon: const Icon(Icons.close),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.appColors.background,
+    appBar: _settingsAppBar(context, AppBar(title: const Text('Konto'))),
+    bottomNavigationBar: _settingsBottomBar(
+      context,
+      title: const Text('Konto'),
+    ),
+    body: _PageShell(
+      child: _centeredSettingsOptions(
+        context,
+        children: [
+          _SettingsCategoryTile(
+            title: 'Kontakty',
+            icon: Icons.groups,
+            subtitle: 'Realne problemy klientów',
+            onTap: () =>
+                _pushSettingsSubpage(context, const ContactStatusesPage()),
           ),
-        ),
+          _SettingsCategoryTile(
+            title: 'Spotkania',
+            icon: Icons.archive,
+            subtitle: 'Spotkania i usunięte kontakty',
+            onTap: () =>
+                _pushSettingsSubpage(context, const ArchiveSettingsPage()),
+          ),
+          _SettingsCategoryTile(
+            title: 'Statystyka',
+            icon: Icons.bar_chart,
+            subtitle: 'Wyniki i kalendarz pracy',
+            onTap: () => _pushSettingsSubpage(
+              context,
+              Scaffold(
+                appBar: _settingsAppBar(
+                  context,
+                  AppBar(title: const Text('Statystyka')),
+                ),
+                bottomNavigationBar: _settingsBottomBar(
+                  context,
+                  title: const Text('Statystyka'),
+                ),
+                body: const StatisticsPage(),
+              ),
+            ),
+          ),
+          _SettingsCategoryTile(
+            title: 'Wizytówka',
+            icon: Icons.contact_page_outlined,
+            subtitle: 'Wgraj lub zmień swoją wizytówkę',
+            showDivider: false,
+            onTap: () => _pushSettingsSubpage(
+              context,
+              const _BusinessCardSettingsPage(),
+            ),
+          ),
+        ],
       ),
+    ),
+  );
+}
+
+Widget _centeredSettingsOptions(
+  BuildContext context, {
+  required List<Widget> children,
+}) => LayoutBuilder(
+  builder: (context, constraints) => SingleChildScrollView(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: constraints.maxHeight),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: children,
+      ),
+    ),
+  ),
+);
+
+class _BusinessCardSettingsPage extends StatefulWidget {
+  const _BusinessCardSettingsPage();
+
+  @override
+  State<_BusinessCardSettingsPage> createState() =>
+      _BusinessCardSettingsPageState();
+}
+
+class _BusinessCardSettingsPageState extends State<_BusinessCardSettingsPage> {
+  bool _busy = false;
+  String? _message;
+
+  Future<void> _pickBusinessCard() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 100,
     );
-  }
-}
+    if (image == null || !mounted) return;
 
-class AdminUsersPage extends StatefulWidget {
-  const AdminUsersPage({super.key});
-
-  @override
-  State<AdminUsersPage> createState() => _AdminUsersPageState();
-}
-
-class _AdminUsersPageState extends State<AdminUsersPage> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController(text: 'Test123456!');
-  bool _isSaving = false;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _createUser() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-    if (email.isEmpty || password.length < 6) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Podaj e-mail i hasło min. 6 znaków.')),
-        );
-      return;
-    }
-
-    setState(() => _isSaving = true);
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     try {
-      await _supabase.functions.invoke(
-        'admin-create-user',
-        body: {'email': email, 'password': password},
-      );
-      if (!mounted) return;
-      _emailController.clear();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Utworzono konto: $email')));
-    } on FunctionException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(error.details.toString())));
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('Nie udało się utworzyć konta: $error')),
-        );
+      await _uploadBusinessCard(image);
+      if (mounted) setState(() => _message = 'Wizytówka została zapisana.');
+    } on _BusinessCardUploadException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } catch (_) {
+      if (mounted)
+        setState(() => _message = 'Nie udało się zapisać wizytówki.');
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: const Text(
-          'Admin',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
-        ),
-      ),
-      body: _PageShell(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 28),
-          children: [
-            const _SettingsInfoCard(
-              icon: Icons.verified_user_outlined,
-              title: 'Nowe konto bez potwierdzania maila',
-              text:
-                  'Konto utworzone tutaj będzie od razu aktywne, o ile funkcja admin-create-user jest wdrożona w Supabase.',
-            ),
-            TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              decoration: const InputDecoration(labelText: 'E-mail agenta'),
-            ),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.appColors.background,
+    appBar: _settingsAppBar(context, AppBar(title: const Text('Wizytówka'))),
+    bottomNavigationBar: _settingsBottomBar(
+      context,
+      title: const Text('Wizytówka'),
+    ),
+    body: _PageShell(
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 28),
+        children: [
+          ValueListenableBuilder<String?>(
+            valueListenable: _businessCardPathNotifier,
+            builder: (context, path, _) {
+              if (path == null || path.isEmpty) {
+                return Text(
+                  'Brak wgranej wizytówki.',
+                  style: TextStyle(color: context.appColors.textSecondary),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Image.file(
+                      File(path),
+                      height: 240,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              );
+            },
+          ),
+          _SettingsAction(
+            icon: Icons.upload_file,
+            label: _busy ? 'Zapisywanie…' : 'Wgraj lub zmień wizytówkę',
+            onTap: _busy ? () {} : _pickBusinessCard,
+          ),
+          if (_message != null) ...[
             const SizedBox(height: 12),
-            TextField(
-              controller: _passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Hasło tymczasowe'),
-            ),
-            const SizedBox(height: 18),
-            FilledButton.icon(
-              onPressed: _isSaving ? null : _createUser,
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.person_add_alt_1_outlined),
-              label: const Text('Utwórz konto'),
+            Text(
+              _message!,
+              style: TextStyle(color: context.appColors.textSecondary),
             ),
           ],
+        ],
+      ),
+    ),
+  );
+}
+
+void _closeAllSettings(BuildContext context) {
+  final navigator = Navigator.of(context);
+  var foundSettings = false;
+  navigator.popUntil((route) {
+    foundSettings = route.settings.name == '/settings';
+    return foundSettings || route.isFirst;
+  });
+  if (foundSettings) navigator.pop();
+}
+
+AppBar _settingsAppBar(BuildContext context, AppBar original) =>
+    AppBar(toolbarHeight: 0, elevation: 0, automaticallyImplyLeading: false);
+
+Widget _settingsBottomBar(BuildContext context, {required Widget title}) =>
+    _SettingsPanelCloseButton(
+      title: title,
+      onClose: () => _closeAllSettings(context),
+    );
+
+class _SettingsPanelCloseButton extends StatelessWidget {
+  const _SettingsPanelCloseButton({required this.onClose, this.title});
+
+  final VoidCallback onClose;
+  final Widget? title;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final controls = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.chevron_left, size: appIconSize),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Zamknij ustawienia',
+            onPressed: onClose,
+            icon: const Icon(Icons.close, size: appIconSize),
+          ),
+        ],
+      ),
+    );
+
+    if (title == null) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+          child: controls,
         ),
+      );
+    }
+
+    return Container(
+      color: context.appColors.surface,
+      height: kToolbarHeight + bottomInset,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Center(
+            child: SizedBox(height: kToolbarHeight, child: controls),
+          ),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 64),
+              child: DefaultTextStyle(
+                style: Theme.of(context).textTheme.titleLarge!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                child: title!,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -994,28 +970,42 @@ class ContactStatusesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          centerTitle: false,
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: const Text(
+            'Kontakty',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Zamknij',
+              onPressed: () => _close(context),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: const Text(
           'Kontakty',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Zamknij',
-            onPressed: () => _close(context),
-            icon: const Icon(Icons.close),
-          ),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: _PageShell(
@@ -1027,15 +1017,227 @@ class ContactStatusesPage extends StatelessWidget {
             builder: (context, _, child) {
               return ListView(
                 padding: const EdgeInsets.only(bottom: 28),
-                children: const [
-                  _StatusStageSection(
+                children: [
+                  const _StatusStageSection(
                     stage: 'contact_type',
                     title: 'Realny problem',
+                  ),
+                  const SizedBox(height: 12),
+                  _SettingsCategoryTile(
+                    title: 'Import i eksport kontaktów',
+                    icon: Icons.import_export_outlined,
+                    subtitle: 'CSV i XLSX',
+                    onTap: () => _pushSettingsSubpage(
+                      context,
+                      const ContactImportExportPage(),
+                    ),
+                  ),
+                  _SettingsCategoryTile(
+                    title: 'Archiwum kontaktów',
+                    icon: Icons.archive_outlined,
+                    subtitle: 'Zarchiwizowane kontakty',
+                    showDivider: false,
+                    onTap: () => _pushSettingsSubpage(
+                      context,
+                      const _ContactArchivePage(),
+                    ),
                   ),
                 ],
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContactArchiveEntry {
+  const _ContactArchiveEntry({required this.contact, required this.reason});
+
+  final Contact contact;
+  final String reason;
+}
+
+class _ContactArchivePage extends StatefulWidget {
+  const _ContactArchivePage();
+
+  @override
+  State<_ContactArchivePage> createState() => _ContactArchivePageState();
+}
+
+class _ContactArchivePageState extends State<_ContactArchivePage> {
+  late Future<List<_ContactArchiveEntry>> _entriesFuture = _loadEntries();
+
+  Future<List<_ContactArchiveEntry>> _loadEntries() async {
+    final userId = _supabase.auth.currentUser?.id;
+    final contactsQuery = _supabase
+        .from('contacts')
+        .select()
+        .not('archived_at', 'is', null);
+    final eventsQuery = _supabase
+        .from('contact_events')
+        .select('contact_id,event_type,event_note,metadata,created_at');
+    final responses = await Future.wait([
+      userId == null ? contactsQuery : contactsQuery.eq('agent_id', userId),
+      userId == null ? eventsQuery : eventsQuery.eq('agent_id', userId),
+    ]);
+    final archiveReasonById = <String, String>{};
+    final archiveDateById = <String, DateTime>{};
+    for (final raw in responses[1]) {
+      final event = Map<String, dynamic>.from(raw as Map);
+      if (event['event_type'] != 'contact_archived') continue;
+      final id = event['contact_id']?.toString() ?? '';
+      if (id.isEmpty) continue;
+      final createdAt = DateTime.tryParse(
+        event['created_at']?.toString() ?? '',
+      );
+      if (archiveDateById.containsKey(id) &&
+          createdAt != null &&
+          !createdAt.isAfter(archiveDateById[id]!)) {
+        continue;
+      }
+      final metadata = Map<String, dynamic>.from(
+        event['metadata'] is Map ? event['metadata'] as Map : const {},
+      );
+      archiveReasonById[id] = metadata['reason']?.toString() ?? '';
+      if (createdAt != null) archiveDateById[id] = createdAt;
+    }
+
+    final entries = <_ContactArchiveEntry>[];
+    for (final raw in responses[0]) {
+      final contact = Contact.fromMap(Map<String, dynamic>.from(raw as Map));
+      final reason = archiveReasonById[contact.id];
+      if (reason == null) continue;
+      entries.add(_ContactArchiveEntry(contact: contact, reason: reason));
+    }
+    entries.sort((a, b) {
+      final first = a.contact.archivedAt ?? a.contact.createdAt;
+      final second = b.contact.archivedAt ?? b.contact.createdAt;
+      if (first == null && second == null) return 0;
+      if (first == null) return 1;
+      if (second == null) return -1;
+      return second.compareTo(first);
+    });
+    return entries;
+  }
+
+  Future<void> _restore(_ContactArchiveEntry entry) async {
+    try {
+      await _supabase
+          .from('contacts')
+          .update({'archived_at': null})
+          .eq('id', entry.contact.id);
+      _contactsRefreshNotifier.value++;
+      await _logContactEvent(
+        contact: entry.contact,
+        eventType: 'contact_restored_from_contact_archive',
+        eventNote: 'Przywrócono kontakt z archiwum.',
+      );
+      if (!mounted) return;
+      setState(() => _entriesFuture = _loadEntries());
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Nie udało się przywrócić kontaktu: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: const Text('Archiwum kontaktów'),
+        ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
+        title: const Text('Archiwum kontaktów'),
+      ),
+      body: _PageShell(
+        child: FutureBuilder<List<_ContactArchiveEntry>>(
+          future: _entriesFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final entries = snapshot.data ?? const <_ContactArchiveEntry>[];
+            if (entries.isEmpty) {
+              return const _SettingsInlineEmpty(
+                text: 'Brak zarchiwizowanych kontaktów.',
+              );
+            }
+            return ListView.separated(
+              padding: const EdgeInsets.only(bottom: 24),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final name = entry.contact.contactName.trim().isEmpty
+                    ? 'Bez nazwy'
+                    : entry.contact.contactName;
+                return Container(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                  decoration: BoxDecoration(
+                    color: context.appColors.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: context.appColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: TextStyle(
+                                color: context.appColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (entry.contact.address.trim().isNotEmpty)
+                              Text(
+                                _displayContactAddress(entry.contact),
+                                style: TextStyle(
+                                  color: context.appColors.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if (entry.reason.trim().isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: Text(
+                                  'Powód: ${entry.reason}',
+                                  style: TextStyle(
+                                    color: context.appColors.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Przywróć do kontaktów',
+                        onPressed: () => _restore(entry),
+                        icon: const Icon(Icons.unarchive_outlined),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );
@@ -1270,10 +1472,10 @@ class _StatusStageSectionState extends State<_StatusStageSection> {
               Expanded(
                 child: Text(
                   widget.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: appTextPrimary,
+                    fontWeight: FontWeight.w700,
+                    color: context.appColors.textPrimary,
                   ),
                 ),
               ),
@@ -1349,14 +1551,14 @@ class _StatusSettingTile extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 padding: const EdgeInsets.only(right: 18),
                 decoration: BoxDecoration(
-                  color: appDanger,
+                  color: context.appColors.danger,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.delete_outline, color: Colors.white),
               ),
               onDismissed: (_) => onDelete(),
               child: Material(
-                color: appSurface,
+                color: context.appColors.surface,
                 borderRadius: BorderRadius.circular(8),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
@@ -1368,7 +1570,7 @@ class _StatusSettingTile extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: appBorder),
+                      border: Border.all(color: context.appColors.border),
                     ),
                     child: Row(
                       children: [
@@ -1386,24 +1588,28 @@ class _StatusSettingTile extends StatelessWidget {
                             child: const _ContactTypeDragHandle(),
                           )
                         else
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.symmetric(
                               vertical: 14,
                               horizontal: 2,
                             ),
                             child: Icon(
                               Icons.label_outline_rounded,
-                              color: appTextSecondary,
-                              size: 18,
+                              color: context.appColors.textSecondary,
+                              size: appIconSize,
                             ),
                           ),
                         const SizedBox(width: 12),
-                        Container(width: 1, height: 26, color: appBorder),
+                        Container(
+                          width: 1,
+                          height: 26,
+                          color: context.appColors.border,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             status.label,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ],
@@ -1423,8 +1629,8 @@ class _ContactTypeDragHandle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Icon(
       Icons.drag_indicator_rounded,
-      size: 18,
-      color: appTextSecondary.withValues(alpha: 0.45),
+      size: appIconSize,
+      color: context.appColors.textSecondary.withValues(alpha: 0.45),
     );
   }
 }
@@ -1438,7 +1644,7 @@ class _InlineStatusAddTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: appSurfaceSoft,
+      color: context.appColors.surfaceSoft,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -1447,17 +1653,21 @@ class _InlineStatusAddTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: appBorder),
+            border: Border.all(color: context.appColors.border),
           ),
           child: Row(
             children: [
-              const Icon(Icons.add, size: 18, color: appTextSecondary),
+              Icon(
+                Icons.add,
+                size: appIconSize,
+                color: context.appColors.textSecondary,
+              ),
               const SizedBox(width: 10),
               Text(
                 label,
-                style: const TextStyle(
-                  color: appTextSecondary,
-                  fontWeight: FontWeight.w800,
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -1489,9 +1699,9 @@ class _InlineStatusEditorTile extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 46),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorder),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Row(
         children: [
@@ -1525,99 +1735,217 @@ class _InlineStatusEditorTile extends StatelessWidget {
   }
 }
 
-class _AccountHeader extends StatelessWidget {
+class _AccountHeader extends StatefulWidget {
   const _AccountHeader({
     required this.name,
-    required this.email,
-    required this.initials,
-    required this.avatarPath,
-    required this.onAvatarTap,
+    required this.description,
+    required this.onTap,
   });
 
   final String name;
-  final String email;
-  final String initials;
-  final String? avatarPath;
-  final VoidCallback onAvatarTap;
+  final String description;
+  final VoidCallback onTap;
+
+  @override
+  State<_AccountHeader> createState() => _AccountHeaderState();
+}
+
+class _AccountHeaderState extends State<_AccountHeader> {
+  late final Future<_AccountSummary> _summaryFuture = _loadSummary();
+
+  Future<_AccountSummary> _loadSummary() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) return const _AccountSummary.empty();
+    final rows = await _supabase
+        .from('contacts')
+        .select('id, status')
+        .eq('agent_id', user.id);
+    final eventRows = await _fetchContactStatisticsEvents(userId: user.id);
+    final countedContactIds = <String>{};
+    final seenContactIds = <String>{};
+    final meetingIds = <String>{};
+    final signedContractIds = <String>{};
+    var orphanSignedContracts = 0;
+    for (final event in eventRows.where(
+      (event) =>
+          event.eventType == 'contact_created' ||
+          event.eventType == 'meeting_scheduled' ||
+          event.eventType == 'meeting_rescheduled' ||
+          event.eventType == 'contract_signed',
+    )) {
+      if (seenContactIds.add(event.contactId) &&
+          _contactEventCountsInStats(event)) {
+        countedContactIds.add(event.contactId);
+      }
+      if (event.eventType == 'meeting_scheduled' ||
+          event.eventType == 'meeting_rescheduled') {
+        meetingIds.add(event.contactId);
+      }
+      if (event.eventType == 'contract_signed' &&
+          _contactEventCountsInStats(event)) {
+        if (event.contactId.isEmpty) {
+          orphanSignedContracts++;
+        } else {
+          signedContractIds.add(event.contactId);
+        }
+      }
+    }
+    var contacts = 0;
+    for (final rawRow in rows) {
+      final row = rawRow as Map;
+      final id = row['id']?.toString() ?? '';
+      final status = row['status']?.toString() ?? '';
+      if (!seenContactIds.contains(id) || countedContactIds.contains(id)) {
+        contacts++;
+      }
+      if (status == 'scheduled_meeting' || status == 'meeting_scheduled') {
+        meetingIds.add(id);
+      }
+      if (status == 'signed_contract') signedContractIds.add(id);
+    }
+    return _AccountSummary(
+      contacts: contacts,
+      meetings: meetingIds.length,
+      signedContracts: signedContractIds.length + orphanSignedContracts,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: appSurfaceSoft,
+    return Material(
+      key: const ValueKey('settings-profile-surface'),
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: const ValueKey('settings-profile'),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorder),
-      ),
-      child: Row(
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: onAvatarTap,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: appBrandSoft,
-                  foregroundColor: appBrand,
-                  child: avatarPath == null || avatarPath!.isEmpty
-                      ? Text(
-                          initials,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
+        onTap: widget.onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Icon(
+                      Icons.person,
+                      color: context.appColors.brand,
+                      size: 32,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: context.appColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        if (widget.description.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.description,
+                            style: TextStyle(
+                              color: context.appColors.textPrimary,
+                              fontWeight: FontWeight.w400,
+                            ),
                           ),
-                        )
-                      : ClipOval(child: _AvatarImage(path: avatarPath!)),
-                ),
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: appTextPrimary.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
+                        ],
+                      ],
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.photo_camera_outlined,
-                    color: appSurface,
-                    size: 22,
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FutureBuilder<_AccountSummary>(
+                future: _summaryFuture,
+                builder: (context, snapshot) {
+                  final summary =
+                      snapshot.data ?? const _AccountSummary.empty();
+                  return Row(
+                    children: [
+                      _AccountSummaryItem(
+                        label: 'Zebrane kontakty',
+                        value: summary.contacts,
+                      ),
+                      _AccountSummaryItem(
+                        label: 'Umówione spotkania',
+                        value: summary.meetings,
+                      ),
+                      _AccountSummaryItem(
+                        label: 'Spisane umowy',
+                        value: summary.signedContracts,
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.black,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  email.isEmpty ? 'Brak adresu e-mail' : email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+class _AccountSummary {
+  const _AccountSummary({
+    required this.contacts,
+    required this.meetings,
+    required this.signedContracts,
+  });
+
+  const _AccountSummary.empty()
+    : contacts = 0,
+      meetings = 0,
+      signedContracts = 0;
+
+  final int contacts;
+  final int meetings;
+  final int signedContracts;
+}
+
+class _AccountSummaryItem extends StatelessWidget {
+  const _AccountSummaryItem({required this.label, required this.value});
+
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(
+      children: [
+        Text(
+          '$value',
+          style: TextStyle(
+            color: context.appColors.textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: context.appColors.textSecondary,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _SettingsCategoryTile extends StatelessWidget {
@@ -1626,52 +1954,240 @@ class _SettingsCategoryTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.showDivider = true,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: appSurface,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: appBorder),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: appTextPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+    return Material(
+      key: ValueKey('settings-category-$title'),
+      type: MaterialType.transparency,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.appColors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0,
+                      ),
                     ),
                   ),
-                ),
-                if (onTap != null) ...[
-                  const SizedBox(width: 10),
-                  const Icon(Icons.chevron_right, color: appTextSecondary),
                 ],
-              ],
+              ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AppSettingsPage extends StatelessWidget {
+  const _AppSettingsPage({required this.onSignOut});
+
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(context, AppBar(title: const Text('Ustawienia'))),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
+        title: const Text('Ustawienia'),
+      ),
+      body: _PageShell(
+        child: _centeredSettingsOptions(
+          context,
+          children: [
+            _SettingsCategoryTile(
+              title: 'Wygląd',
+              icon: Icons.palette,
+              subtitle: 'Tekst i animacje',
+              onTap: () => _pushSettingsSubpage(
+                context,
+                const _AppearanceSettingsPage(),
+              ),
+            ),
+            _SettingsCategoryTile(
+              title: 'Dane i synchronizacja',
+              icon: Icons.cloud_sync,
+              subtitle: 'Zapisy offline',
+              onTap: () =>
+                  _pushSettingsSubpage(context, const _DataSyncSettingsPage()),
+            ),
+            _SettingsCategoryTile(
+              title: 'Powiadomienia',
+              icon: Icons.notifications,
+              subtitle: 'Przypomnienia',
+              onTap: () => _pushSettingsSubpage(
+                context,
+                const _NotificationSettingsPage(),
+              ),
+            ),
+            _SettingsCategoryTile(
+              title: 'Narzędzia',
+              icon: Icons.calculate_outlined,
+              subtitle: 'Kalkulatory i symulatory',
+              showDivider: false,
+              onTap: () =>
+                  _pushSettingsSubpage(context, const _ToolsSettingsPage()),
+            ),
+            const SizedBox(height: 20),
+            Center(
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: context.appColors.danger,
+                  textStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+                onPressed: onSignOut,
+                child: const Text('Wyloguj'),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _RoutesSettingsPage extends StatelessWidget {
+  const _RoutesSettingsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(context, AppBar(title: const Text('Trasy'))),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
+        title: const Text('Trasy'),
+      ),
+      body: const _PageShell(
+        child: _SettingsInlineEmpty(text: 'Brak zapisanych tras.'),
+      ),
+    );
+  }
+}
+
+class _DashboardLayoutSettingsPage extends StatefulWidget {
+  const _DashboardLayoutSettingsPage();
+
+  @override
+  State<_DashboardLayoutSettingsPage> createState() =>
+      _DashboardLayoutSettingsPageState();
+}
+
+class _DashboardLayoutSettingsPageState
+    extends State<_DashboardLayoutSettingsPage> {
+  late final String _key;
+  _DashboardLayout? _layout;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _key = _dashboardLayoutKey();
+    _loadDashboardLayout(_key).then((layout) {
+      if (mounted) setState(() => _layout = layout);
+    });
+  }
+
+  Future<void> _save(_DashboardLayout next) async {
+    if (_saving) return;
+    final previous = _layout;
+    setState(() {
+      _layout = next;
+      _saving = true;
+    });
+    try {
+      await _saveDashboardLayout(_key, next);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _layout = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nie udało się zapisać ustawień.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = _layout;
+    return Scaffold(
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(title: const Text('Ekran Główny')),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
+        title: const Text('Ekran Główny'),
+      ),
+      body: layout == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: layout.order.length,
+              itemBuilder: (context, index) {
+                final id = layout.order[index];
+                return ListTile(
+                  key: ValueKey(id),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  title: Text(_dashboardSectionNames[id]!),
+                  trailing: _requiredDashboardSections.contains(id)
+                      ? const Tooltip(
+                          message: 'Sekcja obowiązkowa',
+                          child: Icon(Icons.lock),
+                        )
+                      : Switch(
+                          activeThumbColor: context.appColors.brand,
+                          value: !layout.hidden.contains(id),
+                          onChanged: _saving
+                              ? null
+                              : (visible) {
+                                  final hidden = Set<String>.of(layout.hidden);
+                                  if (visible) {
+                                    hidden.remove(id);
+                                  } else {
+                                    hidden.add(id);
+                                  }
+                                  _save(
+                                    _DashboardLayout(
+                                      order: List<String>.of(layout.order),
+                                      hidden: hidden,
+                                      collapsed: Set.of(layout.collapsed),
+                                    ),
+                                  );
+                                },
+                        ),
+                );
+              },
+            ),
     );
   }
 }
@@ -1681,28 +2197,61 @@ class _SettingsDetailPage extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
+    this.separateChildren = false,
+    this.borderlessChildren = const {},
   });
 
   final String title;
   final IconData icon;
   final List<Widget> children;
+  final bool separateChildren;
+  final Set<int> borderlessChildren;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          centerTitle: false,
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: Row(
+            children: [
+              Icon(icon, color: context.appColors.brand, size: appIconSize),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: appBrand, size: 22),
+            Icon(icon, color: context.appColors.brand, size: appIconSize),
             const SizedBox(width: 10),
-            Expanded(
+            Flexible(
               child: Text(
                 title,
                 maxLines: 1,
@@ -1712,393 +2261,50 @@ class _SettingsDetailPage extends StatelessWidget {
             ),
           ],
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
-        ),
       ),
       body: _PageShell(
         child: ListView(
           padding: const EdgeInsets.only(bottom: 22),
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: appSurface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: appBorder),
-              ),
-              child: Column(
-                children: [
+          children: separateChildren
+              ? [
                   for (var index = 0; index < children.length; index++) ...[
-                    children[index],
-                    if (index != children.length - 1)
-                      const Divider(height: 1, color: appBorder),
+                    if (index > 0) const SizedBox(height: 14),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: context.appColors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: borderlessChildren.contains(index)
+                            ? null
+                            : Border.all(color: context.appColors.border),
+                      ),
+                      child: children[index],
+                    ),
                   ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RealizationsSettingsPage extends StatelessWidget {
-  const _RealizationsSettingsPage();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.precision_manufacturing_outlined, color: appBrand),
-            SizedBox(width: 10),
-            Text('Realizacja', style: TextStyle(fontWeight: FontWeight.w700)),
-          ],
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: appBorder),
-        ),
-      ),
-      body: ClientsPage(
-        onContactRestored: () => _contactsRefreshNotifier.value++,
-      ),
-    );
-  }
-}
-
-class _OnboardingPreviewDialog extends StatefulWidget {
-  const _OnboardingPreviewDialog();
-
-  @override
-  State<_OnboardingPreviewDialog> createState() =>
-      _OnboardingPreviewDialogState();
-}
-
-class _OnboardingPreviewDialogState extends State<_OnboardingPreviewDialog> {
-  int _step = 0;
-
-  static const _titles = [
-    'Ustaw rytm pracy',
-    'Wybierz dni leadowania',
-    'Ustaw cel leadowania',
-  ];
-
-  void _next() {
-    if (_step == _titles.length - 1) {
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() => _step++);
-  }
-
-  void _previous() {
-    if (_step == 0) {
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() => _step--);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-      backgroundColor: Colors.transparent,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: screenWidth > 520 ? 460 : 420),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Material(
-            color: appBackground,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-                  color: appTextPrimary,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Pierwsza konfiguracja',
-                              style: TextStyle(
-                                color: appBrandSoft,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 220),
-                              child: Text(
-                                _titles[_step],
-                                key: ValueKey(_step),
-                                style: const TextStyle(
-                                  color: appSurface,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Zamknij',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close, color: appSurface),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _OnboardingProgress(step: _step, total: _titles.length),
-                      const SizedBox(height: 18),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 260),
-                        transitionBuilder: (child, animation) {
-                          final offset =
-                              Tween<Offset>(
-                                begin: const Offset(0.08, 0),
-                                end: Offset.zero,
-                              ).animate(
-                                CurvedAnimation(
-                                  parent: animation,
-                                  curve: Curves.easeOutCubic,
-                                ),
-                              );
-                          return FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: offset,
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: _OnboardingStepContent(
-                          key: ValueKey(_step),
-                          step: _step,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _previous,
-                              child: Text(_step == 0 ? 'Zamknij' : 'Wstecz'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: _next,
-                              child: Text(
-                                _step == _titles.length - 1
-                                    ? 'Zobacz aplikację'
-                                    : 'Dalej',
-                              ),
-                            ),
-                          ),
+                ]
+              : [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: context.appColors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: context.appColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        for (
+                          var index = 0;
+                          index < children.length;
+                          index++
+                        ) ...[
+                          children[index],
+                          if (index != children.length - 1)
+                            Divider(height: 1, color: context.appColors.border),
                         ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OnboardingProgress extends StatelessWidget {
-  const _OnboardingProgress({required this.step, required this.total});
-
-  final int step;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var index = 0; index < total; index++) ...[
-          Expanded(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              height: 5,
-              decoration: BoxDecoration(
-                color: index <= step ? appSuccess : appBorder,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
-          if (index != total - 1) const SizedBox(width: 6),
-        ],
-      ],
-    );
-  }
-}
-
-class _OnboardingStepContent extends StatelessWidget {
-  const _OnboardingStepContent({super.key, required this.step});
-
-  final int step;
-
-  @override
-  Widget build(BuildContext context) {
-    switch (step) {
-      case 0:
-        return const _OnboardingChoiceGrid(
-          title: 'Jaki typ dnia chcesz skonfigurować jako pierwszy?',
-          choices: [
-            _OnboardingChoice(Icons.directions_walk, 'Umawianie spotkań'),
-            _OnboardingChoice(Icons.handshake_outlined, 'Spotkania'),
-            _OnboardingChoice(Icons.event_note_outlined, 'Organizacja'),
-            _OnboardingChoice(Icons.self_improvement_outlined, 'Odpoczynek'),
-          ],
-        );
-      case 1:
-        return const _OnboardingChoiceGrid(
-          title: 'W które dni aplikacja ma domyślnie pokazywać leadowanie?',
-          choices: [
-            _OnboardingChoice(Icons.looks_one_outlined, 'Poniedziałek'),
-            _OnboardingChoice(Icons.looks_two_outlined, 'Wtorek'),
-            _OnboardingChoice(Icons.looks_3_outlined, 'Środa'),
-            _OnboardingChoice(Icons.more_horiz, 'Więcej później'),
-          ],
-        );
-      default:
-        return Column(
-          key: const ValueKey('goal'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Jaki cel ma podpowiadać Dashboard przed startem leadowania?',
-              style: TextStyle(
-                color: appTextPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: const [
-                Expanded(
-                  child: _GoalPreviewTile(value: '5', label: 'spokojnie'),
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: _GoalPreviewTile(value: '9', label: 'mocny dzień'),
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: _GoalPreviewTile(value: '+', label: 'własny'),
-                ),
-              ],
-            ),
-          ],
-        );
-    }
-  }
-}
-
-class _OnboardingChoice {
-  const _OnboardingChoice(this.icon, this.label);
-
-  final IconData icon;
-  final String label;
-}
-
-class _OnboardingChoiceGrid extends StatelessWidget {
-  const _OnboardingChoiceGrid({required this.title, required this.choices});
-
-  final String title;
-  final List<_OnboardingChoice> choices;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      key: ValueKey(title),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: appTextPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 14),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: choices.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.9,
-          ),
-          itemBuilder: (context, index) {
-            final choice = choices[index];
-            return Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: appSurface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: index == 0 ? appSuccess : appBorder,
-                  width: index == 0 ? 2 : 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(choice.icon, color: appBrand, size: 22),
-                  const SizedBox(width: 9),
-                  Expanded(
-                    child: Text(
-                      choice.label,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: appTextPrimary,
-                        fontWeight: FontWeight.w700,
-                        height: 1.05,
-                      ),
+                      ],
                     ),
                   ),
                 ],
-              ),
-            );
-          },
         ),
-      ],
+      ),
     );
   }
 }
@@ -2115,17 +2321,17 @@ class _GoalPreviewTile extends StatelessWidget {
       height: 82,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorder),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             value,
-            style: const TextStyle(
-              color: appTextPrimary,
+            style: TextStyle(
+              color: context.appColors.textPrimary,
               fontSize: 24,
               fontWeight: FontWeight.w700,
             ),
@@ -2135,10 +2341,10 @@ class _GoalPreviewTile extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: appTextSecondary,
+            style: TextStyle(
+              color: context.appColors.textSecondary,
               fontSize: 11,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w400,
             ),
           ),
         ],
@@ -2179,20 +2385,34 @@ class _NotSoldSettingsPageState extends State<NotSoldSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: const Text(
+            'Nieodbyte',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: const Text(
           'Nieodbyte',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: _PageShell(
@@ -2237,9 +2457,9 @@ class _NotSoldMeetingTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorderStrong),
+        border: Border.all(color: context.appColors.borderStrong),
       ),
       child: Row(
         children: [
@@ -2248,15 +2468,15 @@ class _NotSoldMeetingTile extends StatelessWidget {
               contact.contactName.isEmpty ? 'Bez nazwy' : contact.contactName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: appTextPrimary,
+              style: TextStyle(
+                color: context.appColors.textPrimary,
                 fontSize: 14,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          Container(width: 1, height: 14, color: appBorder),
+          Container(width: 1, height: 14, color: context.appColors.border),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
@@ -2264,8 +2484,8 @@ class _NotSoldMeetingTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: appTextSecondary,
+              style: TextStyle(
+                color: context.appColors.textSecondary,
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
               ),
@@ -2283,21 +2503,35 @@ class HistorySettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        centerTitle: false,
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          centerTitle: false,
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: const Text(
+            'Historia',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: const Text(
           'Historia',
           style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
         ),
       ),
       body: _PageShell(
@@ -2378,7 +2612,7 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
   }
 
   Future<void> _deletePermanently(Contact contact) async {
-    await _supabase.from('contacts').delete().eq('id', contact.id);
+    await _deleteContactPreservingStatistics(contact.id);
     if (!mounted) return;
     final contacts = await _loadDeletedContacts();
     if (!mounted) return;
@@ -2390,20 +2624,34 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: const Text(
+            'Usunięte',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: const Text(
           'Usunięte',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: _PageShell(
@@ -2582,20 +2830,34 @@ class _FieldSettingsPageState extends State<FieldSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: const Text(
+            'Teren',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: const Text(
           'Teren',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: _PageShell(
@@ -2611,24 +2873,35 @@ class _FieldSettingsPageState extends State<FieldSettingsPage> {
             return ListView(
               padding: const EdgeInsets.only(bottom: 28),
               children: [
+                _FieldSimpleSettingsTile(
+                  key: const ValueKey('field-settings-routes'),
+                  icon: Icons.route,
+                  title: 'Trasy',
+                  subtitle: 'Trasy przejazdu',
+                  onTap: () => _pushSettingsSubpage(
+                    context,
+                    const _RoutesSettingsPage(),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   onChanged: (value) => setState(() => _query = value),
                   decoration: InputDecoration(
                     hintText: 'Wyszukaj miejscowość',
                     prefixIcon: const Icon(Icons.search),
                     filled: true,
-                    fillColor: appSurface,
+                    fillColor: context.appColors.surface,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: appBorder),
+                      borderSide: BorderSide(color: context.appColors.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: appBorder),
+                      borderSide: BorderSide(color: context.appColors.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: appBrand),
+                      borderSide: BorderSide(color: context.appColors.brand),
                     ),
                   ),
                 ),
@@ -2661,22 +2934,40 @@ class _FieldLocalitySettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final stats = locality.stats;
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
+          ),
+          title: Text(
+            locality.postalCode.isEmpty
+                ? locality.name
+                : '${locality.name}, ${locality.postalCode}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
+          ),
         ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
         title: Text(
           locality.postalCode.isEmpty
               ? locality.name
               : '${locality.name}, ${locality.postalCode}',
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: _PageShell(
@@ -2864,7 +3155,7 @@ class _FieldLocalitySettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: appSurface,
+      color: context.appColors.surface,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
@@ -2873,14 +3164,14 @@ class _FieldLocalitySettingsTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: appBorder),
+            border: Border.all(color: context.appColors.border),
           ),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.location_city_rounded,
-                size: 18,
-                color: appTextSecondary,
+                size: appIconSize,
+                color: context.appColors.textSecondary,
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -2888,10 +3179,10 @@ class _FieldLocalitySettingsTile extends StatelessWidget {
                   locality.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: appTextPrimary,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
                     fontSize: 13,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -2899,10 +3190,10 @@ class _FieldLocalitySettingsTile extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   locality.postalCode,
-                  style: const TextStyle(
-                    color: appTextSecondary,
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
                     fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -2978,7 +3269,7 @@ class _FieldProductSettingsTile extends StatelessWidget {
     final definition = product.product;
     return _FieldSimpleSettingsTile(
       icon: definition?.icon ?? Icons.category,
-      iconColor: definition?.color ?? appTextSecondary,
+      iconColor: definition?.color ?? context.appColors.textSecondary,
       title: definition?.name ?? 'Produkt',
       subtitle: product.mapAddress,
       onTap: () => _showFieldProductPreview(context, product),
@@ -2997,7 +3288,9 @@ class _FieldImportedProductSettingsTile extends StatelessWidget {
       icon: product.isLeaflet
           ? Icons.sticky_note_2_outlined
           : Icons.solar_power,
-      iconColor: product.isLeaflet ? appWarning : appBrand,
+      iconColor: product.isLeaflet
+          ? context.appColors.warning
+          : context.appColors.brand,
       title: product.productIds.map(_fieldProductLabel).join(', '),
       subtitle: product.mapAddress,
       onTap: () => _showImportedFieldProductPreview(context, product),
@@ -3007,15 +3300,16 @@ class _FieldImportedProductSettingsTile extends StatelessWidget {
 
 class _FieldSimpleSettingsTile extends StatelessWidget {
   const _FieldSimpleSettingsTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.iconColor = appTextSecondary,
+    this.iconColor,
   });
 
   final IconData icon;
-  final Color iconColor;
+  final Color? iconColor;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -3023,7 +3317,7 @@ class _FieldSimpleSettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: appSurface,
+      color: context.appColors.surface,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
@@ -3032,11 +3326,15 @@ class _FieldSimpleSettingsTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: appBorder),
+            border: Border.all(color: context.appColors.border),
           ),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: iconColor),
+              Icon(
+                icon,
+                size: appIconSize,
+                color: iconColor ?? context.appColors.textSecondary,
+              ),
               const SizedBox(width: 9),
               Expanded(
                 child: Column(
@@ -3046,10 +3344,10 @@ class _FieldSimpleSettingsTile extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: appTextPrimary,
+                      style: TextStyle(
+                        color: context.appColors.textPrimary,
                         fontSize: 13,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (subtitle.trim().isNotEmpty)
@@ -3057,8 +3355,8 @@ class _FieldSimpleSettingsTile extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: appTextSecondary,
+                        style: TextStyle(
+                          color: context.appColors.textSecondary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -3092,7 +3390,7 @@ void _showFieldProductPreview(
               product.product?.name ?? 'Produkt',
               style: Theme.of(
                 context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Text(product.mapAddress),
@@ -3125,7 +3423,7 @@ void _showImportedFieldProductPreview(
               product.productIds.map(_fieldProductLabel).join(', '),
               style: Theme.of(
                 context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Text(product.mapAddress),
@@ -3205,7 +3503,8 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       final latestEvent = latestEventByContact[contact.id];
       final latestEventType = latestEvent?['event_type']?.toString();
       if (latestEventType == 'contact_hidden' ||
-          latestEventType == 'meeting_missed') {
+          latestEventType == 'meeting_missed' ||
+          latestEventType == 'contact_archived') {
         return false;
       }
       return contact.archivedAt != null || contact.status == 'meeting_done';
@@ -3276,10 +3575,10 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Usunąć na zawsze?'),
-        content: const Text(
+        content: Text(
           'Te kontakty zostaną usunięte na zawsze. Tej akcji nie będzie można cofnąć.',
           style: TextStyle(
-            color: appTextSecondary,
+            color: context.appColors.textSecondary,
             fontSize: 12,
             fontWeight: FontWeight.w700,
             height: 1.25,
@@ -3287,7 +3586,9 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
         ),
         actions: [
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: appDanger),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.appColors.dangerFill,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Tak'),
           ),
@@ -3299,7 +3600,7 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
     final idsToDelete = _selectedContactIds.toList();
     try {
       for (final id in idsToDelete) {
-        await _supabase.from('contacts').delete().eq('id', id);
+        await _deleteContactPreservingStatistics(id);
       }
       if (!mounted) return;
       setState(() {
@@ -3331,158 +3632,184 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: appBackground,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Wróć',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: const Text(
-          'Spotkania',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          FutureBuilder<_ArchiveSettingsData>(
-            future: _archiveFuture,
-            builder: (context, snapshot) {
-              final contacts = snapshot.data?.allContacts ?? const <Contact>[];
-              return AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: _selectionMode
-                    ? TextButton(
-                        key: const ValueKey('select_all_archive_contacts'),
-                        onPressed: contacts.isEmpty
-                            ? null
-                            : () => _selectAll(contacts),
-                        child: const Text('Zaznacz wszystkie'),
-                      )
-                    : const SizedBox.shrink(
-                        key: ValueKey('archive_no_select_all'),
-                      ),
-              );
-            },
+      backgroundColor: context.appColors.background,
+      appBar: _settingsAppBar(
+        context,
+        AppBar(
+          leading: IconButton(
+            tooltip: 'Wróć',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back),
           ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            margin: const EdgeInsets.only(right: 8),
-            decoration: BoxDecoration(
-              color: _selectionMode
-                  ? appDanger.withValues(alpha: 0.12)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
+          title: const Text(
+            'Spotkania',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            FutureBuilder<_ArchiveSettingsData>(
+              future: _archiveFuture,
+              builder: (context, snapshot) {
+                final contacts =
+                    snapshot.data?.allContacts ?? const <Contact>[];
+                return AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: _selectionMode
+                      ? TextButton(
+                          key: const ValueKey('select_all_archive_contacts'),
+                          onPressed: contacts.isEmpty
+                              ? null
+                              : () => _selectAll(contacts),
+                          child: const Text('Zaznacz wszystkie'),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey('archive_no_select_all'),
+                        ),
+                );
+              },
             ),
-            child: IconButton(
-              tooltip: _selectionMode
-                  ? 'Usuń zaznaczone'
-                  : 'Zaznacz do usunięcia',
-              onPressed: _deleteSelectedContacts,
-              color: _selectionMode ? appDanger : appTextPrimary,
-              icon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: Icon(
-                  _selectionMode
-                      ? Icons.delete_forever_outlined
-                      : Icons.delete_outline,
-                  key: ValueKey(_selectionMode),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              margin: const EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(
+                color: _selectionMode
+                    ? context.appColors.danger.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: IconButton(
+                tooltip: _selectionMode
+                    ? 'Usuń zaznaczone'
+                    : 'Zaznacz do usunięcia',
+                onPressed: _deleteSelectedContacts,
+                color: _selectionMode
+                    ? context.appColors.danger
+                    : context.appColors.textPrimary,
+                icon: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(
+                    _selectionMode
+                        ? Icons.delete_forever_outlined
+                        : Icons.delete_outline,
+                    key: ValueKey(_selectionMode),
+                  ),
                 ),
               ),
             ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: context.appColors.border,
+            ),
           ),
-        ],
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: appBorder),
+        ),
+      ),
+      bottomNavigationBar: _settingsBottomBar(
+        context,
+        title: const Text(
+          'Spotkania',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: _PageShell(
-        child: FutureBuilder<_ArchiveSettingsData>(
-          future: _archiveFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final data =
-                snapshot.data ??
-                const _ArchiveSettingsData(meetings: [], deletedContacts: []);
-            if (data.allContacts.isEmpty) {
-              return const _SettingsInlineEmpty(
-                text: 'Brak spotkań i usuniętych kontaktów.',
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 28),
-              children: [
-                const _ContactDetailsSectionTitle('Spotkania'),
-                const SizedBox(height: 8),
-                if (data.meetings.isEmpty)
-                  const _SettingsInlineEmpty(text: 'Brak spotkań.')
-                else
-                  for (
-                    var index = 0;
-                    index < data.meetings.length;
-                    index++
-                  ) ...[
-                    if (index > 0) const SizedBox(height: 8),
-                    _ArchiveContactTile(
-                      contact: data.meetings[index],
-                      selectionMode: _selectionMode,
-                      selected: _selectedContactIds.contains(
-                        data.meetings[index].id,
-                      ),
-                      onToggle: () =>
-                          _toggleContactSelection(data.meetings[index]),
-                      onRestoreAsMeeting: () =>
-                          _confirmAndRestoreArchivedContact(
-                            data.meetings[index],
-                            asMeeting: true,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 28),
+          children: [
+            const _UnprocessedMeetingsList(),
+            const SizedBox(height: 18),
+            FutureBuilder<_ArchiveSettingsData>(
+              future: _archiveFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final data =
+                    snapshot.data ??
+                    const _ArchiveSettingsData(
+                      meetings: [],
+                      deletedContacts: [],
+                    );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _ContactDetailsSectionTitle('Spotkania'),
+                    const SizedBox(height: 8),
+                    if (data.meetings.isEmpty)
+                      const _SettingsInlineEmpty(text: 'Brak spotkań.')
+                    else
+                      for (
+                        var index = 0;
+                        index < data.meetings.length;
+                        index++
+                      ) ...[
+                        if (index > 0) const SizedBox(height: 8),
+                        _ArchiveContactTile(
+                          contact: data.meetings[index],
+                          selectionMode: _selectionMode,
+                          selected: _selectedContactIds.contains(
+                            data.meetings[index].id,
                           ),
-                      onRestoreAsContact: () =>
-                          _confirmAndRestoreArchivedContact(
-                            data.meetings[index],
-                            asMeeting: false,
+                          onToggle: () =>
+                              _toggleContactSelection(data.meetings[index]),
+                          onRestoreAsMeeting: () =>
+                              _confirmAndRestoreArchivedContact(
+                                data.meetings[index],
+                                asMeeting: true,
+                              ),
+                          onRestoreAsContact: () =>
+                              _confirmAndRestoreArchivedContact(
+                                data.meetings[index],
+                                asMeeting: false,
+                              ),
+                          onDeletePermanently: () =>
+                              _deleteArchivedContact(data.meetings[index]),
+                        ),
+                      ],
+                    const SizedBox(height: 18),
+                    const _ContactDetailsSectionTitle('Kontakty'),
+                    const SizedBox(height: 8),
+                    if (data.deletedContacts.isEmpty)
+                      const _SettingsInlineEmpty(
+                        text: 'Brak usuniętych kontaktów.',
+                      )
+                    else
+                      for (
+                        var index = 0;
+                        index < data.deletedContacts.length;
+                        index++
+                      ) ...[
+                        if (index > 0) const SizedBox(height: 8),
+                        _ArchiveContactTile(
+                          contact: data.deletedContacts[index],
+                          selectionMode: _selectionMode,
+                          selected: _selectedContactIds.contains(
+                            data.deletedContacts[index].id,
                           ),
-                      onDeletePermanently: () =>
-                          _deleteArchivedContact(data.meetings[index]),
-                    ),
-                  ],
-                const SizedBox(height: 18),
-                const _ContactDetailsSectionTitle('Kontakty'),
-                const SizedBox(height: 8),
-                if (data.deletedContacts.isEmpty)
-                  const _SettingsInlineEmpty(text: 'Brak usuniętych kontaktów.')
-                else
-                  for (
-                    var index = 0;
-                    index < data.deletedContacts.length;
-                    index++
-                  ) ...[
-                    if (index > 0) const SizedBox(height: 8),
-                    _ArchiveContactTile(
-                      contact: data.deletedContacts[index],
-                      selectionMode: _selectionMode,
-                      selected: _selectedContactIds.contains(
-                        data.deletedContacts[index].id,
-                      ),
-                      onToggle: () =>
-                          _toggleContactSelection(data.deletedContacts[index]),
-                      onRestoreAsMeeting: () =>
-                          _confirmAndRestoreArchivedContact(
+                          onToggle: () => _toggleContactSelection(
                             data.deletedContacts[index],
-                            asMeeting: true,
                           ),
-                      onRestoreAsContact: () =>
-                          _confirmAndRestoreArchivedContact(
+                          onRestoreAsMeeting: () =>
+                              _confirmAndRestoreArchivedContact(
+                                data.deletedContacts[index],
+                                asMeeting: true,
+                              ),
+                          onRestoreAsContact: () =>
+                              _confirmAndRestoreArchivedContact(
+                                data.deletedContacts[index],
+                                asMeeting: false,
+                              ),
+                          onDeletePermanently: () => _deleteArchivedContact(
                             data.deletedContacts[index],
-                            asMeeting: false,
                           ),
-                      onDeletePermanently: () =>
-                          _deleteArchivedContact(data.deletedContacts[index]),
-                    ),
+                        ),
+                      ],
                   ],
-              ],
-            );
-          },
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -3604,10 +3931,10 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Usunąć na zawsze?'),
-        content: const Text(
+        content: Text(
           'Kontakt zostanie usunięty na zawsze. Tej akcji nie będzie można cofnąć.',
           style: TextStyle(
-            color: appTextSecondary,
+            color: context.appColors.textSecondary,
             fontSize: 12,
             fontWeight: FontWeight.w700,
             height: 1.25,
@@ -3619,7 +3946,9 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
             child: const Text('Anuluj'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: appDanger),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.appColors.dangerFill,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Usuń'),
           ),
@@ -3629,7 +3958,7 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
     if (confirmed != true) return;
 
     try {
-      await _supabase.from('contacts').delete().eq('id', contact.id);
+      await _deleteContactPreservingStatistics(contact.id);
       if (!mounted) return;
       final archiveData = await _loadArchiveData();
       if (!mounted) return;
@@ -3693,8 +4022,8 @@ class _ArchiveContactTile extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.delete_forever_outlined),
-              iconColor: appDanger,
-              textColor: appDanger,
+              iconColor: context.appColors.danger,
+              textColor: context.appColors.danger,
               title: const Text('Usuń na stałe'),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
@@ -3729,7 +4058,7 @@ class _ArchiveContactTile extends StatelessWidget {
     final meetingDateTime = _archiveMeetingDateTimeLabel(contact);
 
     return Material(
-      color: appSurface,
+      color: context.appColors.surface,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -3741,9 +4070,15 @@ class _ArchiveContactTile extends StatelessWidget {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
-            color: selected ? appDanger.withValues(alpha: 0.06) : appSurface,
+            color: selected
+                ? context.appColors.danger.withValues(alpha: 0.06)
+                : context.appColors.surface,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: selected ? appDanger : appBorder),
+            border: Border.all(
+              color: selected
+                  ? context.appColors.danger
+                  : context.appColors.border,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3760,8 +4095,10 @@ class _ArchiveContactTile extends StatelessWidget {
                               selected
                                   ? Icons.check_circle
                                   : Icons.radio_button_unchecked,
-                              size: 18,
-                              color: selected ? appDanger : appTextSecondary,
+                              size: appIconSize,
+                              color: selected
+                                  ? context.appColors.danger
+                                  : context.appColors.textSecondary,
                             ),
                           )
                         : const SizedBox.shrink(
@@ -3773,10 +4110,10 @@ class _ArchiveContactTile extends StatelessWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: appTextPrimary,
+                      style: TextStyle(
+                        color: context.appColors.textPrimary,
                         fontSize: 13,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -3792,10 +4129,10 @@ class _ArchiveContactTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            color: appTextPrimary,
+                          style: TextStyle(
+                            color: context.appColors.textPrimary,
                             fontSize: 11,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -3804,8 +4141,8 @@ class _ArchiveContactTile extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            color: appTextSecondary,
+                          style: TextStyle(
+                            color: context.appColors.textSecondary,
                             fontSize: 9,
                             fontWeight: FontWeight.w600,
                             height: 1.15,
@@ -3816,9 +4153,9 @@ class _ArchiveContactTile extends StatelessWidget {
                   ),
                 ],
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 7),
-                child: Divider(height: 1, color: appBorder),
+                child: Divider(height: 1, color: context.appColors.border),
               ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
@@ -3828,8 +4165,8 @@ class _ArchiveContactTile extends StatelessWidget {
                       address,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: appTextSecondary,
+                      style: TextStyle(
+                        color: context.appColors.textSecondary,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         height: 1.2,
@@ -3838,7 +4175,11 @@ class _ArchiveContactTile extends StatelessWidget {
                   ),
                   if (meetingDateTime.isNotEmpty) ...[
                     const SizedBox(width: 10),
-                    Container(width: 1, height: 18, color: appBorder),
+                    Container(
+                      width: 1,
+                      height: 18,
+                      color: context.appColors.border,
+                    ),
                     const SizedBox(width: 10),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 118),
@@ -3849,10 +4190,10 @@ class _ArchiveContactTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            color: appTextPrimary,
+                          style: TextStyle(
+                            color: context.appColors.textPrimary,
                             fontSize: 11,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             height: 1.2,
                           ),
                         ),
@@ -3889,16 +4230,33 @@ class _UnprocessedMeetingsList extends StatefulWidget {
 
 class _UnprocessedMeetingsListState extends State<_UnprocessedMeetingsList> {
   late Future<List<Contact>> _meetingsFuture;
-  bool _isExpanded = false;
 
   @override
   void initState() {
     super.initState();
-    _meetingsFuture = _fetchMeetings();
+    _meetingsFuture = _fetchMeetings().timeout(_manualRefreshTimeout);
+    _contactsRefreshNotifier.addListener(_onMeetingsChanged);
+    _statsRefreshNotifier.addListener(_onMeetingsChanged);
   }
 
+  @override
+  void dispose() {
+    _contactsRefreshNotifier.removeListener(_onMeetingsChanged);
+    _statsRefreshNotifier.removeListener(_onMeetingsChanged);
+    super.dispose();
+  }
+
+  void _onMeetingsChanged() => unawaited(_reload());
+
   Future<List<Contact>> _fetchMeetings() async {
-    final contacts = await _fetchActiveContacts();
+    final userId = _supabase.auth.currentUser?.id;
+    if (userId == null) return [];
+    final data = await _supabase
+        .from('contacts')
+        .select()
+        .eq('agent_id', userId)
+        .isFilter('archived_at', null);
+    final contacts = _contactsFromSupabaseData(data);
     return contacts.where(_isUnprocessedMeeting).toList()
       ..sort((a, b) => _compareContactsByDateAndTime(a, b, newestFirst: true));
   }
@@ -3920,43 +4278,55 @@ class _UnprocessedMeetingsListState extends State<_UnprocessedMeetingsList> {
       future: _meetingsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.all(18),
-            child: Center(child: CircularProgressIndicator()),
+          return const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ContactDetailsSectionTitle('Zaległe spotkania'),
+              Padding(
+                padding: EdgeInsets.all(18),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
           );
         }
 
         if (snapshot.hasError) {
-          return _SettingsInfoCard(
-            icon: Icons.error_outline,
-            title: 'Nie udało się pobrać spotkań',
-            text: snapshot.error.toString(),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _ContactDetailsSectionTitle('Zaległe spotkania'),
+              const SizedBox(height: 8),
+              const Text('Nie udało się pobrać zaległych spotkań.'),
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  _meetingsFuture = _fetchMeetings().timeout(
+                    _manualRefreshTimeout,
+                  );
+                }),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Spróbuj ponownie'),
+              ),
+            ],
           );
         }
 
         final meetings = snapshot.data ?? [];
-        return _ExpandableSettingsSection(
-          title: 'Do przerobienia',
-          text: meetings.isEmpty
-              ? 'Brak spotkań wymagających decyzji.'
-              : 'Masz ${meetings.length} spotkań, które wymagają rozliczenia albo decyzji.',
-          icon: Icons.pending_actions_outlined,
-          isExpanded: _isExpanded,
-          onTap: () => setState(() => _isExpanded = !_isExpanded),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _ContactDetailsSectionTitle(
+              'Zaległe spotkania (${meetings.length})',
+            ),
+            const SizedBox(height: 8),
             if (meetings.isEmpty)
-              const _SettingsInlineEmpty(
-                text:
-                    'Wszystkie zapisane spotkania są domknięte albo aktualne.',
-              )
+              const _SettingsInlineEmpty(text: 'Brak zaległych spotkań.')
             else
-              for (var index = 0; index < meetings.length; index++) ...[
-                if (index > 0) const SizedBox(height: 8),
-                _UnprocessedMeetingTile(
-                  contact: meetings[index],
-                  onChanged: _reload,
-                ),
-              ],
+              _ExpandableMeetingDays(
+                meetings: meetings,
+                overdueOnly: true,
+                scrollable: false,
+                onChanged: (_) => unawaited(_reload()),
+              ),
           ],
         );
       },
@@ -3984,7 +4354,7 @@ class _ExpandableSettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: appSurface,
+      color: context.appColors.surface,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -3993,7 +4363,7 @@ class _ExpandableSettingsSection extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            border: Border.all(color: appBorderStrong),
+            border: Border.all(color: context.appColors.borderStrong),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
@@ -4002,7 +4372,7 @@ class _ExpandableSettingsSection extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, color: appBrand, size: 22),
+                  Icon(icon, color: context.appColors.brand, size: appIconSize),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -4010,15 +4380,17 @@ class _ExpandableSettingsSection extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            color: appTextPrimary,
-                            fontWeight: FontWeight.w800,
+                          style: TextStyle(
+                            color: context.appColors.textPrimary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           text,
-                          style: const TextStyle(color: appTextSecondary),
+                          style: TextStyle(
+                            color: context.appColors.textSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -4027,7 +4399,7 @@ class _ExpandableSettingsSection extends StatelessWidget {
                     isExpanded
                         ? Icons.keyboard_arrow_up
                         : Icons.keyboard_arrow_down,
-                    color: appTextSecondary,
+                    color: context.appColors.textSecondary,
                   ),
                 ],
               ),
@@ -4061,7 +4433,7 @@ class _SettingsInlineEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text, style: const TextStyle(color: appTextSecondary));
+    return Text(text, style: TextStyle(color: context.appColors.textSecondary));
   }
 }
 
@@ -4112,9 +4484,9 @@ class _UnprocessedMeetingsPopupState extends State<_UnprocessedMeetingsPopup> {
       ),
       child: Container(
         decoration: BoxDecoration(
-          color: appBackground,
+          color: context.appColors.background,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: appBorderStrong),
+          border: Border.all(color: context.appColors.borderStrong),
         ),
         child: FutureBuilder<List<Contact>>(
           future: _meetingsFuture,
@@ -4141,7 +4513,7 @@ class _UnprocessedMeetingsPopupState extends State<_UnprocessedMeetingsPopup> {
                             'Do przerobienia',
                             style: TextStyle(
                               fontSize: 18,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -4153,9 +4525,9 @@ class _UnprocessedMeetingsPopupState extends State<_UnprocessedMeetingsPopup> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Nie masz nierozliczonych spotkań.',
-                      style: TextStyle(color: appTextSecondary),
+                      style: TextStyle(color: context.appColors.textSecondary),
                     ),
                   ],
                 ),
@@ -4175,7 +4547,7 @@ class _UnprocessedMeetingsPopupState extends State<_UnprocessedMeetingsPopup> {
                           'Nierozliczone spotkania (${meetings.length})',
                           style: const TextStyle(
                             fontSize: 17,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -4252,9 +4624,9 @@ class _UnprocessedMeetingDecisionTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: appSurface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: appBorderStrong),
+        border: Border.all(color: context.appColors.borderStrong),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4264,14 +4636,14 @@ class _UnprocessedMeetingDecisionTile extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
-                  color: appBrandSoft,
+                  color: context.appColors.brandSoft,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   _timeText,
-                  style: const TextStyle(
-                    color: appBrand,
-                    fontWeight: FontWeight.w900,
+                  style: TextStyle(
+                    color: context.appColors.brand,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -4283,7 +4655,7 @@ class _UnprocessedMeetingDecisionTile extends StatelessWidget {
                       : contact.contactName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -4291,8 +4663,8 @@ class _UnprocessedMeetingDecisionTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             _dateText,
-            style: const TextStyle(
-              color: appTextSecondary,
+            style: TextStyle(
+              color: context.appColors.textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -4303,8 +4675,8 @@ class _UnprocessedMeetingDecisionTile extends StatelessWidget {
             runSpacing: 6,
             children: [
               _DecisionChip(
-                label: 'Sprzedane',
-                color: appSuccess,
+                label: 'Spisana umowa',
+                color: context.appColors.success,
                 onTap: () =>
                     _run(() => _sellUnprocessedMeeting(context, contact)),
               ),
@@ -4317,21 +4689,21 @@ class _UnprocessedMeetingDecisionTile extends StatelessWidget {
               ),
               _DecisionChip(
                 label: 'Przełóż',
-                color: appInfo,
+                color: context.appColors.info,
                 onTap: () => _run(
                   () => _postponeUnprocessedMeetingWithPicker(context, contact),
                 ),
               ),
               _DecisionChip(
                 label: 'Do kontaktu',
-                color: appBrand,
+                color: context.appColors.brand,
                 onTap: () => _run(
                   () => _returnUnprocessedMeetingToContact(context, contact),
                 ),
               ),
               _DecisionChip(
                 label: 'Usuń',
-                color: appDanger,
+                color: context.appColors.danger,
                 onTap: () =>
                     _run(() => _deleteUnprocessedMeeting(context, contact)),
               ),
@@ -4372,7 +4744,7 @@ class _DecisionChip extends StatelessWidget {
             style: TextStyle(
               color: color,
               fontSize: 12,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -4385,48 +4757,11 @@ Future<void> _sellUnprocessedMeeting(
   BuildContext context,
   Contact contact,
 ) async {
-  final user = _supabase.auth.currentUser;
-  if (user == null) return;
-  final intake = await _showRealizationIntakeDialog(
-    context,
-    contactName: contact.contactName,
-    phone: contact.phone,
-    meetingAddress: contact.address,
-  );
-  if (intake == null) return;
-
-  await _supabase.from('clients').insert({
-    'agent_id': user.id,
-    'source_contact_id': contact.id,
-    'client_name': contact.contactName,
-    'phone': contact.phone,
-    'correspondence_address': contact.address,
-    'installation_address': intake.installationAddress,
-    'product_name': intake.productName,
-    'contract_signed_at': _dateOnly(DateTime.now()),
-    'execution_method': intake.executionMethod,
-    'gross_amount': intake.amount,
-    'status': intake.status,
-  });
-
-  await _supabase
-      .from('contacts')
-      .update({
-        'status': 'signed_contract',
-        'moved_to_client_at': DateTime.now().toIso8601String(),
-        'note': _mergeContactNote(
-          contact.note,
-          'Wynik spotkania: spisana umowa. Przeniesiono do W realizacji.',
-        ),
-      })
-      .eq('id', contact.id);
-
+  await _recordSignedContract(contact);
   if (!context.mounted) return;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(
-      const SnackBar(content: Text('Przeniesiono do W realizacji.')),
-    );
+    ..showSnackBar(const SnackBar(content: Text('Umowa została zapisana.')));
 }
 
 Future<void> _postponeUnprocessedMeetingWithPicker(
@@ -4477,11 +4812,13 @@ Future<DateTime?> _askPostponedDateTime(
   Contact contact,
 ) async {
   final initialDate = contact.contactDate ?? DateTime.now();
+  final earliest = DateTime.now().subtract(const Duration(days: 365));
+  final latest = DateTime.now().add(const Duration(days: 730));
   final pickedDate = await showDatePicker(
     context: context,
     initialDate: initialDate,
-    firstDate: DateTime.now().subtract(const Duration(days: 365)),
-    lastDate: DateTime.now().add(const Duration(days: 730)),
+    firstDate: initialDate.isBefore(earliest) ? initialDate : earliest,
+    lastDate: initialDate.isAfter(latest) ? initialDate : latest,
   );
   if (pickedDate == null || !context.mounted) return null;
 
@@ -4629,7 +4966,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                         ),
                         const Text(
                           'Zapisz kontakt',
-                          style: TextStyle(fontWeight: FontWeight.w800),
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
@@ -4725,7 +5062,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                   child: FilledButton.icon(
                     onPressed: () => Navigator.pop(context),
                     style: FilledButton.styleFrom(
-                      backgroundColor: appDanger,
+                      backgroundColor: context.appColors.dangerFill,
                       foregroundColor: Colors.white,
                     ),
                     icon: const Icon(Icons.close),
@@ -4859,7 +5196,10 @@ Future<Contact?> _finishNotSoldMeetingFromDashboard(
               'note': contact.note,
               'status': 'contact',
               'contact_type': contact.contactType,
-              'agent_intuition': contact.agentIntuition,
+              'custom_data': {
+                ...contact.customData,
+                'contact_icon': ContactAppearance.forContact(contact).toJson(),
+              },
               'latitude': contact.latitude,
               'longitude': contact.longitude,
               'map_address': contact.mapAddress,
@@ -4942,7 +5282,9 @@ Future<void> _deleteUnprocessedMeeting(
           child: const Text('Anuluj'),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: appDanger),
+          style: FilledButton.styleFrom(
+            backgroundColor: context.appColors.dangerFill,
+          ),
           onPressed: () => Navigator.pop(context, true),
           child: const Text('Usuń'),
         ),
@@ -4951,7 +5293,7 @@ Future<void> _deleteUnprocessedMeeting(
   );
 
   if (confirmed != true) return;
-  await _supabase.from('contacts').delete().eq('id', contact.id);
+  await _deleteContactPreservingStatistics(contact.id);
 }
 
 String _mergeContactNote(String currentNote, String addition) {
@@ -4976,11 +5318,11 @@ class _SettingsInfoCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: appPixelPanelDecoration(),
+      decoration: appPixelPanelDecoration(context),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: appBrand, size: 22),
+          Icon(icon, color: context.appColors.brand, size: appIconSize),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -4988,13 +5330,16 @@ class _SettingsInfoCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: appTextPrimary,
-                    fontWeight: FontWeight.w800,
+                  style: TextStyle(
+                    color: context.appColors.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(text, style: const TextStyle(color: appTextSecondary)),
+                Text(
+                  text,
+                  style: TextStyle(color: context.appColors.textSecondary),
+                ),
               ],
             ),
           ),
@@ -5031,10 +5376,10 @@ class _UnprocessedMeetingTile extends StatelessWidget {
     final note = contact.note.trim();
 
     return Material(
-      color: appSurface,
+      color: context.appColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: appBorderStrong),
+        side: BorderSide(color: context.appColors.borderStrong),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
@@ -5077,7 +5422,7 @@ class _UnprocessedMeetingTile extends StatelessWidget {
                       _timeText,
                       style: TextStyle(
                         color: status.color,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -5089,9 +5434,9 @@ class _UnprocessedMeetingTile extends StatelessWidget {
                           : contact.contactName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: appTextPrimary,
-                        fontWeight: FontWeight.w900,
+                      style: TextStyle(
+                        color: context.appColors.textPrimary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -5104,21 +5449,24 @@ class _UnprocessedMeetingTile extends StatelessWidget {
                 '$_dateText · ${status.label}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: appTextSecondary,
+                style: TextStyle(
+                  color: context.appColors.textSecondary,
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
                 ),
               ),
               if (note.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                const Divider(height: 1, color: appBorder),
+                Divider(height: 1, color: context.appColors.border),
                 const SizedBox(height: 6),
                 Text(
                   note,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: appTextSecondary, fontSize: 12),
+                  style: TextStyle(
+                    color: context.appColors.textSecondary,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ],
@@ -5156,16 +5504,20 @@ class _SettingsRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: appTextSecondary,
+              style: TextStyle(
+                color: context.appColors.textSecondary,
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w400,
               ),
             ),
           ),
           if (onTap != null) ...[
             const SizedBox(width: 6),
-            const Icon(Icons.edit_outlined, size: 16, color: appTextSecondary),
+            Icon(
+              Icons.edit,
+              size: appIconSize,
+              color: context.appColors.textSecondary,
+            ),
           ],
         ],
       ),
@@ -5198,9 +5550,15 @@ class _SettingsChoiceOption extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: selected ? appBrandSoft : appSurfaceSoft,
+          color: selected
+              ? context.appColors.brandSoft
+              : context.appColors.surfaceSoft,
           borderRadius: BorderRadius.circular(appRadius),
-          border: Border.all(color: selected ? appBrand : appBorderStrong),
+          border: Border.all(
+            color: selected
+                ? context.appColors.brand
+                : context.appColors.borderStrong,
+          ),
         ),
         child: Row(
           children: [
@@ -5208,16 +5566,18 @@ class _SettingsChoiceOption extends StatelessWidget {
               selected
                   ? Icons.radio_button_checked
                   : Icons.radio_button_unchecked,
-              color: selected ? appBrand : appTextSecondary,
+              color: selected
+                  ? context.appColors.brand
+                  : context.appColors.textSecondary,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
-                  color: appTextPrimary,
+                style: TextStyle(
+                  color: context.appColors.textPrimary,
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -5273,7 +5633,7 @@ class _SettingsSwitchState extends State<_SettingsSwitch> {
           setState(() => _value = value);
           widget.onChanged(value);
         },
-        activeThumbColor: appBrand,
+        activeThumbColor: context.appColors.brand,
       ),
     );
   }
@@ -5284,8 +5644,7 @@ class _SettingsAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.destructive = false,
-  });
+  }) : destructive = false;
 
   final IconData icon;
   final String label;
@@ -5294,7 +5653,9 @@ class _SettingsAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = destructive ? appDanger : appTextPrimary;
+    final color = destructive
+        ? context.appColors.danger
+        : context.appColors.textPrimary;
     return InkWell(
       onTap: onTap,
       child: _SettingsBaseRow(
@@ -5312,21 +5673,22 @@ class _SettingsBaseRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.trailing,
-    this.color = appTextPrimary,
+    this.color,
   });
 
   final IconData icon;
   final String label;
   final Widget trailing;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final textColor = color ?? context.appColors.textPrimary;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: color),
+          Icon(icon, size: appIconSize, color: textColor),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -5334,7 +5696,7 @@ class _SettingsBaseRow extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: color,
+                color: textColor,
                 fontWeight: FontWeight.w600,
                 height: 1.15,
               ),
@@ -5351,18 +5713,19 @@ class _SettingsBaseRow extends StatelessWidget {
 }
 
 class _PageShell extends StatelessWidget {
-  const _PageShell({required this.child});
+  const _PageShell({
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(20, 20, 20, 0),
+  });
 
   final Widget child;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-        child: child,
-      ),
+      child: Padding(padding: padding, child: child),
     );
   }
 }
@@ -5382,7 +5745,11 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 44, color: appTextSecondary),
+            Icon(
+              icon,
+              size: appIconSize,
+              color: context.appColors.textSecondary,
+            ),
             const SizedBox(height: 12),
             Text(
               text,
@@ -5396,7 +5763,7 @@ class _EmptyState extends StatelessWidget {
               Text(
                 detail!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: appTextSecondary),
+                style: TextStyle(color: context.appColors.textSecondary),
               ),
             ],
           ],

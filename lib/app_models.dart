@@ -1,5 +1,7 @@
+part 'models/contact_meetings.dart';
+
 class Contact {
-  const Contact({
+  Contact({
     required this.id,
     required this.contactName,
     required this.phone,
@@ -8,11 +10,11 @@ class Contact {
     required this.contactType,
     required this.contactStatus,
     required this.note,
-    required this.contactDate,
-    required this.contactTime,
+    required DateTime? contactDate,
+    required String contactTime,
     required this.contactQuality,
-    required this.meetingResult,
-    required this.notInterestedReason,
+    required String meetingResult,
+    required String notInterestedReason,
     required this.contactNotification,
     required this.contactFollowUpType,
     required this.contactFollowUpAllDay,
@@ -23,21 +25,32 @@ class Contact {
     required this.archivedAt,
     required this.createdAt,
     this.isImportant = false,
-  });
+    this.customData = const {},
+    this.email = '',
+  }) : meetingDetails = MeetingDetails(
+         date: contactDate,
+         time: contactTime,
+         result: meetingResult,
+         notSoldReason: notInterestedReason,
+       );
 
   final String id;
   final String contactName;
   final String phone;
+  final String email;
   final String address;
   final String status;
   final String contactType;
   final String? contactStatus;
   final String note;
-  final DateTime? contactDate;
-  final String contactTime;
+  final MeetingDetails meetingDetails;
+
+  // Legacy screen/database names remain available until their migration.
+  DateTime? get contactDate => meetingDetails.date;
+  String get contactTime => meetingDetails.time;
   final String contactQuality;
-  final String meetingResult;
-  final String notInterestedReason;
+  String get meetingResult => meetingDetails.result;
+  String get notInterestedReason => meetingDetails.notSoldReason;
   final DateTime? contactNotification;
   final String? contactFollowUpType;
   final bool contactFollowUpAllDay;
@@ -48,10 +61,12 @@ class Contact {
   final DateTime? archivedAt;
   final DateTime? createdAt;
   final bool isImportant;
+  final Map<String, dynamic> customData;
 
   Contact copyWith({
     String? contactName,
     String? phone,
+    String? email,
     String? address,
     String? status,
     String? contactType,
@@ -72,11 +87,13 @@ class Contact {
     DateTime? archivedAt,
     DateTime? createdAt,
     bool? isImportant,
+    Map<String, dynamic>? customData,
   }) {
     return Contact(
       id: id,
       contactName: contactName ?? this.contactName,
       phone: phone ?? this.phone,
+      email: email ?? this.email,
       address: address ?? this.address,
       status: status ?? this.status,
       contactType: contactType ?? this.contactType,
@@ -98,6 +115,7 @@ class Contact {
       archivedAt: archivedAt ?? this.archivedAt,
       createdAt: createdAt ?? this.createdAt,
       isImportant: isImportant ?? this.isImportant,
+      customData: customData ?? this.customData,
     );
   }
 
@@ -106,6 +124,7 @@ class Contact {
       id: data['id']?.toString() ?? '',
       contactName: data['contact_name']?.toString() ?? '',
       phone: data['phone']?.toString() ?? '',
+      email: data['email']?.toString() ?? '',
       address: data['address']?.toString() ?? '',
       status: _normalizeContactStatus(data['status']?.toString() ?? ''),
       contactType: data['contact_type']?.toString() ?? '',
@@ -132,6 +151,9 @@ class Contact {
       isImportant:
           data['is_important'] == true ||
           data['is_important']?.toString() == 'true',
+      customData: data['custom_data'] is Map
+          ? Map<String, dynamic>.from(data['custom_data'] as Map)
+          : const {},
     );
   }
 }
@@ -145,6 +167,7 @@ double? _doubleFromMapValue(dynamic value) {
 class ContactEvent {
   const ContactEvent({
     required this.id,
+    this.agentId = '',
     required this.contactId,
     required this.eventType,
     required this.eventNote,
@@ -153,6 +176,7 @@ class ContactEvent {
   });
 
   final String id;
+  final String agentId;
   final String contactId;
   final String eventType;
   final String eventNote;
@@ -163,6 +187,7 @@ class ContactEvent {
     final rawMetadata = data['metadata'];
     return ContactEvent(
       id: data['id']?.toString() ?? '',
+      agentId: data['agent_id']?.toString() ?? '',
       contactId: data['contact_id']?.toString() ?? '',
       eventType: data['event_type']?.toString() ?? '',
       eventNote: data['event_note']?.toString() ?? '',
@@ -176,138 +201,9 @@ class ContactEvent {
   }
 }
 
-class Client {
-  const Client({
-    required this.id,
-    required this.clientName,
-    required this.phone,
-    required this.correspondenceAddress,
-    required this.installationAddress,
-    required this.productName,
-    required this.executionMethod,
-    required this.paymentMethod,
-    required this.contractNumber,
-    required this.netAmount,
-    required this.grossAmount,
-    required this.commissionAmount,
-    required this.clientProcessNote,
-    required this.document1Name,
-    required this.document1Path,
-    required this.document2Name,
-    required this.document2Path,
-    required this.status,
-    required this.contractSignedAt,
-    required this.sourceContactId,
-  });
-
-  final String id;
-  final String sourceContactId;
-  final String clientName;
-  final String phone;
-  final String correspondenceAddress;
-  final String installationAddress;
-  final String productName;
-  final String executionMethod;
-  final String paymentMethod;
-  final String contractNumber;
-  final String netAmount;
-  final String grossAmount;
-  final String commissionAmount;
-  final String clientProcessNote;
-  final String document1Name;
-  final String document1Path;
-  final String document2Name;
-  final String document2Path;
-  final String status;
-  final DateTime? contractSignedAt;
-
-  Client copyWith({
-    String? clientName,
-    String? phone,
-    String? correspondenceAddress,
-    String? installationAddress,
-    String? productName,
-    String? executionMethod,
-    String? paymentMethod,
-    String? contractNumber,
-    String? netAmount,
-    String? grossAmount,
-    String? commissionAmount,
-    String? clientProcessNote,
-    String? document1Name,
-    String? document1Path,
-    String? document2Name,
-    String? document2Path,
-    String? status,
-    DateTime? contractSignedAt,
-  }) {
-    return Client(
-      id: id,
-      sourceContactId: sourceContactId,
-      clientName: clientName ?? this.clientName,
-      phone: phone ?? this.phone,
-      correspondenceAddress:
-          correspondenceAddress ?? this.correspondenceAddress,
-      installationAddress: installationAddress ?? this.installationAddress,
-      productName: productName ?? this.productName,
-      executionMethod: executionMethod ?? this.executionMethod,
-      paymentMethod: paymentMethod ?? this.paymentMethod,
-      contractNumber: contractNumber ?? this.contractNumber,
-      netAmount: netAmount ?? this.netAmount,
-      grossAmount: grossAmount ?? this.grossAmount,
-      commissionAmount: commissionAmount ?? this.commissionAmount,
-      clientProcessNote: clientProcessNote ?? this.clientProcessNote,
-      document1Name: document1Name ?? this.document1Name,
-      document1Path: document1Path ?? this.document1Path,
-      document2Name: document2Name ?? this.document2Name,
-      document2Path: document2Path ?? this.document2Path,
-      status: status ?? this.status,
-      contractSignedAt: contractSignedAt ?? this.contractSignedAt,
-    );
-  }
-
-  factory Client.fromMap(Map<String, dynamic> data) {
-    final rawExecutionMethod =
-        (data['execution_method'] ?? data['payment_method'])?.toString() ?? '';
-
-    return Client(
-      id: data['id']?.toString() ?? '',
-      sourceContactId: data['source_contact_id']?.toString() ?? '',
-      clientName: data['client_name']?.toString() ?? '',
-      phone: data['phone']?.toString() ?? '',
-      correspondenceAddress: data['correspondence_address']?.toString() ?? '',
-      installationAddress: data['installation_address']?.toString() ?? '',
-      productName: data['product_name']?.toString() ?? '',
-      executionMethod: normalizeExecutionMethod(rawExecutionMethod),
-      paymentMethod: data['payment_method']?.toString() ?? '',
-      contractNumber: data['contract_number']?.toString() ?? '',
-      netAmount: data['net_amount']?.toString() ?? '',
-      grossAmount: data['gross_amount']?.toString() ?? '',
-      commissionAmount: data['commission_amount']?.toString() ?? '',
-      clientProcessNote: data['client_process_note']?.toString() ?? '',
-      document1Name: data['document_1_name']?.toString() ?? '',
-      document1Path: data['document_1_path']?.toString() ?? '',
-      document2Name: data['document_2_name']?.toString() ?? '',
-      document2Path: data['document_2_path']?.toString() ?? '',
-      status: data['status']?.toString() ?? 'signed_contract',
-      contractSignedAt: DateTime.tryParse(
-        data['contract_signed_at']?.toString() ?? '',
-      ),
-    );
-  }
-}
-
-String normalizeExecutionMethod(String method) {
-  return switch (method) {
-    'gotowka' || 'cash' => 'gotowka',
-    'finansowanie' || 'credit' || 'kredyt' || 'raty' => 'finansowanie',
-    _ => 'finansowanie',
-  };
-}
-
 String _normalizeContactStatus(String status) {
   return switch (status) {
-    'signed_contract' => 'scheduled_meeting',
+    'signed_contract' => 'signed_contract',
     'visit_required' || 'quick_contact' || 'to_visit' || 'to_call' => 'contact',
     'lead' => 'scheduled_meeting',
     'client' => 'scheduled_meeting',

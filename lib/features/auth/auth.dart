@@ -5,14 +5,32 @@ class DoorkaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Doorka',
-      locale: const Locale('pl', 'PL'),
-      supportedLocales: const [Locale('pl', 'PL')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: buildAppTheme(),
-      home: const AuthGate(),
+    return ValueListenableBuilder<_AppearancePreferences>(
+      valueListenable: _appearancePreferences,
+      builder: (context, appearance, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Doorka',
+        locale: const Locale('pl', 'PL'),
+        supportedLocales: const [Locale('pl', 'PL')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: buildAppTheme(),
+        darkTheme: buildAppTheme(brightness: Brightness.dark),
+        themeMode: appearance.themeMode,
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(
+              textScaler: TextScaler.linear(
+                media.textScaler.scale(1) * appearance.textScale,
+              ),
+              disableAnimations:
+                  media.disableAnimations || appearance.reduceMotion,
+            ),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
+        home: const AuthGate(),
+      ),
     );
   }
 }
@@ -36,13 +54,18 @@ class _AuthGateState extends State<AuthGate> {
     _authRefreshListener = _refreshAuthState;
     _authRefreshNotifier.addListener(_authRefreshListener);
     _syncCurrentProfile();
-    _authSubscription = _supabase.auth.onAuthStateChange.listen((state) {
-      if (!mounted) return;
-      setState(() {
-        _session = state.session;
-      });
-      _syncCurrentProfile();
-    });
+    _authSubscription = _supabase.auth.onAuthStateChange.listen(
+      (state) {
+        if (!mounted) return;
+        setState(() {
+          _session = state.session;
+        });
+        _syncCurrentProfile();
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        // The visible AuthScreen reports authentication callback errors.
+      },
+    );
   }
 
   @override
@@ -61,6 +84,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _syncCurrentProfile() async {
+    unawaited(_loadAppearancePreferences());
     final user = _supabase.auth.currentUser;
     if (user == null) {
       return;
@@ -105,6 +129,12 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  static Future<void>? _googleInitialization;
+  static const _googleWebClientId =
+      '232279485110-74qdrfdg43pagamc1528k75m0v8f2dsv.apps.googleusercontent.com';
+  static const _googleIosClientId =
+      '232279485110-8mngot2fe9at2nic307t6l0fhfg0opqs.apps.googleusercontent.com';
+  late final StreamSubscription<AuthState> _oauthSubscription;
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _signUpEmailController = TextEditingController();
@@ -120,10 +150,23 @@ class _AuthScreenState extends State<AuthScreen> {
   void initState() {
     super.initState();
     _loadRememberedCredentials();
+    _oauthSubscription = _supabase.auth.onAuthStateChange.listen(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {
+        if (!mounted) return;
+        final message = error.toString().toLowerCase();
+        _showMessage(
+          message.contains('access_denied') || message.contains('cancel')
+              ? 'Logowanie Google zostało anulowane.'
+              : 'Nie udało się zalogować. Spróbuj ponownie.',
+        );
+      },
+    );
   }
 
   @override
   void dispose() {
+    _oauthSubscription.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     _signUpEmailController.dispose();
@@ -133,12 +176,35 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  Future<void> _runAuthAction(Future<void> Function() action) async {
+  Future<void> _runAuthAction(
+    Future<void> Function() action, {
+    bool useTimeout = true,
+  }) async {
     if (_isLoading) return;
 
     setState(() => _isLoading = true);
     try {
-      await action().timeout(const Duration(seconds: 20));
+      if (useTimeout) {
+        await action().timeout(const Duration(seconds: 20));
+      } else {
+        await action();
+      }
+    } on apple.SignInWithAppleAuthorizationException catch (error) {
+      _showMessage(
+        error.code == apple.AuthorizationErrorCode.canceled
+            ? 'Logowanie Apple zostało anulowane.'
+            : 'Nie udało się zalogować przez Apple. Spróbuj ponownie.',
+      );
+    } on apple.SignInWithAppleNotSupportedException {
+      _showMessage('Logowanie Apple nie jest dostępne na tym urządzeniu.');
+    } on GoogleSignInException catch (error) {
+      _showMessage(
+        error.code == GoogleSignInExceptionCode.canceled
+            ? 'Logowanie Google zostało anulowane.'
+            : error.code == GoogleSignInExceptionCode.clientConfigurationError
+            ? 'Logowanie Google jest nieprawidłowo skonfigurowane.'
+            : 'Nie udało się zalogować przez Google. Spróbuj ponownie.',
+      );
     } on AuthException catch (error) {
       _showMessage(_friendlyAuthErrorMessage(error));
     } on TimeoutException {
@@ -185,6 +251,155 @@ class _AuthScreenState extends State<AuthScreen> {
     await prefs.remove(_rememberedEmailPreferenceKey);
     await prefs.remove(_rememberedPasswordPreferenceKey);
   }
+
+  Future<void> _signInWithGoogle() {
+    final native =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (native) {
+      return _runAuthAction(() async {
+        if (defaultTargetPlatform == TargetPlatform.iOS) {
+          await authenticateGoogleIos(
+            signIn: GoogleSignInIOS(),
+            clientId: _googleIosClientId,
+            serverClientId: _googleWebClientId,
+            exchangeToken: (idToken, rawNonce) async {
+              if (!mounted) return;
+              await _supabase.auth
+                  .signInWithIdToken(
+                    provider: OAuthProvider.google,
+                    idToken: idToken,
+                    nonce: rawNonce,
+                  )
+                  .timeout(const Duration(seconds: 20));
+            },
+          );
+          return;
+        }
+        final google = GoogleSignIn.instance;
+        _googleInitialization ??= google.initialize(
+          clientId: defaultTargetPlatform == TargetPlatform.iOS
+              ? _googleIosClientId
+              : null,
+          serverClientId: _googleWebClientId,
+        );
+        await _googleInitialization;
+        final account = await google.authenticate();
+        if (!mounted) return;
+        final idToken = account.authentication.idToken;
+        if (idToken == null || idToken.isEmpty) {
+          _showMessage(
+            'Google nie zwróciło tokenu logowania. Spróbuj ponownie.',
+          );
+          return;
+        }
+        await _supabase.auth
+            .signInWithIdToken(provider: OAuthProvider.google, idToken: idToken)
+            .timeout(const Duration(seconds: 20));
+      }, useTimeout: false);
+    }
+    return _runAuthAction(() async {
+      // Completion is handled by AuthGate. Closing the external browser must
+      // not leave the form waiting indefinitely for a session.
+      final opened = await _supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : _mobileRedirectUrl,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        _showMessage(
+          'Nie udało się otworzyć logowania Google. Spróbuj ponownie.',
+        );
+      }
+    });
+  }
+
+  Future<void> _signInWithApple() async {
+    if (!appleSignInEnabled) {
+      _showMessage(
+        'Logowanie Apple nie jest jeszcze aktywowane. Użyj Google lub e-maila.',
+      );
+      return;
+    }
+    await _runAuthAction(() async {
+      if (!await apple.SignInWithApple.isAvailable()) {
+        _showMessage('Logowanie Apple nie jest dostępne na tym urządzeniu.');
+        return;
+      }
+      final tokens = await requestAppleTokens();
+      if (!mounted) return;
+      final response = await _supabase.auth
+          .signInWithIdToken(
+            provider: OAuthProvider.apple,
+            idToken: tokens.idToken,
+            nonce: tokens.rawNonce,
+          )
+          .timeout(const Duration(seconds: 20));
+      // Apple only supplies the name on first authorization. Persist it in
+      // Auth metadata; later sign-ins must not erase the saved name.
+      if (tokens.fullName != null && response.user != null) {
+        try {
+          await _supabase.auth
+              .updateUser(UserAttributes(data: {'full_name': tokens.fullName}))
+              .timeout(const Duration(seconds: 20));
+        } catch (_) {
+          _showMessage(
+            'Zalogowano, ale nie udało się zapisać imienia i nazwiska.',
+          );
+        }
+      }
+    }, useTimeout: false);
+  }
+
+  Widget _buildSocialButton({
+    required String label,
+    required String asset,
+    required double imageSize,
+    required VoidCallback onPressed,
+  }) => IconButton(
+    tooltip: label,
+    onPressed: _isLoading ? null : onPressed,
+    style: IconButton.styleFrom(
+      fixedSize: const Size.square(48),
+      padding: EdgeInsets.zero,
+      backgroundColor: Colors.white,
+      disabledBackgroundColor: Colors.white,
+      side: const BorderSide(color: Color(0xFFDADCE0)),
+      shape: const CircleBorder(),
+    ),
+    icon: ExcludeSemantics(
+      child: ClipOval(
+        child: Image.asset(
+          asset,
+          width: imageSize,
+          height: imageSize,
+          fit: BoxFit.contain,
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildSocialButtons() => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      _buildSocialButton(
+        label: 'Kontynuuj z Google',
+        asset: 'assets/images/google-signin.png',
+        imageSize: 24,
+        onPressed: _signInWithGoogle,
+      ),
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+        const SizedBox(width: 16),
+        _buildSocialButton(
+          label: 'Kontynuuj przez Apple',
+          asset: 'assets/images/apple-signin.png',
+          imageSize: 46,
+          onPressed: _signInWithApple,
+        ),
+      ],
+    ],
+  );
 
   Future<void> _signInWithEmail() {
     return _runAuthAction(() async {
@@ -323,6 +538,8 @@ class _AuthScreenState extends State<AuthScreen> {
           child: const Text('Zaloguj'),
         ),
         const SizedBox(height: 8),
+        _buildSocialButtons(),
+        const SizedBox(height: 8),
         OutlinedButton(
           onPressed: _isLoading ? null : () => _goToAuthStep(1),
           child: const Text('Utwórz konto'),
@@ -365,6 +582,8 @@ class _AuthScreenState extends State<AuthScreen> {
           child: const Text('Zarejestruj się'),
         ),
         const SizedBox(height: 8),
+        _buildSocialButtons(),
+        const SizedBox(height: 8),
         TextButton(
           onPressed: _isLoading ? null : () => _goToAuthStep(0),
           child: const Text('Zaloguj się'),
@@ -377,11 +596,11 @@ class _AuthScreenState extends State<AuthScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Aby dokończyć rejestrację konta na Twój adres e-mail został wysłany link aktywacyjny, dokończ rejestrację poprzez wejście na ten link.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: appTextPrimary,
+            color: context.appColors.textPrimary,
             fontSize: 14,
             fontWeight: FontWeight.normal,
             height: 1.35,
@@ -429,10 +648,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Image.asset(
-                        'assets/images/d2d-door-ka-logo.png',
-                        height: 72,
-                      ),
+                      _DoorkaLogo(height: 72, semanticsLabel: 'Doorka'),
                       const SizedBox(height: 36),
                       _buildAuthStep(),
                       if (_isLoading) ...[
@@ -463,6 +679,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
+enum _BusinessCardDialogAction { upload, settings, send }
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -486,8 +704,378 @@ class _BottomNavController extends InheritedWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _contactsPageKey = GlobalKey<_ContactsPageState>();
   int _currentIndex = 0;
-  final int _contactsRefresh = 0;
+  int _contactsRefresh = 0;
+  bool _quickActionsVisible = false;
+  bool _returnToQuickActionsFromRoutes = false;
+  bool _closingBusinessCardDialogFromBarrier = false;
+
+  void _openQuickActions() {
+    setState(() {
+      _quickActionsVisible = true;
+      _returnToQuickActionsFromRoutes = false;
+    });
+  }
+
+  void _handleSystemBack(bool didPop) {
+    if (didPop) return;
+    if (_quickActionsVisible) {
+      setState(() => _quickActionsVisible = false);
+    } else if (_returnToQuickActionsFromRoutes) {
+      setState(() {
+        _quickActionsVisible = true;
+        _returnToQuickActionsFromRoutes = false;
+      });
+    }
+  }
+
+  void _openRoutesFromQuickActions() {
+    setState(() {
+      _quickActionsVisible = false;
+      _returnToQuickActionsFromRoutes = true;
+      _currentIndex = 3;
+    });
+  }
+
+  void _selectDestination(int index) {
+    setState(() {
+      _quickActionsVisible = false;
+      _returnToQuickActionsFromRoutes = false;
+      _currentIndex = index;
+    });
+  }
+
+  Future<void> _quickAction(QuickAction action) async {
+    if (action == QuickAction.contact) {
+      final saved = await showAddContactSheet(
+        context,
+        initialStatus: 'contact',
+      );
+      if (saved == true && mounted) {
+        setState(() => _contactsRefresh++);
+        _contactsRefreshNotifier.value++;
+      }
+    } else if (action == QuickAction.voice) {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (context) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.viewInsetsOf(context).bottom + 24,
+          ),
+          child: const SingleChildScrollView(
+            child: DashboardVoiceNotes(autoStart: true),
+          ),
+        ),
+      );
+    } else {
+      final contacts = _fetchActiveContacts();
+      final selected = await showModalBottomSheet<Contact>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (context) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.65,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Przypomnienie — wybierz kontakt'),
+              ),
+              Expanded(
+                child: FutureBuilder<List<Contact>>(
+                  future: contacts,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError)
+                      return const Center(
+                        child: Text('Nie udało się pobrać kontaktów.'),
+                      );
+                    if (!snapshot.hasData)
+                      return const Center(child: CircularProgressIndicator());
+                    final items = snapshot.data!
+                        .where((item) => !_isMeetingStatus(item.status))
+                        .toList();
+                    if (items.isEmpty)
+                      return const Center(
+                        child: Text('Brak kontaktów do zaplanowania.'),
+                      );
+                    return ListView(
+                      children: [
+                        for (final contact in items)
+                          ListTile(
+                            title: Text(
+                              contact.contactName.isEmpty
+                                  ? 'Bez nazwy'
+                                  : contact.contactName,
+                            ),
+                            subtitle: Text(contact.phone),
+                            onTap: () => Navigator.pop(context, contact),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (selected != null && mounted) {
+        await showContactDetailsSheet(
+          context,
+          selected,
+          planFollowUpOnOpen: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _sendBusinessCardFromQuickActions() async {
+    final cardPath = await _loadBusinessCardPath();
+    if (!mounted) return;
+
+    final phoneController = TextEditingController();
+    String? selectedCardPath = cardPath;
+    String? pathToSend;
+    var shouldSend = false;
+
+    while (mounted) {
+      _closingBusinessCardDialogFromBarrier = false;
+      final action = await showDialog<_BusinessCardDialogAction>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  if (_closingBusinessCardDialogFromBarrier) return;
+                  _closingBusinessCardDialogFromBarrier = true;
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  await Future<void>.delayed(const Duration(milliseconds: 250));
+                  if (mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+              ),
+              Center(
+                child: Dialog(
+                  insetPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 24,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Wyślij wizytówkę',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(dialogContext)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(
+                                  color: dialogContext.appColors.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 15),
+                          TextField(
+                            controller: phoneController,
+                            autofocus: true,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Numer telefonu',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (selectedCardPath == null)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                onPressed: () => Navigator.of(
+                                  dialogContext,
+                                ).pop(_BusinessCardDialogAction.upload),
+                                icon: const Icon(Icons.upload_file),
+                                label: const Text('Wgraj plik'),
+                              ),
+                            )
+                          else
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: SizedBox(
+                                    width: 112.5,
+                                    height: 150,
+                                    child: Image.file(
+                                      File(selectedCardPath),
+                                      fit: BoxFit.contain,
+                                      alignment: Alignment.centerLeft,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.of(
+                                    dialogContext,
+                                  ).pop(_BusinessCardDialogAction.settings),
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    alignment: Alignment.centerLeft,
+                                  ),
+                                  child: Text.rich(
+                                    TextSpan(
+                                      style: TextStyle(
+                                        color: context.appColors.textPrimary,
+                                      ),
+                                      children: [
+                                        const TextSpan(
+                                          text: 'Chcesz zmienić? Kliknij ',
+                                        ),
+                                        TextSpan(
+                                          text: 'tutaj',
+                                          style: TextStyle(
+                                            color: context.appColors.brand,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: selectedCardPath == null
+                                ? null
+                                : () {
+                                    if (_normalizePhone(
+                                          phoneController.text,
+                                        ).length <
+                                        7) {
+                                      ScaffoldMessenger.of(
+                                        dialogContext,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Wpisz poprawny numer telefonu.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    Navigator.of(
+                                      dialogContext,
+                                    ).pop(_BusinessCardDialogAction.send);
+                                  },
+                            child: const Text('Wyślij'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+      if (!mounted || action == null) break;
+      if (action == _BusinessCardDialogAction.settings) {
+        await _pushSettingsSubpage(context, const _BusinessCardSettingsPage());
+        break;
+      }
+      if (action == _BusinessCardDialogAction.send) {
+        shouldSend = true;
+        pathToSend = selectedCardPath;
+        break;
+      }
+
+      XFile? image;
+      try {
+        image = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 100,
+        );
+      } catch (_) {
+        if (!mounted) break;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nie udało się otworzyć wyboru zdjęcia.'),
+          ),
+        );
+        continue;
+      }
+      if (!mounted) break;
+      if (image == null) continue;
+      if (!image.path.toLowerCase().endsWith('.png')) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Wybierz plik PNG.')));
+        continue;
+      }
+      try {
+        final length = await File(image.path).length();
+        if (!mounted) break;
+        if (length > 2 * 1024 * 1024) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Wizytówka nie może przekraczać 2 MB.'),
+            ),
+          );
+          continue;
+        }
+      } catch (_) {
+        if (!mounted) break;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nie udało się odczytać grafiki.')),
+        );
+        continue;
+      }
+      try {
+        selectedCardPath = await _uploadBusinessCard(image);
+        if (!mounted) break;
+        if (selectedCardPath == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Nie udało się zapisać wizytówki.')),
+          );
+          continue;
+        }
+      } on _BusinessCardUploadException catch (error) {
+        if (!mounted) break;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      } catch (_) {
+        if (!mounted) break;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nie udało się zapisać wizytówki.')),
+        );
+      }
+    }
+
+    final phone = phoneController.text;
+    phoneController.dispose();
+    if (shouldSend && mounted && pathToSend != null) {
+      await _sendBusinessCard(
+        context,
+        phone: phone,
+        businessCardPath: pathToSend,
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -513,14 +1101,15 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadCustomContactStatuses();
   }
 
-  void _openAccountPanel() {
-    Navigator.of(context).push(
-      PageRouteBuilder<void>(
+  Future<void> _openAccountPanel() async {
+    final returnToDashboard = await Navigator.of(context).push<bool>(
+      PageRouteBuilder<bool>(
+        settings: const RouteSettings(name: '/settings'),
         transitionDuration: const Duration(milliseconds: 260),
         reverseTransitionDuration: const Duration(milliseconds: 220),
         pageBuilder: (context, animation, secondaryAnimation) {
-          return const Scaffold(
-            backgroundColor: appBackground,
+          return Scaffold(
+            backgroundColor: context.appColors.background,
             body: AccountPage(),
           );
         },
@@ -540,1239 +1129,314 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
     );
+    if (returnToDashboard == true && mounted) {
+      setState(() => _currentIndex = 0);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       const DashboardPage(),
-      ContactsPage(refreshSignal: _contactsRefresh),
-      const MeetingsPage(),
+      ContactsPage(key: _contactsPageKey, refreshSignal: _contactsRefresh),
+      const GlobalSearchPage(),
       const FieldPage(),
-      const StatisticsPage(),
     ];
 
     return _BottomNavController(
-      jumpTo: (index) => setState(() => _currentIndex = index),
-      child: Scaffold(
-        appBar: AppBar(
-          centerTitle: false,
-          title: InkWell(
-            borderRadius: BorderRadius.circular(appRadius),
-            onTap: () => setState(() => _currentIndex = 0),
-            child: Image.asset(
-              'assets/images/app-sidebar-logo.png',
-              height: 34,
-            ),
-          ),
-          bottom: const PreferredSize(
-            preferredSize: Size.fromHeight(1),
-            child: Divider(height: 1, thickness: 1, color: appBorder),
-          ),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 2),
-              child: Center(child: _TopAccountName()),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: IconButton(
-                tooltip: 'Konto',
-                onPressed: _openAccountPanel,
-                icon: const _TopAccountAvatar(),
-              ),
-            ),
-          ],
-        ),
-        body: pages[_currentIndex],
-        floatingActionButton: null,
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-        bottomNavigationBar: _BottomNavBar(
-          currentIndex: _currentIndex,
-          onDestinationSelected: (index) =>
-              setState(() => _currentIndex = index),
-        ),
-      ),
-    );
-  }
-}
-
-class _SalesAgentOnboardingResult {
-  const _SalesAgentOnboardingResult({
-    required this.nickname,
-    required this.experience,
-    required this.workMode,
-    required this.contactWorkMode,
-    required this.serviceTiming,
-    required this.workSystem,
-    required this.goal,
-    required this.dailyScheduledGoal,
-    required this.dailyCompletedGoal,
-    required this.dailySignedGoal,
-    required this.skipped,
-  });
-
-  final String nickname;
-  final String experience;
-  final String workMode;
-  final String contactWorkMode;
-  final String serviceTiming;
-  final String workSystem;
-  final String goal;
-  final int dailyScheduledGoal;
-  final int dailyCompletedGoal;
-  final int dailySignedGoal;
-  final bool skipped;
-}
-
-class _SalesAgentOnboardingStep {
-  const _SalesAgentOnboardingStep({
-    required this.title,
-    required this.message,
-    required this.asset,
-    this.focusLabel,
-  });
-
-  final String title;
-  final String message;
-  final String asset;
-  final String? focusLabel;
-}
-
-class _SalesAgentOnboardingPage extends StatefulWidget {
-  const _SalesAgentOnboardingPage();
-
-  @override
-  State<_SalesAgentOnboardingPage> createState() =>
-      _SalesAgentOnboardingPageState();
-}
-
-class _SalesAgentOnboardingPageState extends State<_SalesAgentOnboardingPage> {
-  bool _saving = false;
-
-  Future<void> _finish(_SalesAgentOnboardingResult result) async {
-    if (_saving) return;
-    setState(() => _saving = true);
-
-    final user = _supabase.auth.currentUser;
-    if (user != null && !result.skipped) {
-      final preferences = await _sharedPreferences();
-      await _saveSalesAgentOnboardingResult(user, result);
-      await preferences.setString(
-        _contactWorkModePreferenceKey,
-        result.contactWorkMode,
-      );
-      _contactWorkModeRefreshNotifier.value++;
-      _displayNameOverrideNotifier.value = result.nickname.trim();
-      await preferences.setBool(_welcomeCompletedPreferenceKeyFor(user), true);
-      await preferences.setBool(
-        _onboardingSkippedPreferenceKeyFor(user),
-        false,
-      );
-      _authRefreshNotifier.value++;
-    }
-
-    if (!mounted) return;
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: appBackground,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: _OnboardingDashboardBackground()),
-          Positioned.fill(
-            child: _SalesAgentOnboardingOverlay(
-              onFinish: _finish,
-              onClose: _saving ? null : () => Navigator.of(context).pop(),
-            ),
-          ),
-          if (_saving)
-            Positioned.fill(
-              child: Container(
-                color: Colors.black.withValues(alpha: 0.18),
-                alignment: Alignment.center,
-                child: const CircularProgressIndicator(),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SalesAgentOnboardingOverlay extends StatefulWidget {
-  const _SalesAgentOnboardingOverlay({
-    required this.onFinish,
-    required this.onClose,
-  });
-
-  final ValueChanged<_SalesAgentOnboardingResult> onFinish;
-  final VoidCallback? onClose;
-
-  @override
-  State<_SalesAgentOnboardingOverlay> createState() =>
-      _SalesAgentOnboardingOverlayState();
-}
-
-class _SalesAgentOnboardingOverlayState
-    extends State<_SalesAgentOnboardingOverlay> {
-  final _nicknameController = TextEditingController();
-  final _dailyScheduledGoalController = TextEditingController();
-  final _dailyCompletedGoalController = TextEditingController();
-  final _dailySignedGoalController = TextEditingController();
-  int _step = 0;
-  String? _experience;
-  String? _workMode;
-  String? _contactWorkMode;
-  String? _serviceTiming;
-  final Map<int, _CalendarDayKind> _weekWorkPlan = {
-    for (var weekday = DateTime.monday; weekday <= DateTime.sunday; weekday++)
-      weekday: _CalendarDayKind.off,
-  };
-  final Set<String> _goals = {};
-  bool _showNicknameError = false;
-
-  static const _introAsset = 'assets/images/onboarding/rozmawiajacy_z_toba.png';
-  static const _firstAsset = 'assets/images/onboarding/pokazujacy_palcem.png';
-
-  static const _tourSteps = [
-    _SalesAgentOnboardingStep(
-      title: 'Dashboard',
-      message:
-          'Tutaj masz ogólny widok wszystkiego: dzień pracy, statystyki, ostatnie kontakty i spotkania. Ustawisz to pod siebie tak, żeby w terenie widzieć najważniejsze rzeczy.',
-      asset: 'assets/images/onboarding/pokazujacy_palcem.png',
-      focusLabel: 'Główny panel',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Dodawanie kontaktu',
-      message:
-          'Kontakt dodajesz szybko, bez myślenia o całym systemie. Najpierw zapisujesz dane, a potem aplikacja pomaga Ci je poukładać.',
-      asset: 'assets/images/onboarding/patrzacy_w_telefon.png',
-      focusLabel: 'Dodaj kontakt',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Kontakty',
-      message:
-          'W tej sekcji trzymasz leady, które są jeszcze przed spotkaniem. Możesz je porządkować, oznaczać gwiazdkami i przesuwać dalej.',
-      asset: 'assets/images/onboarding/majacy_idee.png',
-      focusLabel: 'Lista kontaktów',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Umówione spotkania',
-      message:
-          'Tutaj trafiają spotkania przypisane do konkretnych dni. Pasek u góry pomaga przełączać dni sprzedażowe i zaległe tematy.',
-      asset: 'assets/images/onboarding/myslacy.png',
-      focusLabel: 'Wybór dnia',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Status spotkania',
-      message:
-          'Po spotkaniu wybierasz wynik: spisana umowa, niesprzedane, przełożone albo nieodbyte. Aplikacja przenosi kontakt tam, gdzie trzeba.',
-      asset: 'assets/images/onboarding/cwaniaczek.png',
-      focusLabel: 'Akcje spotkania',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Teren',
-      message:
-          'Tutaj widzisz mapę terenu. Na start możesz przybliżyć okolicę i pracować na mapie, a kolejne oznaczenia dodamy później.',
-      asset: 'assets/images/onboarding/kciuk_do_gory.png',
-      focusLabel: 'Mapa terenu',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Ustawienia i archiwum',
-      message:
-          'W ustawieniach znajdziesz typy kontaktów, archiwum, historię i podstawowe opcje konta.',
-      asset: 'assets/images/onboarding/usmiechniety.png',
-      focusLabel: 'Ustawienia',
-    ),
-    _SalesAgentOnboardingStep(
-      title: 'Gotowe',
-      message: 'Świetnie. Kolejne kroki będą już prostsze.',
-      asset: 'assets/images/onboarding/cieszacy_sie.png',
-    ),
-  ];
-
-  int get _introSteps => _contactWorkMode == 'Praca na kontaktach' ? 8 : 7;
-  int get _totalSteps => _introSteps + _tourSteps.length;
-
-  @override
-  void dispose() {
-    _nicknameController.dispose();
-    _dailyScheduledGoalController.dispose();
-    _dailyCompletedGoalController.dispose();
-    _dailySignedGoalController.dispose();
-    super.dispose();
-  }
-
-  int _goalValue(TextEditingController controller) {
-    return int.tryParse(controller.text.trim()) ?? 0;
-  }
-
-  void _previous() {
-    if (_step == 0) return;
-    setState(() => _step--);
-  }
-
-  Future<void> _next() async {
-    if (_step == 0 && _nicknameController.text.trim().isEmpty) {
-      setState(() => _showNicknameError = true);
-      return;
-    }
-    if (_step < _totalSteps - 1) {
-      setState(() {
-        _showNicknameError = false;
-        _step++;
-      });
-      return;
-    }
-    await _saveOnboardingWeekPlan();
-    widget.onFinish(
-      _SalesAgentOnboardingResult(
-        nickname: _nicknameController.text.trim(),
-        experience: _experience ?? '',
-        workMode: _workMode ?? '',
-        contactWorkMode: _contactWorkMode ?? '',
-        serviceTiming: _contactWorkMode == 'Praca na kontaktach'
-            ? _serviceTiming ?? ''
-            : '',
-        workSystem: _workSystemFromWeekPlan(),
-        goal: _goals.join(', '),
-        dailyScheduledGoal: _goalValue(_dailyScheduledGoalController),
-        dailyCompletedGoal: _goalValue(_dailyCompletedGoalController),
-        dailySignedGoal: _goalValue(_dailySignedGoalController),
-        skipped: false,
-      ),
-    );
-  }
-
-  Future<void> _saveOnboardingWeekPlan() async {
-    final now = DateTime.now();
-    final weekStart = DateTime(
-      now.year,
-      now.month,
-      now.day,
-    ).subtract(Duration(days: now.weekday - DateTime.monday));
-    final preferences = await _sharedPreferences();
-    final monthData = <String, Map<String, String>>{};
-
-    for (var offset = 0; offset < 7; offset++) {
-      final date = weekStart.add(Duration(days: offset));
-      final month = DateTime(date.year, date.month);
-      final key = _calendarLayoutPreferenceKeyFor(month);
-      final raw = preferences.getString(key);
-      final data = monthData.putIfAbsent(key, () {
-        if (raw == null || raw.isEmpty) return <String, String>{};
-        try {
-          return Map<String, dynamic>.from(
-            jsonDecode(raw),
-          ).map((key, value) => MapEntry(key, value.toString()));
-        } catch (_) {
-          return <String, String>{};
-        }
-      });
-      data[date.day.toString()] =
-          (_weekWorkPlan[date.weekday] ?? _CalendarDayKind.off).name;
-    }
-
-    for (final entry in monthData.entries) {
-      await preferences.setString(entry.key, jsonEncode(entry.value));
-    }
-
-    final months = <DateTime>{
-      for (var offset = 0; offset < 7; offset++)
-        DateTime(
-          weekStart.add(Duration(days: offset)).year,
-          weekStart.add(Duration(days: offset)).month,
-        ),
-    };
-    final hasWorkingDay = _weekWorkPlan.values.any(
-      (kind) =>
-          kind == _CalendarDayKind.lead ||
-          kind == _CalendarDayKind.sales ||
-          kind == _CalendarDayKind.mixed,
-    );
-    for (final month in months) {
-      if (hasWorkingDay) {
-        await _setCalendarMonthConfigured(month);
-      } else {
-        await _setCalendarMonthUnconfigured(month);
-      }
-    }
-    _calendarLayoutRefreshNotifier.value++;
-  }
-
-  String _workSystemFromWeekPlan() {
-    final hasLead = _weekWorkPlan.values.contains(_CalendarDayKind.lead);
-    final hasSales = _weekWorkPlan.values.contains(_CalendarDayKind.sales);
-    final hasMixed = _weekWorkPlan.values.contains(_CalendarDayKind.mixed);
-    if (hasMixed) return 'Mieszany';
-    if (hasLead && hasSales) return 'Cyklami';
-    if (hasLead) return 'Umawianie spotkań';
-    if (hasSales) return 'Odbywanie spotkań';
-    return '';
-  }
-
-  void _toggleWeekDay(DateTime date) {
-    setState(() {
-      final current = _weekWorkPlan[date.weekday] ?? _CalendarDayKind.off;
-      _weekWorkPlan[date.weekday] = switch (current) {
-        _CalendarDayKind.empty => _CalendarDayKind.off,
-        _CalendarDayKind.off => _CalendarDayKind.lead,
-        _CalendarDayKind.lead => _CalendarDayKind.sales,
-        _CalendarDayKind.sales => _CalendarDayKind.mixed,
-        _CalendarDayKind.mixed => _CalendarDayKind.off,
-      };
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isIntroStep = _step < _introSteps;
-    final isDashboardStep = _step == _introSteps;
-    final stepAsset = _assetForStep();
-    return Material(
-      color: Colors.transparent,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Container(
-              color: Colors.black.withValues(alpha: isIntroStep ? 0.78 : 0.34),
-            ),
-          ),
-          if (!isDashboardStep)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: IgnorePointer(
-                child: Image.asset(
-                  stepAsset,
-                  width: MediaQuery.sizeOf(context).width * 0.42,
-                  fit: BoxFit.contain,
-                ),
-              ),
-            ),
-          Positioned.fill(
-            child: SafeArea(
-              child: isDashboardStep
-                  ? Align(
-                      alignment: Alignment.topCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 58, 18, 0),
-                        child: _OnboardingSpeechBubble(
-                          canGoBack: _step > 0,
-                          onPrevious: _previous,
-                          onNext: _next,
-                          footerLeading: _footerLeadingForStep(),
-                          showTail: false,
-                          child: _contentForStep(),
-                        ),
-                      ),
-                    )
-                  : Transform.translate(
-                      offset: Offset(0, isIntroStep ? -54 : -100),
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: _OnboardingSpeechBubble(
-                            canGoBack: _step > 0,
-                            onPrevious: _previous,
-                            onNext: _next,
-                            footerLeading: _footerLeadingForStep(),
-                            tailPointsToCenter: true,
-                            child: _contentForStep(),
-                          ),
-                        ),
-                      ),
+      jumpTo: _selectDestination,
+      child: PopScope<Object?>(
+        canPop: !_quickActionsVisible && !_returnToQuickActionsFromRoutes,
+        onPopInvokedWithResult: (didPop, _) => _handleSystemBack(didPop),
+        child: Scaffold(
+          extendBody: true,
+          appBar: AppBar(
+            actionsPadding: EdgeInsets.zero,
+            actions: [
+              if (!_quickActionsVisible && _currentIndex == 1)
+                ...[
+                  IconButton(
+                    tooltip:
+                        (_contactsPageKey.currentState?._showCards ?? false)
+                        ? 'Widok arkusza'
+                        : 'Widok kart kontaktów',
+                    icon: Icon(
+                      (_contactsPageKey.currentState?._showCards ?? false)
+                          ? Icons.table_chart_outlined
+                          : Icons.view_agenda_outlined,
+                      size: appIconSize,
+                      color: context.appColors.textSecondary,
                     ),
-            ),
-          ),
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 8,
-            right: 10,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${_step + 1}/$_totalSteps',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                    onPressed: () {
+                      _contactsPageKey.currentState?._toggleView();
+                      setState(() {});
+                    },
                   ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Sortuj',
+                    icon: Icon(
+                      Icons.swap_vert,
+                      size: appIconSize,
+                      color: context.appColors.textSecondary,
+                    ),
+                    constraints: const BoxConstraints(minWidth: 180),
+                    onSelected: (value) => _contactsPageKey.currentState
+                        ?._setContactSortMode(value),
+                    itemBuilder: (context) => [
+                      for (final entry in {
+                        'latest': 'Najnowsze',
+                        'quality': 'Jakość',
+                        'important': 'Ulubione',
+                      }.entries)
+                        CheckedPopupMenuItem(
+                          value: entry.key,
+                          checked:
+                              _contactsPageKey.currentState?._contactSortMode ==
+                              entry.key,
+                          child: Text(entry.value),
+                        ),
+                      for (final type in _statusesForStage('contact_type'))
+                        CheckedPopupMenuItem(
+                          value: 'type:${type.value}',
+                          checked:
+                              _contactsPageKey.currentState?._contactSortMode ==
+                              'type:${type.value}',
+                          child: Text(type.label),
+                        ),
+                    ],
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Filtruj',
+                    icon: Icon(
+                      Icons.filter_alt_outlined,
+                      size: appIconSize,
+                      color:
+                          (_contactsPageKey.currentState?._categoryFilter ?? '')
+                                  .isEmpty &&
+                              !(_contactsPageKey.currentState?._importantOnly ??
+                                  false)
+                          ? context.appColors.textSecondary
+                          : context.appColors.brand,
+                    ),
+                    onSelected: (value) {
+                      if (value == 'important_only') {
+                        _contactsPageKey.currentState?._toggleImportantFilter();
+                      } else {
+                        _contactsPageKey.currentState?._setCategoryFilter(
+                          value,
+                        );
+                      }
+                      setState(() {});
+                    },
+                    itemBuilder: (context) {
+                      final contactsState = _contactsPageKey.currentState;
+                      final filters = <String, String>{
+                        '': 'Wszystkie',
+                        for (final category in _contactProductCategories)
+                          category.value: category.label,
+                        if (contactsState?._hasUncategorizedContacts ?? false)
+                          'none': 'Bez kategorii',
+                      };
+                      return [
+                        CheckedPopupMenuItem(
+                          value: 'important_only',
+                          checked: contactsState?._importantOnly ?? false,
+                          child: const Text('Tylko ważne'),
+                        ),
+                        const PopupMenuDivider(),
+                        for (final entry in filters.entries)
+                          CheckedPopupMenuItem(
+                            value: entry.key,
+                            checked:
+                                (contactsState?._categoryFilter ?? '') ==
+                                entry.key,
+                            child: Text(entry.value),
+                          ),
+                      ];
+                    },
+                  ),
+                  IconButton(
+                    tooltip:
+                        (_contactsPageKey.currentState?._showMeetingsView ??
+                            false)
+                        ? 'Kontakty'
+                        : 'Umówione spotkania',
+                    icon: Icon(
+                      Icons.event_available_outlined,
+                      size: appIconSize,
+                      color:
+                          (_contactsPageKey.currentState?._showMeetingsView ??
+                              false)
+                          ? context.appColors.brand
+                          : context.appColors.textSecondary,
+                    ),
+                    onPressed: () {
+                      _contactsPageKey.currentState?._toggleMeetingsView();
+                      setState(() {});
+                    },
+                  ),
+                ].reversed,
+              IconButton(
+                tooltip: 'Ustawienia',
+                icon: Icon(
+                  Icons.menu,
+                  size: appIconSize,
+                  color: context.appColors.textSecondary,
                 ),
-                const SizedBox(width: 8),
-                _OnboardingCloseButton(onTap: widget.onClose),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _assetForStep() {
-    if (_step == 0) return _firstAsset;
-    if (_step < _introSteps) return _introAsset;
-    return _tourSteps[_step - _introSteps].asset;
-  }
-
-  Widget _contentForStep() {
-    return switch (_step) {
-      0 => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _OnboardingTextStep(
-            title: 'Hej, jestem Twoim Agentem Sprzedaży D2D!',
-            message:
-                'Dobrze, że tutaj jesteś. Przeprowadzę Ciebie przez cały proces, jak aplikacja ma Ci pomóc w codziennej pracy. Jak mam się do Ciebie zwracać?',
-          ),
-          if (_showNicknameError) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Wpisz ksywkę.',
-              style: TextStyle(
-                color: appDanger,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ],
-      ),
-      1 => _OnboardingChoiceStep(
-        title: 'Ile już tutaj pracujesz?',
-        selected: _experience,
-        onSelected: (value) {
-          setState(() => _experience = value);
-          _next();
-        },
-        options: const [
-          ('Zaczynam', '0-2 miesiące'),
-          ('Już co nieco wiem', '2-6 miesięcy'),
-          ('Ogarniam to', '6 miesięcy - 2 lata'),
-          ('Stary wyjadacz', '2 lata i więcej'),
-        ],
-      ),
-      2 => _OnboardingDailyGoalStep(
-        scheduledController: _dailyScheduledGoalController,
-        completedController: _dailyCompletedGoalController,
-        signedController: _dailySignedGoalController,
-      ),
-      3 => _OnboardingChoiceStep(
-        title: 'Pracujesz solo czy z kimś?',
-        selected: _workMode,
-        onSelected: (value) {
-          setState(() => _workMode = value);
-          _next();
-        },
-        options: const [
-          ('Solo', 'Pracuję na swój wynik'),
-          ('Z kimś', 'Pracuję razem z drugą osobą lub zespołem'),
-        ],
-      ),
-      4 => _OnboardingChoiceStep(
-        title: 'Jaki rodzaj pracy robisz?',
-        selected: _contactWorkMode,
-        onSelected: (value) {
-          setState(() {
-            _contactWorkMode = value;
-            if (value != 'Praca na kontaktach') _serviceTiming = null;
-          });
-          _next();
-        },
-        options: const [
-          ('Praca w terenie', 'Jeżdżę po miejscowościach i dodaję punkty'),
-          ('Praca na kontaktach', 'Obrabiam gotową bazę telefonicznie'),
-        ],
-      ),
-      5 when _contactWorkMode == 'Praca na kontaktach' => _OnboardingChoiceStep(
-        title: 'Jak odbywają się serwisy?',
-        selected: _serviceTiming,
-        onSelected: (value) {
-          setState(() => _serviceTiming = value);
-          _next();
-        },
-        options: const [
-          ('Ten sam dzień', 'Serwis umawiany jest na dzień kontaktu'),
-          ('Wcześniej', 'Serwis jest umawiany z wyprzedzeniem'),
-        ],
-      ),
-      5 || 6 => _OnboardingWeekPlanStep(
-        dayKinds: _weekWorkPlan,
-        onDayTap: _toggleWeekDay,
-      ),
-      6 || 7 => _OnboardingMultiChoiceStep(
-        title: 'Co Cię tutaj przyprowadziło?',
-        selected: _goals,
-        onSelected: (value) {
-          setState(() {
-            if (_goals.contains(value)) {
-              _goals.remove(value);
-            } else {
-              _goals.add(value);
-            }
-          });
-        },
-        options: const [
-          ('Skuteczność', 'Chcę zwiększyć sprzedaż'),
-          ('Organizacja czasu', 'Chcę lepiej ogarniać cykle pracy'),
-          ('Zrozumienie pracy', 'Chcę lepiej widzieć logikę procesu'),
-          ('Arkusz aktywności', 'Chcę mieć porządek w działaniach'),
-          ('Mniejsze spady', 'Chcę zabezpieczać sprzedaż'),
-        ],
-      ),
-      _ => _OnboardingTextStep(
-        title: _tourSteps[_step - _introSteps].title,
-        message: _tourSteps[_step - _introSteps].message,
-      ),
-    };
-  }
-
-  Widget? _footerLeadingForStep() {
-    if (_step != 0) return null;
-    return TextField(
-      controller: _nicknameController,
-      autofocus: true,
-      textInputAction: TextInputAction.done,
-      onChanged: (_) {
-        if (_showNicknameError) setState(() => _showNicknameError = false);
-      },
-      onSubmitted: (_) => _next(),
-      decoration: const InputDecoration(
-        hintText: 'Wpisz ksywkę',
-        isDense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      ),
-    );
-  }
-}
-
-class _OnboardingDashboardBackground extends StatelessWidget {
-  const _OnboardingDashboardBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Column(
-        children: [
-          SafeArea(
-            bottom: false,
-            child: Container(
-              height: 56,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: const BoxDecoration(
-                color: appBackground,
-                border: Border(bottom: BorderSide(color: appBorder)),
-              ),
-              child: Row(
-                children: [
-                  Image.asset('assets/images/app-sidebar-logo.png', height: 34),
-                  const Spacer(),
-                  const _TopAccountName(),
-                  const SizedBox(width: 8),
-                  const _TopAccountAvatar(),
-                ],
-              ),
-            ),
-          ),
-          const Expanded(child: DashboardPage()),
-          _BottomNavBar(currentIndex: 0, onDestinationSelected: (_) {}),
-        ],
-      ),
-    );
-  }
-}
-
-class _OnboardingSpeechBubble extends StatelessWidget {
-  const _OnboardingSpeechBubble({
-    required this.canGoBack,
-    required this.onPrevious,
-    required this.onNext,
-    required this.child,
-    this.footerLeading,
-    this.tailPointsToCenter = false,
-    this.showTail = true,
-  });
-
-  final bool canGoBack;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
-  final Widget child;
-  final Widget? footerLeading;
-  final bool tailPointsToCenter;
-  final bool showTail;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          constraints: const BoxConstraints(maxWidth: 430),
-          padding: const EdgeInsets.fromLTRB(16, 18, 14, 12),
-          decoration: appPixelPanelDecoration(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              child,
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (footerLeading != null) ...[
-                    Expanded(child: footerLeading!),
-                    const SizedBox(width: 8),
-                  ],
-                  _OnboardingPixelArrowButton(
-                    icon: Icons.chevron_left,
-                    enabled: canGoBack,
-                    onTap: onPrevious,
-                  ),
-                  const SizedBox(width: 6),
-                  _OnboardingPixelArrowButton(
-                    icon: Icons.chevron_right,
-                    enabled: true,
-                    onTap: onNext,
-                  ),
-                ],
+                onPressed: _openAccountPanel,
               ),
             ],
-          ),
-        ),
-        if (showTail && tailPointsToCenter)
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: -24,
-            child: Center(child: _OnboardingSpeechTail(centered: true)),
-          )
-        else if (showTail)
-          const Positioned(
-            right: 18,
-            bottom: -48,
-            child: _OnboardingSpeechTail(),
-          ),
-      ],
-    );
-  }
-}
-
-class _OnboardingPixelArrowButton extends StatelessWidget {
-  const _OnboardingPixelArrowButton({
-    required this.icon,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1 : 0.38,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? onTap : null,
-        child: SizedBox(
-          width: 38,
-          height: 34,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Transform.translate(
-                offset: const Offset(2, 2),
-                child: Icon(
-                  icon,
-                  size: 32,
-                  color: appTextPrimary.withValues(alpha: 0.18),
-                ),
+            centerTitle: false,
+            title: InkWell(
+              borderRadius: BorderRadius.circular(appRadius),
+              onTap: () => _selectDestination(0),
+              child: _DoorkaLogo(
+                height: kToolbarHeight * 0.7,
+                width: kToolbarHeight * 0.7,
+                semanticsLabel: 'Doorka',
               ),
-              Icon(icon, size: 32, color: appTextPrimary),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OnboardingCloseButton extends StatelessWidget {
-  const _OnboardingCloseButton({required this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: const SizedBox(
-        width: 38,
-        height: 38,
-        child: Icon(Icons.close, color: Colors.white, size: 28),
-      ),
-    );
-  }
-}
-
-class _OnboardingSpeechTail extends StatelessWidget {
-  const _OnboardingSpeechTail({this.centered = false});
-
-  final bool centered;
-
-  @override
-  Widget build(BuildContext context) {
-    if (centered) {
-      return CustomPaint(
-        size: const Size(48, 24),
-        painter: _OnboardingCenteredSpeechTailPainter(),
-      );
-    }
-
-    Widget bubble(double size) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: appSurface,
-          shape: BoxShape.circle,
-          border: Border.all(color: appBorderStrong, width: 1),
-          boxShadow: const [
-            BoxShadow(
-              color: appPressedShadow,
-              offset: Offset(2, 2),
-              blurRadius: 0,
             ),
-          ],
-        ),
-      );
-    }
-
-    return SizedBox(
-      width: 82,
-      height: 58,
-      child: Stack(
-        children: [
-          Positioned(left: 0, top: 0, child: bubble(18)),
-          Positioned(left: 28, top: 18, child: bubble(13)),
-          Positioned(left: 56, top: 34, child: bubble(9)),
-        ],
-      ),
-    );
-  }
-}
-
-class _OnboardingCenteredSpeechTailPainter extends CustomPainter {
-  const _OnboardingCenteredSpeechTailPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fill = Paint()
-      ..color = appSurface
-      ..style = PaintingStyle.fill;
-    final border = Paint()
-      ..color = appBorderStrong
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width / 2, size.height)
-      ..close();
-
-    canvas.drawPath(path, fill);
-    canvas.drawPath(path, border);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _OnboardingTextStep extends StatelessWidget {
-  const _OnboardingTextStep({required this.title, required this.message});
-
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: appTextPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              height: 1.12,
+            bottom: PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(
+                height: 1,
+                thickness: 1,
+                color: context.appColors.border,
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          message,
-          style: const TextStyle(
-            color: appTextSecondary,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            height: 1.35,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OnboardingDailyGoalStep extends StatelessWidget {
-  const _OnboardingDailyGoalStep({
-    required this.scheduledController,
-    required this.completedController,
-    required this.signedController,
-  });
-
-  final TextEditingController scheduledController;
-  final TextEditingController completedController;
-  final TextEditingController signedController;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'Jaki jest Twój dzienny cel?',
-          style: TextStyle(
-            color: appTextPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Wpisz liczby, do których chcesz dążyć w zwykły dzień pracy.',
-          style: TextStyle(
-            color: appTextSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            height: 1.3,
-          ),
-        ),
-        const SizedBox(height: 12),
-        _OnboardingGoalInputRow(
-          label: 'Umówione spotkania',
-          controller: scheduledController,
-        ),
-        const SizedBox(height: 8),
-        _OnboardingGoalInputRow(
-          label: 'Odbyte spotkania',
-          controller: completedController,
-        ),
-        const SizedBox(height: 8),
-        _OnboardingGoalInputRow(
-          label: 'Spisane umowy',
-          controller: signedController,
-        ),
-      ],
-    );
-  }
-}
-
-class _OnboardingWeekPlanStep extends StatelessWidget {
-  const _OnboardingWeekPlanStep({
-    required this.dayKinds,
-    required this.onDayTap,
-  });
-
-  final Map<int, _CalendarDayKind> dayKinds;
-  final ValueChanged<DateTime> onDayTap;
-
-  List<DateTime> get _currentWeekDates {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final monday = today.subtract(Duration(days: today.weekday - 1));
-    return [
-      for (var index = 0; index < 7; index++) monday.add(Duration(days: index)),
-    ];
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dates = _currentWeekDates;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'Jak pracujesz w tym tygodniu?',
-          style: TextStyle(
-            color: appTextPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Kliknij dni i ustaw, kiedy umawiasz spotkania, kiedy je odbywasz, a kiedy robisz jedno i drugie.',
-          style: TextStyle(
-            color: appTextSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            height: 1.25,
-          ),
-        ),
-        const SizedBox(height: 12),
-        const _CalendarLegend(),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            for (final label in const [
-              'Pn',
-              'Wt',
-              'Śr',
-              'Cz',
-              'Pt',
-              'Sb',
-              'Nd',
-            ])
-              Expanded(child: _CalendarWeekdayLabel(label)),
-          ],
-        ),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            for (var index = 0; index < dates.length; index++) ...[
-              Expanded(
-                child: _GoalCalendarDay(
-                  day: dates[index].day,
-                  kind: dayKinds[dates[index].weekday] ?? _CalendarDayKind.off,
-                  contactGoal: null,
-                  scheduledGoal: null,
-                  completedGoal: null,
-                  signedGoal: null,
-                  selected: false,
-                  anyDaySelected: false,
-                  today: _isToday(dates[index]),
-                  editing: true,
-                  historical: false,
-                  editable: true,
-                  onTap: () => onDayTap(dates[index]),
+          body: _quickActionsVisible
+              ? _QuickActionPage(
+                  onAddContact: () => _quickAction(QuickAction.contact),
+                  onSendBusinessCard: _sendBusinessCardFromQuickActions,
+                  onRoutes: _openRoutesFromQuickActions,
+                  onAgreements: () =>
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Sekcja umów będzie dostępna później.'),
+                        ),
+                      ),
+                )
+              : _currentIndex == 3
+              ? pages[_currentIndex]
+              : MediaQuery.removePadding(
+                  context: context,
+                  removeBottom: true,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [pages[_currentIndex]],
+                  ),
                 ),
-              ),
-              if (index + 1 < dates.length) const SizedBox(width: 5),
-            ],
-          ],
+          floatingActionButton: null,
+          floatingActionButtonLocation:
+              FloatingActionButtonLocation.centerDocked,
+          bottomNavigationBar: BottomNavBar(
+            currentIndex: _quickActionsVisible ? -1 : _currentIndex,
+            onAddContact: _openQuickActions,
+            onDestinationSelected: _selectDestination,
+          ),
         ),
-      ],
+      ),
     );
-  }
-
-  bool _isToday(DateTime date) {
-    final now = DateTime.now();
-    return now.year == date.year &&
-        now.month == date.month &&
-        now.day == date.day;
   }
 }
 
-class _OnboardingGoalInputRow extends StatelessWidget {
-  const _OnboardingGoalInputRow({
+class _QuickActionPage extends StatelessWidget {
+  const _QuickActionPage({
+    required this.onAddContact,
+    required this.onSendBusinessCard,
+    required this.onRoutes,
+    required this.onAgreements,
+  });
+
+  final VoidCallback onAddContact;
+  final VoidCallback onSendBusinessCard;
+  final VoidCallback onRoutes;
+  final VoidCallback onAgreements;
+
+  @override
+  Widget build(BuildContext context) => GridView(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
+    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      mainAxisExtent: 176,
+    ),
+    children: [
+      _QuickActionTile(
+        label: 'Dodaj kontakt',
+        icon: Icons.person_add,
+        color: appWarning,
+        onTap: onAddContact,
+      ),
+      _QuickActionTile(
+        label: 'Sprawdź trasy',
+        icon: Icons.near_me,
+        color: const Color(0xFF4DB6AC),
+        onTap: onRoutes,
+      ),
+      _QuickActionTile(
+        label: 'Sprawdź realizacje',
+        icon: Icons.description,
+        color: const Color(0xFF7A263A),
+        onTap: onAgreements,
+      ),
+      _QuickActionTile(
+        label: 'Wyślij wizytówkę',
+        icon: Icons.contact_page_outlined,
+        color: context.appColors.brand,
+        onTap: onSendBusinessCard,
+      ),
+    ],
+  );
+}
+
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({
     required this.label,
-    required this.controller,
+    required this.icon,
+    required this.color,
+    required this.onTap,
   });
 
   final String label;
-  final TextEditingController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: appTextPrimary,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 64,
-          child: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            textInputAction: TextInputAction.next,
-            textAlign: TextAlign.center,
-            decoration: const InputDecoration(
-              hintText: '0',
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OnboardingChoiceStep extends StatelessWidget {
-  const _OnboardingChoiceStep({
-    required this.title,
-    required this.options,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String title;
-  final List<(String, String)> options;
-  final String? selected;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: appTextPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final option in options) ...[
-          _OnboardingChoiceTile(
-            title: option.$1,
-            subtitle: option.$2,
-            selected: selected == option.$1,
-            onTap: () => onSelected(option.$1),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
-}
-
-class _OnboardingMultiChoiceStep extends StatelessWidget {
-  const _OnboardingMultiChoiceStep({
-    required this.title,
-    required this.options,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String title;
-  final List<(String, String)> options;
-  final Set<String> selected;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: appTextPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final option in options) ...[
-          _OnboardingChoiceTile(
-            title: option.$1,
-            subtitle: option.$2,
-            selected: selected.contains(option.$1),
-            onTap: () => onSelected(option.$1),
-          ),
-          const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
-}
-
-class _OnboardingChoiceTile extends StatelessWidget {
-  const _OnboardingChoiceTile({
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool selected;
+  final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(6),
+      side: BorderSide(color: color, width: 1),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? appBrandSoft : appSurfaceSoft,
-          borderRadius: BorderRadius.circular(appRadius),
-          border: Border.all(color: selected ? appBrand : appBorderStrong),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: appTextPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: appTextSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(icon, size: 48, color: color),
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 16,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected ? appBrand : appTextSecondary,
-              size: 18,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

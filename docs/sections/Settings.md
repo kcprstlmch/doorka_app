@@ -35,6 +35,9 @@ Powiadomienia nie są kategorią ustawień i nie mają osobnej ikony w topbarze.
 Niedomknięte sprawy są porządkowane w Historii.
 
 ## 1. Konto
+Po zalogowaniu użytkownik przechodzi bezpośrednio do dashboardu, bez dodatkowego kreatora.
+W Ustawieniach nie ma opcji uruchamiania wprowadzenia do aplikacji.
+
 Sekcja Konto zawiera:
 - Imię i nazwisko
 - Adres e-mail
@@ -81,7 +84,8 @@ Kolejność typów jest ustawiana ręcznie przez agenta przez drag and drop.
 Typ położony najwyżej w ustawieniach jest pokazywany najwyżej na listach wyboru.
 
 Statusy kontaktów nie są ustawieniem użytkownika.
-Aplikacja ma tylko trzy ukryte etapy systemowe: `Kontakt`, `Umówione`, `W realizacji`.
+Aplikacja rozróżnia ukryte etapy `Kontakt` i `Umówione`; podpisana umowa jest
+wynikiem spotkania zapisanym na kontakcie, a nie osobnym etapem.
 Te etapy decydują, gdzie rekord jest w aplikacji, ale nie są widoczne jako edytowalne statusy.
 
 Typy kontaktów są używane tylko w sekcji Kontakty.

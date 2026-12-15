@@ -12,11 +12,8 @@ Agent nie wpisuje statystyk ręcznie.
 Statystyki mają być wyliczane automatycznie z danych źródłowych.
 
 ## Źródła danych
-Statystyki korzystają z danych z:
-- Kontaktów
-- W realizacji
-- Umówionych spotkań
-- dziennika zdarzeń kontaktu
+Statystyki korzystają z kontaktów, umówionych spotkań i dziennika zdarzeń
+kontaktu.
 
 Głównym źródłem danych jest Supabase.
 W Supabase trzymane są dane klientów, kontaktów, statusów i statystyk przypisanych do poszczególnych agentów.
@@ -26,8 +23,6 @@ Najważniejsze statystyki na start:
 - umówione spotkania
 - odbyte spotkania
 - spisane umowy
-- sprawy dodane do W realizacji
-- spady
 
 Klasyczna statystyka sprzedaży bezpośredniej w OZE to 9/4/1:
 - 9 umówionych spotkań
@@ -78,7 +73,9 @@ Kalendarz ma więc działać jak prosty kalkulator celu, a nie jak ręczna tabel
 
 ## Plan a wykonanie
 Kalendarz celu pokazuje plan.
-Statystyki wykonania są nadal liczone automatycznie z danych źródłowych, czyli z kontaktów, umówionych spotkań i spraw w realizacji.
+Statystyki wykonania są liczone automatycznie z kontaktów, umówionych spotkań
+i dziennika zdarzeń. Podpisana umowa jest zapisywana jako wynik kontaktu i
+liczona raz; nie tworzy osobnej sprawy.
 
 ## Nienadpisywanie statystyk
 Statystyki sa traktowane jako zapis faktow z danego dnia i okresu.
@@ -113,16 +110,8 @@ Przykład:
 - różnica: -17.
 
 ## Spisana umowa
-Spisana umowa liczy się w statystykach dopiero po dodaniu sprawy do W realizacji.
-Spisana umowa nie jest statusem kontaktu.
-Jest statusem realizacji po dodaniu do W realizacji.
-
-## Spad
-Spad liczymy jako konwersję:
-`(spisana umowa -> W realizacji) / status Spad`
-
-Wynik pokazujemy procentowo.
-Spad oznacza klienta, który po podpisaniu umowy i dodaniu do W realizacji rezygnuje.
+Przycisk `Spisana umowa` zapisuje wynik na kontakcie i dodaje jedno zdarzenie
+do statystyk. Nie tworzy osobnej sprawy ani kolejnego etapu.
 
 ## Zakresy danych
 Nad kafelkami statystyk znajduje się filtr zakresu danych:
@@ -143,7 +132,6 @@ Na obecnym etapie kafelki pokazują:
 - umówione spotkania
 - odbyte spotkania
 - spisane umowy
-- W realizacji
 
 ## Porównania okresów
 Statystyki powinny umożliwiać porównanie aktualnego okresu z poprzednim.
