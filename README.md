@@ -53,3 +53,7 @@ Statystyki są liczone automatycznie zgodnie z działaniami agenta. Każdy nowy 
 Kod aplikacji znajduje się w tym repozytorium. Dane aplikacji są przechowywane w Supabase. Kontakty, statystyki i historia są przypisane bezpośrednio do agenta. Dostęp innych agentów do tych danych jest zablokowany przez RLS.
 
 Szczegółowe decyzje projektowe znajdują się w folderze `docs`.
+
+## Mapy i Simple Routing
+
+Mapy terenu i planera wyświetla flutter_map z kafelkami OpenStreetMap. Przejazdy oblicza Simple Routing (OSRM na danych OpenStreetMap) przez funkcję Supabase plan-route. Google Maps i Apple Maps służą do zewnętrznej nawigacji. [Konfiguracja map i działanie planera](docs/sections/RoutePlan.md).
