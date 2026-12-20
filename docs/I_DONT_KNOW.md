@@ -13,7 +13,7 @@ Nie wiadomo jeszcze, czy pozniej dodamy dodatkowy kontekst dnia ponad statystyka
 
 ## Szybka notatka
 Nie wiadomo jeszcze, czym dokładnie będzie Szybka notatka.
-Wstępnie może to być informacja, którą później można przypisać do kontaktu, terenu albo nagrania.
+Na teraz nie opisujemy jej jako aktywnej funkcji aplikacji.
 
 ## Produkt w Moi Klienci
 Nie wiadomo jeszcze, jak dokładnie obsłużyć produkt w sekcji Moi Klienci.
@@ -28,17 +28,9 @@ Nie wiadomo jeszcze, czy aplikacja ma być bardziej surowym CRM-em, czy bardziej
 ## Kolory marki
 Nie ma jeszcze ustalonych kolorów marki Doorka.
 
-## Lokalizacja
-Nie wiadomo jeszcze, po co aplikacja ma używać lokalizacji telefonu.
-
-## Supabase Storage
-Dokumenty klientów najprawdopodobniej będą przechowywane w Supabase Storage, ale temat nie został jeszcze technicznie sprawdzony.
-
 ## Zgody marketingowe
 Nie ma jeszcze potrzeby dodawania zgód marketingowych, bo nie wiadomo, co miałoby być agentowi sprzedawane.
 
-## Termin Do podjechania
-Nie wiadomo jeszcze, czy termin przy statusie Do podjechania wybiera się kafelkami, kalendarzem, czy obiema metodami.
-
-## Statusy kontaktów
-Lista obowiązkowych statusów kontaktów może wymagać jeszcze doprecyzowania, bo poza Umówione spotkanie, Zainteresowany, Niezainteresowany i Do podjechania może istnieć jeszcze dodatkowy status, którego nazwa nie została teraz wskazana.
+## Widoczne statusy kontaktów
+Widoczna warstwa statusów kontaktów została usunięta z aktualnego kierunku produktu.
+Aplikacja ma używać w tle trzech etapów systemowych: Kontakt, Umówione, W realizacji.

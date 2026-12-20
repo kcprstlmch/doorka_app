@@ -6,8 +6,11 @@ Nadpisuje poprzednia uproszczona mechanike 1.2.
 ## Glowna idea
 
 Aplikacja ma byc dzienniczkiem i systemem prowadzenia handlowca przez zycie kontaktu.
+Dodanie kontaktu do aplikacji oznacza jego ożywienie i rozpoczyna życie kontaktu w systemie.
+Kolejne działania rozwijają ten kontakt w kierunku podpisania umowy; ożywienie nie wymaga wcześniejszej rozmowy.
+Nie określamy jeszcze procentowego postępu za samo dodanie kontaktu.
 Najwiekszy problem agenta to chaos w kontaktach, umowionych spotkaniach i realizacjach.
-Aplikacja ma zarzadzac tym chaosem za agenta przez proste statusy, sekcje i pytania.
+Aplikacja ma zarzadzac tym chaosem za agenta przez trzy ukryte etapy systemowe, sekcje i pytania.
 
 Agent ma robic minimum:
 - dodac kontakt albo spotkanie,
@@ -16,15 +19,27 @@ Agent ma robic minimum:
 
 Celem aplikacji jest zwiekszenie dochodu agenta przez lepsze pilnowanie leadow, spotkan i umow.
 
-## Trzy cykle zycia kontaktu
+## Trzy ukryte statusy systemowe kontaktu
 
-Kazdy lead/kontakt przechodzi przez maksymalnie trzy glowne cykle:
+Kazdy lead/kontakt ma jeden z trzech glownych statusow systemowych:
 
-1. `Kontakt / Lead`
-2. `Umowione spotkanie`
+1. `Kontakt`
+2. `Umowione`
 3. `W realizacji`
 
-Te cykle sa rownoczesnie glownymi sekcjami aplikacji.
+To jest rdzen calej aplikacji.
+Te statusy nie sa widoczne dla uzytkownika jako pole, ikonka, pill ani lista wyboru.
+Agent nie ma ich edytowac w Ustawieniach.
+
+Status systemowy jest kierunkowskazem dla aplikacji:
+- decyduje, w ktorej sekcji rekord jest widoczny,
+- decyduje, jakie akcje aplikacja pokazuje agentowi,
+- decyduje, jak rekord jest liczony w statystykach.
+
+Widoczne sekcje aplikacji sa odbiciem tych trzech statusow:
+- `Kontakt` -> sekcja Kontakty,
+- `Umowione` -> sekcja Umowione spotkania,
+- `W realizacji` -> sekcja W realizacji.
 
 ## Sekcje aplikacji
 
@@ -98,7 +113,7 @@ Ma prowadzic agenta i podpowiadac, co zrobic z kontaktem na danym etapie.
 
 Najwazniejsza funkcja aplikacji:
 - zarzadzanie kontaktami zamiast agenta,
-- prowadzenie przez statusy,
+- prowadzenie przez trzy etapy systemowe,
 - zadawanie prostych pytan,
 - porzadkowanie cyklu zycia kontaktu,
 - zmniejszenie liczby zgubionych leadow i spotkan.
@@ -114,43 +129,19 @@ Robocze typy:
 - `Agent terenowy` - praktyk, ktory chce prostego dzienniczka bez przeszkadzania w pracy.
 - `Outsider` - osoba spoza OZE, ktora chce dopasowac aplikacje do swojego procesu.
 
-## Onboarding i pytania aplikacji
 
-Aplikacja powinna zadawac pytania, ktore pomoga ustalic:
-- jakiego rodzaju handlowcem jest uzytkownik,
-- jakie ma doswiadczenie,
-- jaki ma cel zarobkowy,
-- po co chce uzywac aplikacji,
-- jak mocno aplikacja ma go prowadzic.
+## Statusy widoczne dla uzytkownika
 
-To bedzie podstawa do pozniejszego dopasowania mechaniki i komunikatow.
+Na tym etapie usuwamy z aplikacji widoczna warstwe statusow kontaktu.
+Nie powinno byc dla agenta pola `Status`, ikon statusu, pilli statusu ani zarzadzania statusami w Ustawieniach.
 
-## Statusy robocze
+W aplikacji zostaje tylko ukryty status systemowy opisany wyzej:
+- `Kontakt`,
+- `Umowione`,
+- `W realizacji`.
 
-Aktualne statusy moga zostac uproszczone wokol trzech etapow:
-- `contact` - kontakt / lead,
-- `scheduled_meeting` - umowione spotkanie,
-- statusy realizacji w `clients` - etap W realizacji.
-
-Statusy przeplywu sa czescia rdzenia aplikacji i agent nie moze ich usuwac ani edytowac:
-- `contact` - Kontakt,
-- `scheduled_meeting` - Umowione spotkanie,
-- `signed_contract` / wynik `Sprzedane` - Spisana umowa / W realizacji.
-
-Statusy przeplywu sluza do tego, zeby aplikacja wiedziala, w ktorej sekcji jest rekord.
-Statusy robocze kontaktu sluza do opisu sytuacji kontaktu i sa edytowalne w Ustawieniach.
-Domyslne statusy robocze to:
-- `Do przedzwonienia`,
-- `Do podjechania`,
-- `Robocze`.
-
-Domyslne statusy robocze maja od razu byc widoczne w Ustawieniach jako normalne pozycje.
-Agent moze je edytowac albo usunac, tak jak wlasne statusy.
-
-Kontakt bez wybranego typu i bez wybranego statusu roboczego jest traktowany jako `Robocze`.
-To jest stan domyslny dla szybkiego kontaktu wrzuconego przez agenta bez klasyfikacji.
-Nowe kontakty dodane bez typu i statusu powinny zapisac `contacts.contact_status = 'working'`.
-Starsze kontakty bez typu i bez statusu aplikacja moze pokazywac jak `Robocze` nawet wtedy, gdy w SQL maja jeszcze `NULL`.
+Jesli w bazie istnieja stare pola typu `contacts.contact_status` albo stare opcje statusow, traktujemy je jako kompatybilnosc/historyczne dane, a nie jako aktualny UX.
+Nie budujemy na nich widocznego interfejsu.
 
 ## Dashboard i szybkie akcje
 Dashboard nie uruchamia juz osobnej sesji leadowania.
@@ -159,26 +150,37 @@ Nie ma aktywnego panelu, przycisku Start, pauzy ani licznika czasu pracy.
 Pierwszym elementem Dashboardu jest kafelek szybkich akcji:
 - Umow spotkanie,
 - Dodaj kontakt,
-- Kontakt roboczy,
 - Dodaj wlasne.
 
 Akcje sa dostepne od razu po wejsciu na Dashboard.
 Mechanika ma wspierac szybkie dodanie inputu przez agenta bez wymagania rozpoczecia dnia albo pamietania o stoperze.
 
-Statusy kontaktow agent tworzy w Ustawieniach.
-Statusy maja nazwe, kolor i ikone.
-Kolor nadaje automatycznie system, a ikone agent moze wybrac z przygotowanego zestawu ikon.
-W szczegolach kontaktu lista wyboru statusu pokazuje ikone obok nazwy statusu.
-W kafelku kontaktu status roboczy jest pokazany jako sama ikona w prawym gornym rogu.
-
 Typy kontaktu sa osobna warstwa od statusu i dzialaja jak tagi/karteczki.
-Jeden kontakt moze miec wiele typow jednoczesnie, np. `PRO-NETWORK`, `VOTUM`, `swiadczenia zdrowotne`.
-Kazdy typ ma swoj kolor ustawiany przez agenta.
-W kafelku kontaktu w lewym gornym rogu pokazywane sa nazwy typow kontaktu, np. `Panele z magazynem energii, Dofinansowanie`.
+Jeden kontakt moze miec dokladnie jeden aktywny typ, np. `PRO-NETWORK`, `VOTUM` albo `swiadczenia zdrowotne`.
+Typy kontaktu nie maja kolorow.
+Sa zwyklymi tekstowymi etykietami, np. `Panele z magazynem energii`, `Dofinansowanie`, `Swiadczenia zdrowotne`.
+Typy kontaktu nie maja osobnej wagi liczbowej.
+Ich priorytetem jest kolejnosc recznie ustawiona przez agenta w Ustawieniach.
+Agent moze przeciagac kafelki typow kontaktu, a typ ustawiony najwyzej pojawia sie najwyzej na listach wyboru.
+W kafelku kontaktu w lewym gornym rogu pokazywana jest nazwa typu kontaktu.
 Typy kontaktu zajmuja lewa, szersza czesc gornego wiersza kafelka.
-Status roboczy kontaktu zajmuje prawa czesc gornego wiersza i jest pokazany jako sama ikona.
-Pelne nazwy typow sa tez widoczne po wejsciu w szczegoly kontaktu.
+W kafelkach kontaktow nie pokazujemy ikon statusu.
+Pelna nazwa typu jest tez widoczna po wejsciu w szczegoly kontaktu.
 Typy kontaktu nie sa pokazywane w sekcji Umowione spotkania.
+
+Formularz `Dodaj kontakt` nie zawiera wyboru typu kontaktu.
+Najpierw agent dodaje kontakt jak najszybciej, a dopiero potem moze przypisac typ z kafelka albo szczegolow kontaktu.
+
+Jakosc kontaktu jest osobna od typu i jest oznaczana gwiazdkami:
+- 3 gwiazdki - TOP kontakt,
+- 2 gwiazdki - mocny kontakt,
+- 1 gwiazdka - sredni kontakt,
+- 0 gwiazdek - slaby kontakt.
+
+Gwiazki sa widoczne obok nazwy kontaktu.
+W kafelku kontaktu pokazujemy tylko wypelnione gwiazdki.
+Jesli kontakt ma 0 gwiazdek, nie pokazujemy pustych ikon.
+Klikniecie gwiazdki w szczegolach kontaktu automatycznie zapisuje jakosc.
 
 Stare statusy pomocnicze typu:
 - `quick_contact`,
@@ -188,7 +190,7 @@ nie sa aktualnym rdzeniem mechaniki.
 Moga byc mapowane do `contact`, jesli pojawiaja sie w starych danych.
 
 Nie tworzymy osobnego statusu `Ustalic termin`.
-Jesli trzeba ustalic termin, kontakt wraca jako `Do przedzwonienia` z przypomnieniem.
+Jesli trzeba ustalic termin, kontakt wraca do etapu `Kontakt`.
 
 ## SMS do klienta
 
@@ -222,16 +224,10 @@ Podpis agenta:
 - nie kazdy agent musi chciec podpis,
 - sam tekst podpisu zostaje do doprecyzowania pozniej.
 
-Dzwonek / nierozliczone spotkania:
-- w panelu dzwonka ma byc akcja grupowa `Wyslij SMS do wszystkich`,
-- grupowy SMS otwiera jedna wiadomosc SMS do wielu numerow,
-- po wyslaniu SMS aplikacja powinna oznaczyc spotkania informacja typu `SMS wyslany` / `Klient poinformowany`,
-- informacja o wyslanym SMS powinna byc widoczna w historii / nierozliczonych spotkaniach.
-
-Otwarte:
-- czy po grupowym SMS spotkania zostaja w nierozliczonych, czy aplikacja proponuje kolejny krok,
-- czy po SMS domyslnie sugerowac telefon nastepnego dnia,
-- gdzie dokladnie pokazac status `Klient poinformowany` w kafelku i historii.
+Powiadomienia:
+- widoczny dzwonek powiadomien usuwamy z aplikacji,
+- aplikacja nie ma atakowac agenta popupami ani lista powiadomien,
+- niedomkniete spotkania zostaja jako porzadkowa sekcja w Ustawieniach / Historii.
 
 ## Wynik umowionego spotkania
 
@@ -244,18 +240,19 @@ Zamiast tego widzi cztery kwadraty akcji obok siebie:
 4. Nieodbyte - spotkanie sie nie odbylo, np. klient nie odebral telefonu albo nie bylo go na miejscu.
 
 Znaczenie:
-- Sprzedane prowadzi do zapisu umowy i ewentualnego przeniesienia do W realizacji.
+- Sprzedane prowadzi do przeniesienia do W realizacji. Aplikacja nie otwiera wtedy ciężkiego formularza umowy, tylko krótki popup z pytaniami: Gotówka / Finansowanie, kwota, adres montażu, produkt oraz etap startowy realizacji.
+- Produkt można wybrać z listy albo wpisać własny. Etap startowy wybiera się z osi etapów, a nie z klasycznego inputu.
 - Nie sprzedane uruchamia 2 kroki: powod jako pierwszy popup i wnioski na przyszlosc jako drugi popup. Potem agent wybiera, czy `Zapamietaj spotkanie`, czy `Wroc do kontaktow`.
 - `Czeka na decyzje` nie jest osobnym przyciskiem, bo mogloby uczyc agenta, ze decyzji mozna biernie oczekiwac. Jest jednym z powodow w akcji `Nie sprzedane`.
-- Jesli agent wybierze powod `Czeka na decyzje`, aplikacja wymaga terminu powrotu do klienta i zapisuje przypomnienie/follow-up.
-- Przelozone pyta o nowy termin. Jesli termin jest znany, zostaje Umowionym spotkaniem z nowa data. Jesli terminu nie ma, wraca do Kontaktow jako `Do przedzwonienia` i trafia do przypomnien.
+- Jesli agent wybierze powod `Czeka na decyzje`, aplikacja wymaga terminu powrotu do klienta.
+- Przelozone pyta o nowy termin. Jesli termin jest znany, zostaje Umowionym spotkaniem z nowa data. Jesli terminu nie ma, wraca do Kontaktow bez tworzenia widocznego statusu.
 - Nieodbyte pyta: `Przekladamy?`.
   - Jesli tak, agent wybiera nowy termin umowionego spotkania.
   - Jesli nie, aplikacja pyta `Co robimy?` i agent wybiera: `Usun` albo `Zapamietaj spotkanie`.
 
 Osobna sytuacja:
 - Nieodbyte / klient nie odebral telefonu nie jest tym samym co Niezainteresowany.
-- Niezainteresowany / beton / zla relacja powinien byc usuwany, bo nie jest wart dalszego prowadzenia.
+- Niezainteresowany / brak kontaktu / zla relacja powinien byc usuwany, bo nie jest wart dalszego prowadzenia.
 
 ## Zapamietaj spotkanie
 
@@ -279,21 +276,22 @@ Zapamietane spotkanie powinno przechowywac:
 - informacje, czy spotkanie wynikalo np. z `karteczki`.
 
 `Zapamietaj spotkanie` jest czym innym niz usuniecie kontaktu.
-Usuniecie dotyczy kontaktow martwych, np. Niezainteresowany / beton / zla energia.
+Usuniecie dotyczy kontaktow martwych, np. Niezainteresowany / brak kontaktu / zla energia.
 
-## Archiwum cyklu
+## Archiwum
 
-Po zakonczeniu cyklu pracy, np. nastepnego dnia, aplikacja powinna przeniesc do archiwum w Ustawieniach wszystko, co nie zostalo oznaczone wynikiem albo decyzja agenta.
+Archiwum w Ustawieniach przechowuje rekordy usuniete z aktywnej pracy.
+Nie opiera sie juz na automatycznym domykaniu cyklu pracy.
 
-Do archiwum cyklu trafiaja:
+Do archiwum trafiaja:
 - umowione spotkania bez wyniku,
 - kontakty bez dalszej decyzji,
-- inne niedomkniete rekordy z zakonczonego cyklu.
+- inne rekordy, ktore agent usuwa z aktywnych widokow.
 
 Archiwum jest sekcja porzadkowa w Ustawieniach.
 Nie jest glownym ekranem pracy agenta.
 
-## Statystyki tygodniowe i cykl pracy terenowej
+## Statystyki tygodniowe i organizacja pracy terenowej
 
 To jest jedna z kluczowych zasad core aplikacji:
 aplikacja musi rozrozniac date umowienia spotkania od daty samego spotkania.
@@ -321,6 +319,9 @@ Wniosek:
 Tydzien statystyczny zaczyna sie zawsze w poniedzialek o 00:00.
 Konczy sie przed kolejnym poniedzialkiem o 00:00.
 
+Typ dnia pracy agent ustawia w kalendarzu w sekcji Statystyka.
+Kalendarz, a nie Ustawienia, decyduje czy dany dzien jest dniem umawiania spotkan, dniem sprzedazowym, dniem mieszanym albo wolnym.
+
 Dashboard tygodniowy ma pokazywac automatycznie:
 - spisane umowy,
 - odbyte spotkania,
@@ -328,24 +329,30 @@ Dashboard tygodniowy ma pokazywac automatycznie:
 
 Te liczby nie moga byc reczne.
 Maja wynikac z danych zapisanych w aplikacji.
-Nawet jesli na poczatku przeliczenie bedzie niedoskonale, kierunek musi byc taki, ze aplikacja sama liczy prace agenta z dat i statusow.
+Nawet jesli na poczatku przeliczenie bedzie niedoskonale, kierunek musi byc taki, ze aplikacja sama liczy prace agenta z dat, etapow systemowych i zdarzen.
 
 ## Dziennik zdarzen kontaktu
 
 Dziennik zdarzen kontaktu jest trwalym zapisem tego, co dzialo sie z kontaktem.
 To jest fundament statystyk historycznych.
 
-Aktualny status kontaktu moze sie zmieniac wiele razy.
+Aktualny etap systemowy kontaktu moze sie zmieniac wiele razy.
 Kontakt moze zniknac z aktywnego widoku.
 Moze wrocic do kontaktow, przejsc do umowionych spotkan, trafic do realizacji albo zostac ukryty.
 
 Dlatego statystyki docelowo nie powinny opierac sie tylko na aktualnym stanie rekordu.
 Prawda historyczna ma wynikac z tabeli `contact_events`.
 
+Operacje porzadkujace kontakt nie moga nadpisywac statystyk.
+Jesli aplikacja przenosi, kopiuje, wysyla, ukrywa, usuwa z aktywnego widoku albo scala kontakt w UX, to jest to operacja organizacyjna, a nie korekta historycznego wyniku.
+
+Statystyki maja pozostac takie, jakie wynikaly z faktu dodania/umowienia/odbycia/spisania w danym czasie.
+Pozniejsze przeniesienie zaleglych spotkan do sekcji `Umowione spotkania`, ukrycie w archiwum albo usuniecie z aktywnej pracy nie moze samo z siebie zmieniac liczby umowionych, odbytych ani spisanych.
+
 Dziennik zapisuje zdarzenia takie jak:
 - utworzono kontakt,
 - zmieniono typ kontaktu,
-- zmieniono status kontaktu,
+- zmieniono etap systemowy,
 - umowiono spotkanie,
 - przelozono spotkanie,
 - spotkanie niesprzedane,
@@ -355,15 +362,32 @@ Dziennik zapisuje zdarzenia takie jak:
 
 Zasada usuwania:
 agent nie kasuje kontaktu permanentnie.
-Przycisk `Usun` oznacza ukrycie kontaktu z aktywnej pracy.
+Istniejące ukrywanie kontaktu oznacza wyłączenie go z aktywnej pracy.
+Kafelki kontaktów nie mają gestów przesuwania ani trybu zaznaczania.
 Rekord zostaje w bazie, dostaje `archived_at`, a dziennik zapisuje zdarzenie `contact_hidden`.
 
 Permanentne kasowanie danych moze wykonywac tylko admin na poziomie bazy albo osobnego panelu administracyjnego.
 
 W szczegolach kontaktu na dole widoczna jest sekcja `Historia zdarzen kontaktu`.
-W ustawieniach docelowo moze powstac zbiorczy widok historii kontaktow, gdzie agent zobaczy kontakty ukryte z aktywnych list.
+Zbiorcza historia zdarzeń całej aplikacji w Ustawieniach i przywracanie akcji są planem na później; nie są częścią obecnego zakresu.
 
 ## Zasada projektowa
 
 Nie projektujemy aplikacji jako zbioru przypadkowych statusow.
 Projektujemy ja jako cykl zycia kontaktu, ktory ma pomagac agentowi zarabiac wiecej przez mniej zgubionych spraw.
+
+## Opis kontaktu i historia zdarzen
+
+Pole `contacts.note` jest jednym polem opisu:
+- dla zwyklego kontaktu wyswietla sie jako `Opis kontaktu`,
+- dla umowionego spotkania wyswietla sie jako `Opis spotkania`.
+
+Opis pozostaje przy kontakcie, gdy spotkanie wraca do zwyklej rotacji kontaktow.
+Historia zdarzen pokazuje tylko informacje operacyjne wazne dla agenta: umowienie,
+przelozenie, nieodbyte spotkanie, wynik spotkania, przywrocenie i przejscie do realizacji.
+Zwykle zmiany danych kontaktu, takie jak imie, telefon, adres albo automatyczny zapis,
+nie powinny zasmiecac historii.
+
+Kazde wazne zdarzenie moze miec osobna krotka notatke wyswietlana pod komunikatem
+mniejsza czcionka. Wpis historii pokazuje date zdarzenia i czynność w jednym wierszu,
+bez godziny. Notatka zdarzenia nie nadpisuje `Opis kontaktu` ani `Opis spotkania`.

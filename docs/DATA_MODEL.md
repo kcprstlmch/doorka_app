@@ -1,7 +1,7 @@
 # Model danych
 
 Ten plik jest glownym zrodlem prawdy dla aktualnego, uproszczonego modelu Supabase.
-Model ma wspierac mechanike 1.2: umow spotkanie, dodaj kontakt, usun kontakt.
+Model ma wspierac mechanike trzech ukrytych etapow: Kontakt, Umowione, W realizacji.
 
 ## Zasady glowne
 Supabase jest glownym zrodlem danych.
@@ -12,9 +12,11 @@ Glowne tabele:
 - `profiles`
 - `contacts`
 - `clients`
+- `contact_events`
+
+Historyczne / robocze tabele, ktore moga istniec w bazie, ale nie steruja aktualnym UX:
 - `lead_sessions`
 - `work_cycles`
-- `contact_events`
 
 ## `profiles`
 Tabela profilu uzytkownika polaczona z Supabase Auth.
@@ -28,22 +30,20 @@ Pola widoczne dla uzytkownika:
 - `contact_name`
 - `phone`
 - `address`
-- `status`
 - `note`
 - `contact_date`
 - `contact_time`
 - `meeting_time`
 
-Statusy:
-- `contact`
-- `scheduled_meeting`
-- `meeting_active`
-- `meeting_done`
-- `signed_contract`
-- `interested`
-- `not_interested`
-- `no_contact`
-- `postponed`
+Ukryty etap systemowy:
+- `contact` - Kontakt,
+- `scheduled_meeting` - Umowione,
+- rekord w `clients` - W realizacji.
+
+Ten etap nie jest widoczny dla uzytkownika jako pole statusu.
+Sluzy aplikacji do wyboru sekcji, akcji i statystyk.
+
+Inne historyczne wartosci `contacts.status`, takie jak `meeting_done`, `signed_contract`, `interested`, `not_interested`, `no_contact`, `postponed`, moga nadal istniec w danych jako wyniki albo kompatybilnosc, ale nie sa docelowym widocznym statusem kontaktu.
 
 Stare statusy:
 - `quick_contact`
@@ -59,8 +59,8 @@ Na tym etapie jeden wpis w `clients` oznacza jedna sprawe realizacyjna klienta.
 Spisana umowa moze zostac przeniesiona z kontaktu do `clients`.
 
 ## `lead_sessions`
-Tabela sesji dnia umawiania spotkan.
-Zapisuje podsumowanie pracy po zakonczeniu sesji.
+Historyczna/robocza tabela sesji dnia umawiania spotkan.
+Aktualna aplikacja nie uzywa sesji leadowania ani stopera do organizacji pracy.
 
 Podstawowe pola:
 - `agent_id`
@@ -72,8 +72,9 @@ Podstawowe pola:
 - `created_at`
 
 ## `work_cycles`
-Tabela cykli pracy agenta.
-Cykl laczy dzien umawiania spotkan i dzien sprzedazowy.
+Historyczna/robocza tabela cykli pracy agenta.
+Aktualna aplikacja nie uzywa cykli pracy jako mechanizmu organizacji dnia.
+Agent organizuje czas pracy przez kalendarz w sekcji Statystyka.
 
 Podstawowe pola:
 - `agent_id`
@@ -93,7 +94,7 @@ Podstawowe pola:
 Tabela historii dzialan kontaktu.
 Moze zapisywac:
 - dodanie kontaktu,
-- zmiane statusu,
+- zmiane etapu systemowego,
 - start spotkania,
 - zakonczenie spotkania,
 - przelozenie,
@@ -103,12 +104,10 @@ Moze zapisywac:
 RLS ma pilnowac, zeby agent widzial tylko swoje rekordy w:
 - `contacts`
 - `clients`
-- `lead_sessions`
-- `work_cycles`
 - `contact_events`
 
 Profil uzytkownika jest widoczny tylko dla wlasciciela profilu.
 
 ## Statystyki
-Statystyki powinny byc wyliczane z danych w `contacts`, `clients` i `lead_sessions`.
+Statystyki powinny byc wyliczane z danych w `contacts`, `clients` i `contact_events`.
 Umowione spotkania sa liczone po rekordach spotkan z konkretna data, a nie po samym kliknieciu Start.

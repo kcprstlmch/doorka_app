@@ -86,7 +86,7 @@ Przykładowe rozmiary używane w aplikacji:
 - małe etykiety: `9.5-12px`
 - opisy i podpisy: `12px`
 - nazwy kategorii ustawień: `15px`
-- nagłówki w popupach / onboardingu: `18-22px`
+- nagłówki w popupach: `18-22px`
 - większe liczby w kafelkach: około `24px`
 
 ## Kolory główne
@@ -104,7 +104,7 @@ Docelowa paleta bazuje na obecnych kolorach aplikacji:
 ### Kolor marki / akcje pozytywne
 - Główna zieleń Doorka: `#2F5D50`
 - Jasna zieleń akcji pozytywnej: `#62BE72`
-- Zielony akcent postępu/onboardingu: `#54D376`
+- Zielony akcent postępu: `#54D376`
 - Bardzo jasne zielone tło ikon/inicjałów: `#E7EFE8`
 - Jasne zielone tło elementów aktywnych: `#EAF2EF`
 
@@ -161,15 +161,14 @@ Czarny / bardzo ciemny:
 - elementy o wysokim priorytecie
 - nie nadużywać na dużych powierzchniach poza kluczowymi kafelkami
 
-## Statusy kontaktów
-Aktualne kolory statusów kontaktów:
-- Umówione spotkanie: `#2F5D50`
-- Zainteresowany: `#5B7CFA`
-- Szybki kontakt: `#6D6A75`
-- Do podjechania: `#F0A202`
-- Do przedzwonienia: `#7B61FF`
-- Niezainteresowany: `#D64545`
-- Brak kontaktu: `#8A8F98`
+## Typy kontaktów
+Typy kontaktów są widoczną warstwą tagów.
+Nie mają kolorów ani liczbowej wagi.
+Są tekstowymi etykietami, których kolejność agent ustawia przez przeciąganie w Ustawieniach.
+Typ ustawiony najwyżej w Ustawieniach pojawia się najwyżej na listach wyboru.
+
+Statusy kontaktów nie są już widocznym elementem UI.
+Etap Kontakt / Umówione / W realizacji działa w tle i nie ma własnych pilli ani ikon w kafelku kontaktu.
 
 ## Statusy realizacji
 Aktualne kolory etapów / statusów W realizacji:
@@ -195,9 +194,6 @@ Elementy okrągłe:
 - avatar / inicjały: pełne koło
 - małe znaczniki i progress bary: radius `999px`
 - małe znaczniki statusu: pełne koło albo radius `999px`
-
-Popup onboardingu ma większy promień:
-- `18px`
 
 ## Kafelki i listy
 Kafelki zwykle mają:
@@ -260,7 +256,7 @@ Każda kategoria:
 
 Aktualne kategorie ustawień:
 - Konto
-- System pracy - leadowanie
+- Statystyka / kalendarz pracy
 - Sprzedaż
 - Wersja aplikacji: 0.0.1
 
@@ -269,18 +265,6 @@ Kafelek wersji aplikacji jest informacyjny i nie musi mieć strzałki.
 Po kliknięciu kategorii ekran szczegółów wsuwa się z prawej strony.
 Przejścia w ustawieniach mają sprawiać wrażenie jednej, warstwowej przestrzeni.
 
-## Onboarding
-Podgląd onboardingu działa jako popup / warstwa nad aktualnym ekranem.
-Popup:
-- ma ciemny nagłówek `#172019`
-- używa jasnego tła `#F7F4ED`
-- ma promień `18px`
-- pokazuje pasek postępu z zielonym akcentem `#54D376`
-
-Przejścia między krokami onboardingu:
-- mają lekkie przesunięcie
-- mają przenikanie treści
-- powinny być płynne i spokojne
 
 ## Dashboard
 Dashboard nie ma dodatkowego nagłówka z nazwą sekcji.
@@ -295,7 +279,7 @@ Kafelek szybkich akcji:
 Szybkie akcje:
 - Umów spotkanie
 - Dodaj kontakt
-- Kontakt roboczy
+- Szybki kontakt
 - Dodaj własne
 
 Przyciski szybkich akcji:
@@ -446,8 +430,9 @@ Na obecnym etapie Statystyka pokazuje podstawowe kafelki:
 - dodane kontakty
 - W realizacji
 - spisani klienci
-- łączny czas leadowania
-- liczba sesji leadowania
+- umówione spotkania
+- odbyte spotkania
+- spisane umowy
 
 ## Animacje i odczucie
 Aplikacja ma unikać gwałtownych przeskoków.

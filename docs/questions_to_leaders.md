@@ -5,9 +5,9 @@ Odpowiedzi maja pomoc dopracowac mechanizmy aplikacji na podstawie praktyki prac
 
 ## Cykl pracy
 
-- Czy 2-dniowy cykl leadowania i odbywania spotkan moze obejmowac weekend?
-- Czy w praktyce cykle zawsze ida kolejnymi dniami, np. poniedzialek-wtorek, sroda-czwartek, czy zdarzaja sie przerwy?
-- Czy agent powinien moc domykac cykl recznie, czy cykl powinien zamykac sie automatycznie po zakonczeniu drugiego dnia?
+- Jakie typy dni pracy powinien miec kalendarz poza: umawianie spotkan, sprzedazowy, mieszany i wolny?
+- Czy dzien mieszany powinien miec osobne statystyki porannego umawiania i popoludniowej sprzedazy?
+- Czy kalendarz powinien pozwalac na szybkie kopiowanie ukladu dni na kolejne tygodnie?
 - Czy spotkania domowione w dniu sprzedazowym powinny byc przypisywane do poprzedniego dnia leadowania?
 - Jak liderzy rozliczaja sytuacje, gdy spotkanie zostalo umowione jednego dnia, ale odbywa sie kilka dni pozniej?
 

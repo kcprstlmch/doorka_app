@@ -16,6 +16,8 @@ Panel Konto/Ustawienia jest pełnoekranowy: przykrywa topbar, dolny pasek i cał
 Na dole top baru ma być delikatna pozioma linia oddzielająca menu od treści aktualnego ekranu.
 
 ## 2. Panel dolny
+
+W sekcji Kontakty akcja dodawania jest ikona uzytkownika z plusem w prawym gornym rogu topbara, bez podpisu (podpowiedz: Dodaj kontakt). Nie umieszczamy jej na dole ekranu. Formularz i zapis kontaktu pozostaja bez zmian.
 Na nim są widoczne ikony danych sekcji, od lewej:
 Dashboard (z ikoną domu),
 Kontakty (z ikoną kilku główek obok siebie),
@@ -38,9 +40,6 @@ Dodaj kontakt (standardowa opcja dodania kontaktu)
 
 Na obecnym etapie przycisk szybkiej akcji FAB jest schowany.
 Nie jest widoczny i nie da się go kliknąć.
-
-W przyszłości dodane zostaną również takie funkcje jak: dodaj teren, włącz nagrywanie i wiele więcej. Ten przycisk ma na celu przyspieszenie całego procesu operowania aplikacją. Za jego pomocą agent jest w stanie zrobić wszystko, co wpłynie na jego efektywność w pracy.
-Funkcje terenu/mapy oraz nagrywania są funkcjami przyszłościowymi i nie wchodzą w aktualny podstawowy zakres aplikacji.
 
 ## Sekcje / moduły
 Aplikacja dzieli się na 5 głównych sekcji widocznych w dolnym panelu.
@@ -92,25 +91,22 @@ Po wybraniu zdjęcia profilowego avatar zastępuje inicjały w ustawieniach oraz
 Ekran główny ustawień wizualnie powinien być prostą listą kategorii.
 Każda kategoria jest osobnym kafelkiem albo elementem listy ze strzałką ">".
 Nie pokazujemy wszystkich przełączników i opcji na ekranie głównym ustawień.
-Na obecnym etapie ekran ustawień pokazuje tylko: Konto, System pracy - leadowanie, Sprzedaż oraz Wersja aplikacji 0.0.1.
+Na obecnym etapie ekran ustawień nie pokazuje sekcji System pracy.
+Organizacja dnia pracy odbywa się w kalendarzu w sekcji Statystyka.
 
 Po kliknięciu kategorii ekran szczegółów powinien wsuwać się płynnie z prawej strony.
 Przejścia w ustawieniach mają sprawiać wrażenie jednej spójnej, warstwowej przestrzeni.
 
 ## Kafelki kontaktów
-Na kafelku kontaktu nie pokazujemy pełnego adresu ani numeru telefonu.
-Numer telefonu jest reprezentowany przez zieloną ikonę słuchawki, jeśli numer istnieje.
-Adres jest reprezentowany przez ikonę domku, która otwiera mapę/nawigację.
-Pełne dane kontaktu, w tym adres i numer telefonu, są widoczne po wejściu w szczegóły kontaktu.
-Kliknięcie całego kafelka kontaktu otwiera szczegóły kontaktu.
-Nad listą kontaktów są kolorowe koła statusów z subtelną ikoną oka.
-Kliknięcie koła chowa albo pokazuje kontakty danego statusu.
-Kolejność kół można zmieniać, a lista kontaktów układa się według tej samej kolejności.
-Kafelki kontaktów można przestawiać w obrębie ich statusu.
-Listę kontaktów odświeża się gestem pociągnięcia w dół, bez osobnego przycisku odświeżania w nagłówku.
-Przesunięcie kafelka kontaktu w prawo odsłania zielony przycisk przeniesienia do kolejnego etapu.
-Przesunięcie kafelka kontaktu w lewo odsłania czerwony przycisk Usuń.
-Usunięcie wymaga potwierdzenia komunikatem „Czy na pewno? Akcji nie można odwrócić.”
+Kliknięcie kafelka otwiera szczegóły kontaktu.
+Długie przytrzymanie nie zaznacza kontaktu; nie ma trybu zaznaczania.
+Zwykłe kontakty nie obsługują przesuwania w żadną stronę ani przycisków ukrytych pod kafelkiem.
+Edycja danych odbywa się po otwarciu szczegółów kontaktu.
+Ikona i ramka mają wspólny kolor; tło ma ten kolor przy 15% krycia.
+Nazwa jest czarna i pogrubiona, notatka czarna bez pogrubienia.
+Listę odświeża się pociągnięciem w dół.
+Te zasady dotyczą zwykłych kontaktów w Kontaktach i na Dashboardzie; nie zmieniają kafelków spotkań ani realizacji.
+Zbiorcza historia i cofanie akcji pozostają poza zakresem tej zmiany.
 W zakładce W realizacji nie ma akcji powrotu sprawy do Kontaktów.
 Kafelek realizacji nie pokazuje zielonego przycisku "Kontakt" po przesunięciu w prawo.
 
@@ -125,15 +121,15 @@ Agent nie musi rozpoczynac sesji, zeby korzystac z aplikacji.
 Pierwszy kafelek Dashboardu zawiera cztery glowne akcje:
 - Umow spotkanie
 - Dodaj kontakt
-- Kontakt roboczy
+- Szybki kontakt
 - Dodaj wlasne
 
 Akcje sa ulozone w siatce 2x2.
 Kazdy przycisk zajmuje polowe szerokosci rzedu, z delikatnym odstepem miedzy kafelkami.
 Akcja "Umow spotkanie" korzysta z tego samego formularza dodawania kontaktu, ale otwiera go od razu jako umowione spotkanie.
 Akcja "Dodaj kontakt" otwiera formularz zwyklego kontaktu.
-Akcja "Kontakt roboczy" sluzy do szybkiego dodania kontaktu bez typu i statusu.
-Akcja "Dodaj wlasne" prowadzi do konfiguracji wlasnych statusow/ustawien kontaktow.
+Akcja "Szybki kontakt" sluzy do szybkiego dodania zwyklego kontaktu bez dodatkowej klasyfikacji.
+Akcja "Dodaj wlasne" prowadzi do konfiguracji typow kontaktow i ustawien kontaktow.
 
 Sekcja "Umówione na jutro" ma mieć taki sam mechanizm zwijania i rozwijania jak "Ostatnio dodane kontakty".
 Po dodaniu umówionego spotkania przez akcję leadowania kontakt powinien pojawić się w kafelku "Umówione na jutro", jeśli termin spotkania wypada jutro.
@@ -172,7 +168,6 @@ Przycisk “x”
 
 Po kliknięciu przycisku telefon aplikacja jest połączona z funkcją dzwonienia w telefonie i dzwoni do kontaktu.
 
-Po kliknięciu “X” kontakt zostaje usunięty po potwierdzeniu przez popup.
 
 ### 4. Statystyka
 W tej części dashboard powinny się pojawiać:
@@ -199,5 +194,6 @@ Na obecnym etapie statystyka pokazuje podstawowe kafelki:
 - dodane kontakty
 - W realizacji
 - spisani klienci
-- łączny czas leadowania
-- liczba sesji leadowania
+- umówione spotkania
+- odbyte spotkania
+- spisane umowy
