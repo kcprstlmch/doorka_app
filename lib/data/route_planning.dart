@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../app_models.dart';
@@ -60,87 +57,33 @@ Uri meetingNavigationUri(LatLng destination) =>
 class DrivingRoute {
   const DrivingRoute({
     required this.points,
+    required this.order,
     required this.distanceMeters,
     required this.durationSeconds,
   });
 
   final List<LatLng> points;
+  final List<int> order;
   final double distanceMeters;
   final double durationSeconds;
 }
 
-// Configure a licensed or self-hosted OSRM service, never a public demo server.
-class DrivingRouteService {
-  DrivingRouteService({required this.endpoint, required this.client});
-
-  final String endpoint;
-  final http.Client client;
-
-  bool get isConfigured => endpoint.trim().isNotEmpty;
-
-  Future<DrivingRoute> calculate(List<LatLng> stops) async {
-    if (!isConfigured) throw StateError('Routing service is not configured');
-    if (stops.length < 2) {
-      throw ArgumentError('At least two points are required');
-    }
-    final base = Uri.parse(endpoint.trim());
-    if (base.scheme != 'https' ||
-        base.host.isEmpty ||
-        base.hasQuery ||
-        base.hasFragment ||
-        base.userInfo.isNotEmpty) {
-      throw ArgumentError('An HTTPS OSRM base URL is required');
-    }
-    final coordinates = stops
-        .map((p) => '${p.longitude},${p.latitude}')
-        .join(';');
-    final path = base.path.replaceFirst(RegExp(r'/+$'), '');
-    final uri = base.replace(
-      path: '$path/route/v1/driving/$coordinates',
-      queryParameters: {
-        'overview': 'full',
-        'geometries': 'geojson',
-        'steps': 'false',
-      },
-    );
-    final response = await client.get(uri).timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200) {
-      throw const FormatException('Routing failed');
-    }
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final routes = data['routes'];
-    if (data['code'] != 'Ok' || routes is! List || routes.isEmpty) {
-      throw const FormatException('No driving route found');
-    }
-    final route = routes.first as Map<String, dynamic>;
-    final coordinatesData = (route['geometry'] as Map)['coordinates'] as List;
-    final points = coordinatesData.map((value) {
-      final pair = value as List;
-      final point = LatLng(
-        (pair[1] as num).toDouble(),
-        (pair[0] as num).toDouble(),
-      );
-      if (!point.latitude.isFinite ||
-          !point.longitude.isFinite ||
-          point.latitude.abs() > 90 ||
-          point.longitude.abs() > 180) {
-        throw const FormatException('Invalid route geometry');
-      }
-      return point;
-    }).toList();
-    final distance = (route['distance'] as num).toDouble();
-    final duration = (route['duration'] as num).toDouble();
-    if (points.length < 2 ||
-        !distance.isFinite ||
-        distance < 0 ||
-        !duration.isFinite ||
-        duration < 0) {
-      throw const FormatException('Invalid route summary');
-    }
-    return DrivingRoute(
-      points: points,
-      distanceMeters: distance,
-      durationSeconds: duration,
-    );
+DrivingRoute parseRoute(Map data, int count) {
+  final order = (data['order'] as List).cast<int>();
+  if (order.length != count ||
+      order.first != 0 ||
+      order.toSet().length != count ||
+      order.any((i) => i < 0 || i >= count)) {
+    throw const FormatException();
   }
+  final points = (data['geometry']['coordinates'] as List)
+      .map((p) => LatLng((p[1] as num).toDouble(), (p[0] as num).toDouble()))
+      .toList();
+  if (points.length < 2) throw const FormatException();
+  return DrivingRoute(
+    points: points,
+    order: order,
+    distanceMeters: (data['distance'] as num).toDouble(),
+    durationSeconds: (data['duration'] as num).toDouble(),
+  );
 }

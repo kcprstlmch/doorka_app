@@ -24,6 +24,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_design.dart';
+import 'data/route_planning.dart';
 import 'app_models.dart';
 import 'features/auth/google_ios_auth.dart';
 import 'features/auth/apple_auth.dart';
@@ -41,6 +42,7 @@ part 'data/contact_data.dart';
 part 'data/contact_icons.dart';
 part 'features/dashboard/dashboard.dart';
 part 'features/field/field.dart';
+part 'features/field/planner.dart';
 part 'features/contacts/contacts_page.dart';
 part 'features/search/search_page.dart';
 part 'features/meetings/meetings.dart';

@@ -1457,18 +1457,31 @@ Future<void> _openContactStreetView(
   }
 }
 
-Future<void> _openMap(
-  BuildContext context,
-  String address, {
-  bool preferAppleMaps = false,
-}) async {
-  final useAppleMaps =
-      preferAppleMaps && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+Future<void> _openMap(BuildContext context, String address) async {
+  final useAppleMaps = await showModalBottomSheet<bool>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final apple in [false, true])
+            ListTile(
+              leading: const Icon(Icons.navigation_outlined),
+              title: Text(apple ? 'Apple Maps' : 'Google Maps'),
+              onTap: () => Navigator.pop(ctx, apple),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (useAppleMaps == null) return;
   final uri = useAppleMaps
-      ? Uri.https('maps.apple.com', '/', {'q': address})
-      : Uri.https('www.google.com', '/maps/search/', {
+      ? Uri.https('maps.apple.com', '/', {'daddr': address, 'dirflg': 'd'})
+      : Uri.https('www.google.com', '/maps/dir/', {
           'api': '1',
-          'query': address,
+          'destination': address,
+          'travelmode': 'driving',
+          'dir_action': 'navigate',
         });
   final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (launched || !context.mounted) return;

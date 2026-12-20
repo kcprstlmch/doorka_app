@@ -158,7 +158,9 @@ class _ContactDetailsInfoRow extends StatelessWidget {
       fontWeight: FontWeight.w700,
       height: icon != null ? 1.3 : 1.25,
     );
-    final content = child ?? Text(value.trim().isEmpty ? 'Brak' : value.trim(), style: textStyle);
+    final content =
+        child ??
+        Text(value.trim().isEmpty ? 'Brak' : value.trim(), style: textStyle);
     if (icon != null) {
       return InkWell(
         child: Column(
@@ -677,7 +679,6 @@ class _ContactTileState extends State<ContactTile> {
                                           : () => _openMap(
                                               context,
                                               contact.address,
-                                              preferAppleMaps: true,
                                             ),
                                       icon: const Icon(
                                         Icons.home_outlined,
@@ -1118,11 +1119,7 @@ class _ContactTileState extends State<ContactTile> {
               InkWell(
                 onTap: contact.address.trim().isEmpty
                     ? null
-                    : () => _openMap(
-                        context,
-                        contact.address,
-                        preferAppleMaps: true,
-                      ),
+                    : () => _openMap(context, contact.address),
                 child: data(
                   _displayTileContactAddress(contact),
                   icon: Icons.location_on_outlined,
@@ -1177,7 +1174,7 @@ class _ContactTileState extends State<ContactTile> {
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
-              tooltip: 'Nawiguj w Google Maps',
+              tooltip: 'Nawiguj',
               icon: Icon(
                 Icons.home_outlined,
                 size: appIconSize,
@@ -1185,18 +1182,7 @@ class _ContactTileState extends State<ContactTile> {
               ),
               onPressed: contact.address.trim().isEmpty
                   ? null
-                  : () async {
-                      final uri = Uri.https('www.google.com', '/maps/dir/', {
-                        'api': '1',
-                        'destination': address,
-                        'travelmode': 'driving',
-                        'dir_action': 'navigate',
-                      });
-                      await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    },
+                  : () => _openMap(context, address),
             ),
             IconButton(
               tooltip: 'Zadzwoń',
@@ -1866,10 +1852,7 @@ class _ContactTypeAddButton extends StatelessWidget {
 }
 
 class _ContactTypeChoice extends StatelessWidget {
-  const _ContactTypeChoice({
-    required this.type,
-    required this.selected,
-  });
+  const _ContactTypeChoice({required this.type, required this.selected});
 
   final ContactStatus type;
   final bool selected;
@@ -3051,7 +3034,9 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
     final directory = await getTemporaryDirectory();
     final file = File('${directory.path}/$name');
     await file.writeAsBytes(bytes, flush: true);
-    await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'application/pdf')]));
+    await SharePlus.instance.share(
+      ShareParams(files: [XFile(file.path, mimeType: 'application/pdf')]),
+    );
   }
 
   Future<void> _handleContactMenu(String action) async {
@@ -4186,7 +4171,9 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop || _isSaving || !_isEditingDetails) return;
         await _saveContactDetailsInline();
-        if (mounted && context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+        if (mounted &&
+            context.mounted &&
+            ModalRoute.of(context)?.isCurrent == true) {
           Navigator.of(context).pop(result);
         }
       },
@@ -4884,7 +4871,6 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-
                                     if (_compactQualityLayoutEnabled &&
                                         _isQualityExpanded &&
                                         !isMeeting) ...[

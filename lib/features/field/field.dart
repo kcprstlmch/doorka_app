@@ -2418,6 +2418,12 @@ class _FieldPageState extends State<FieldPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _FieldMapButton(
+                  tooltip: 'Zaplanuj trasę',
+                  icon: Icons.route,
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _Planner(_mapContacts,_trackedPosition))),
+                ),
+                const SizedBox(height: 8),
+                _FieldMapButton(
                   tooltip: 'Moja lokalizacja',
                   icon: _isLocating
                       ? Icons.hourglass_top_rounded
