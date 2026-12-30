@@ -149,10 +149,8 @@ class _AppearanceSettingsPageState extends State<_AppearanceSettingsPage> {
 Future<int> _pendingOfflineContactCount() async {
   final userId = _supabase.auth.currentUser?.id;
   if (userId == null) return 0;
-  final preferences = await _sharedPreferences();
   var count = 0;
-  for (final raw
-      in preferences.getStringList(_pendingOfflineContactsKey) ?? <String>[]) {
+  for (final raw in await ProtectedLocal.list(_pendingOfflineContactsKey)) {
     try {
       final item = jsonDecode(raw);
       if (item is Map &&

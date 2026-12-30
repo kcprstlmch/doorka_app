@@ -1,6 +1,7 @@
 import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doorka/data/protected_local.dart';
+import 'dart:convert';
 
 import '../../app_design.dart';
 
@@ -36,8 +37,17 @@ class _DashboardTextNotesState extends State<DashboardTextNotes> {
 
   Future<void> _load() async {
     final key = _key;
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList(key) ?? [];
+    List<String> saved;
+    try {
+      saved = await ProtectedLocal.list(key);
+    } catch (_) {
+      if (mounted && key == _key) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Nie udało się odczytać notatek.')),
+        );
+      }
+      return;
+    }
     if (!mounted || key != _key) return;
     setState(() {
       _notes = List.generate(4, (i) => i < saved.length ? saved[i] : '');
@@ -55,10 +65,7 @@ class _DashboardTextNotesState extends State<DashboardTextNotes> {
         onSave: (text) async {
           if (key != _key) throw StateError('Zmieniono konto.');
           final next = List<String>.of(_notes)..[index] = text.trim();
-          final prefs = await SharedPreferences.getInstance();
-          if (!await prefs.setStringList(key, next)) {
-            throw StateError('Nie udało się zapisać notatki.');
-          }
+          await ProtectedLocal.write(key, jsonEncode(next));
         },
       ),
     );

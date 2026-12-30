@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'protected_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:wav/wav.dart';
@@ -147,23 +147,54 @@ class SupabaseVoiceNotesStore implements VoiceNotesStore {
     final root = await _directoryProvider();
     final directory = Directory('${root.path}/voice-notes/$agentId');
     await directory.create(recursive: true);
-    return File('${directory.path}/${note.id}.wav');
+    final plain = File('${directory.path}/${note.id}.wav');
+    final sealed = File('${plain.path}.enc');
+    if (await plain.exists()) {
+      if (!await sealed.exists()) {
+        await _saveAudio(note, sealed, await plain.readAsBytes());
+      }
+      final bytes = await _readAudio(note, sealed);
+      if (base64Encode(bytes) != base64Encode(await plain.readAsBytes())) {
+        throw StateError('Nie potwierdzono zapisu nagrania.');
+      }
+      await plain.delete();
+    }
+    return sealed;
+  }
+
+  Future<void> _saveAudio(VoiceNote note, File file, Uint8List bytes) async {
+    final encrypted = await ProtectedLocal.seal('voice/${note.objectPath}', bytes);
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsBytes(encrypted,flush:true);
+    await tmp.rename(file.path);
+  }
+
+  Future<Uint8List> _readAudio(VoiceNote note, File file) async {
+    return ProtectedLocal.open('voice/${note.objectPath}',await file.readAsBytes());
+  }
+
+  Future<Uint8List?> draftAudio(VoiceNote note) async {
+    _checkUser();
+    final file = await _file(note);
+    if (!await file.exists()) return null;
+    return _readAudio(note, file);
   }
 
   @override
   Future<List<VoiceNote>> drafts() async {
-    final prefs = await SharedPreferences.getInstance();
     final result = <VoiceNote>[];
-    for (final raw in prefs.getStringList(_draftKey) ?? <String>[]) {
+    for (final raw in await ProtectedLocal.list(_draftKey)) {
+      late final VoiceNote note;
       try {
-        final note = VoiceNote.fromMap(
+        note = VoiceNote.fromMap(
           Map<String, dynamic>.from(jsonDecode(raw)),
         );
-        if (note.agentId == agentId && await (await _file(note)).exists()) {
-          result.add(note);
-        }
       } catch (_) {
-        /* An invalid draft must not hide the other recordings. */
+        continue;
+      }
+      // A file or device-key error must never silently discard pending audio.
+      if (note.agentId == agentId && await (await _file(note)).exists()) {
+        result.add(note);
       }
     }
     return sortVoiceNotes(result);
@@ -176,15 +207,13 @@ class SupabaseVoiceNotesStore implements VoiceNotesStore {
           throw StateError('Nieprawidłowa długość nagrania.');
         }
         final pending = await drafts();
-        await (await _file(note)).writeAsBytes(bytes, flush: true);
-        final prefs = await SharedPreferences.getInstance();
-        final saved = await prefs.setStringList(_draftKey, [
+        await _saveAudio(note, await _file(note), bytes);
+        await ProtectedLocal.write(_draftKey, jsonEncode([
           jsonEncode(note.toMap()),
           ...pending
               .where((item) => item.id != note.id)
               .map((item) => jsonEncode(item.toMap())),
-        ]);
-        if (!saved) throw StateError('Nie udało się zabezpieczyć nagrania.');
+        ]));
       });
 
   @override
@@ -231,9 +260,9 @@ class SupabaseVoiceNotesStore implements VoiceNotesStore {
         .upsert({...note.toMap(), if (contactId != null) 'contact_id': contactId}, onConflict: 'id');
     await client.storage
         .from('dashboard-voice-notes')
-        .upload(
+        .uploadBinary(
           note.objectPath,
-          await _file(note),
+          await _readAudio(note,await _file(note)),
           fileOptions: const FileOptions(
             contentType: 'audio/wav',
             upsert: true,
@@ -250,13 +279,9 @@ class SupabaseVoiceNotesStore implements VoiceNotesStore {
   Future<void> _removeDraft(VoiceNote note) =>
       _draftLock.synchronized(() async {
         final remaining = (await drafts()).where((item) => item.id != note.id);
-        final prefs = await SharedPreferences.getInstance();
-        if (!await prefs.setStringList(
-          _draftKey,
-          remaining.map((item) => jsonEncode(item.toMap())).toList(),
-        )) {
-          throw StateError('Nie udało się zapisać stanu synchronizacji.');
-        }
+        await ProtectedLocal.write(_draftKey,
+          jsonEncode(remaining.map((item) => jsonEncode(item.toMap())).toList()),
+        );
         final file = await _file(note);
         if (await file.exists()) await file.delete();
       });
@@ -278,8 +303,6 @@ class SupabaseVoiceNotesStore implements VoiceNotesStore {
   @override
   Future<String> playbackUrl(VoiceNote note) async {
     _checkUser();
-    final local = await _file(note);
-    if (await local.exists()) return local.uri.toString();
     return client.storage
         .from('dashboard-voice-notes')
         .createSignedUrl(note.objectPath, 300);

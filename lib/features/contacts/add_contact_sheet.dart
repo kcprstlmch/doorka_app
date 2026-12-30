@@ -33,15 +33,24 @@ Future<void> _performOfflineContactSync() async {
   final user = _supabase.auth.currentUser;
   if (user == null) return;
 
-  final prefs = await _sharedPreferences();
-  final rawItems = prefs.getStringList(_pendingOfflineContactsKey) ?? const [];
+  final session = _supabase.auth.currentSession;
+  if (session != null && requiresTotp(session)) return;
+  late final List<String> rawItems;
+  try {
+    rawItems = await ProtectedLocal.list(_pendingOfflineContactsKey);
+  } catch (_) {
+    return; // A locked device must not clear a pending queue.
+  }
   if (rawItems.isEmpty) return;
 
   final remaining = <String>[];
   for (final rawItem in rawItems) {
     try {
       final decoded = jsonDecode(rawItem);
-      if (decoded is! Map) continue;
+      if (decoded is! Map) {
+        remaining.add(rawItem);
+        continue;
+      }
       final item = Map<String, dynamic>.from(decoded);
       final payload = Map<String, dynamic>.from(item['payload'] as Map);
       if (payload['agent_id']?.toString() != user.id) {
@@ -51,6 +60,10 @@ Future<void> _performOfflineContactSync() async {
       final isMeeting = item['is_meeting'] == true;
       final countInStats = item['count_in_stats'] != false;
       final syncedPayload = await _withResolvedLocation(payload);
+      if (_supabase.auth.currentUser?.id != user.id) {
+        remaining.add(rawItem);
+        continue;
+      }
       final data = await _supabase
           .from('contacts')
           .insert(syncedPayload)
@@ -89,24 +102,27 @@ Future<void> _performOfflineContactSync() async {
     }
   }
 
-  await prefs.setStringList(_pendingOfflineContactsKey, remaining);
+  // Another contact may have been queued while the network was busy.
+  if (remaining.length != rawItems.length) {
+    await ProtectedLocal.edit(_pendingOfflineContactsKey, (items) {
+      for (final item in rawItems) {
+        if (!remaining.remove(item)) items.remove(item);
+      }
+    });
+  }
 }
 
 Future<void> _queueOfflineContact({
   required Map<String, dynamic> payload,
   required bool isMeeting,
 }) async {
-  final prefs = await _sharedPreferences();
-  final items = prefs.getStringList(_pendingOfflineContactsKey) ?? <String>[];
-  items.add(
-    jsonEncode({
+  final raw = jsonEncode({
       'payload': payload,
       'is_meeting': isMeeting,
       'count_in_stats': true,
       'created_at': DateTime.now().toIso8601String(),
-    }),
-  );
-  await prefs.setStringList(_pendingOfflineContactsKey, items);
+    });
+  await ProtectedLocal.edit(_pendingOfflineContactsKey, (items) => items.add(raw));
 }
 
 Future<Map<String, dynamic>> _withResolvedLocation(
@@ -360,7 +376,12 @@ class _AddContactSheetState extends State<AddContactSheet> {
     } on PostgrestException catch (error) {
       _showError(error.message);
     } catch (_) {
-      await _queueOfflineContact(payload: payload, isMeeting: isMeeting);
+      try {
+        await _queueOfflineContact(payload: payload, isMeeting: isMeeting);
+      } catch (_) {
+        if (mounted) _showError('Nie zapisano kontaktu offline. Odblokuj telefon i spróbuj ponownie.');
+        return;
+      }
       _statsRefreshNotifier.value++;
       if (!mounted) return;
       Navigator.of(context).pop(true);

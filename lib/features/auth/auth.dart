@@ -84,6 +84,7 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _syncCurrentProfile() async {
+    if (_session != null && requiresTotp(_session!)) return;
     unawaited(_loadAppearancePreferences());
     final user = _supabase.auth.currentUser;
     if (user == null) {
@@ -103,7 +104,6 @@ class _AuthGateState extends State<AuthGate> {
             'email': email,
             'full_name': fullName,
             'avatar_path': avatarUrl,
-            'role': email == _adminEmail ? 'admin' : 'agent',
           })
           .timeout(const Duration(seconds: 5));
     } catch (_) {
@@ -117,7 +117,10 @@ class _AuthGateState extends State<AuthGate> {
       return const AuthScreen();
     }
 
-    return const HomeScreen();
+    if (requiresTotp(_session!)) {
+      return TwoFactorPage(key: ValueKey(_session!.user.id), login: true);
+    }
+    return HomeScreen(key: ValueKey(_session!.user.id));
   }
 }
 

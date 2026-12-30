@@ -25,8 +25,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_design.dart';
+import 'data/protected_local.dart';
 import 'data/route_planning.dart';
 import 'app_models.dart';
+import 'features/auth/two_factor.dart';
 import 'features/auth/google_ios_auth.dart';
 import 'features/auth/apple_auth.dart';
 import 'features/contacts/contact_inline_field.dart';
@@ -69,9 +71,15 @@ Future<void> main() async {
   await Supabase.initialize(
     url: _supabaseUrl,
     publishableKey: _supabaseAnonKey,
+    authOptions: FlutterAuthClientOptions(
+      localStorage: ProtectedSession(_supabaseUrl),
+    ),
   );
   await _loadAppearancePreferences();
-  unawaited(_syncPendingOfflineContacts());
+  final session = _supabase.auth.currentSession;
+  if (session != null && !requiresTotp(session)) {
+    unawaited(_syncPendingOfflineContacts());
+  }
 
   runApp(const DoorkaApp());
 }

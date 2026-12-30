@@ -17,8 +17,6 @@ class _FieldTrackingState {
 final ValueNotifier<_FieldTrackingState> _fieldTrackingNotifier = ValueNotifier(
   const _FieldTrackingState(),
 );
-List<Contact> _fieldMapContactCache = [];
-List<_FieldAddressProduct> _fieldAddressProductCache = [];
 final _localFieldImportProducts = <_FieldImportProductPoint>[
   _FieldImportProductPoint(
     id: 'teren_2026_07_28_giera_towiec_44f_1',
@@ -657,14 +655,6 @@ class _FieldPageState extends State<FieldPage> {
   void initState() {
     super.initState();
     _searchFocusNode.addListener(_onSearchFocusChanged);
-    if (_fieldMapContactCache.isNotEmpty) {
-      _mapContacts = List<Contact>.from(_fieldMapContactCache);
-    }
-    if (_fieldAddressProductCache.isNotEmpty) {
-      _fieldAddressProducts = List<_FieldAddressProduct>.from(
-        _fieldAddressProductCache,
-      );
-    }
     unawaited(_syncPendingOfflineContacts());
     unawaited(_loadLegendVisibility());
     _trackedPosition = _fieldTrackingNotifier.value.position;
@@ -1167,11 +1157,16 @@ class _FieldPageState extends State<FieldPage> {
   Future<void> _loadMapContacts() async {
     final user = _supabase.auth.currentUser;
     if (user == null || _isSyncingContacts) return;
-    final preferences = await _sharedPreferences();
     final cacheKey = _userScopedPreferenceKey('field_map_contacts_cache');
     var hasCachedContacts = _mapContacts.isNotEmpty;
     if (!hasCachedContacts) {
-      final cachedRaw = preferences.getString(cacheKey);
+      String? cachedRaw;
+      try {
+        cachedRaw = await ProtectedLocal.read(cacheKey);
+      } catch (_) {
+        // Network refresh remains available while the device key is locked.
+      }
+      if (!mounted || user.id != _supabase.auth.currentUser?.id) return;
       if (cachedRaw != null && cachedRaw.isNotEmpty) {
         try {
           final cached = jsonDecode(cachedRaw);
@@ -1184,7 +1179,6 @@ class _FieldPageState extends State<FieldPage> {
                       contact.latitude != null && contact.longitude != null,
                 )
                 .toList();
-            _fieldMapContactCache = List<Contact>.from(_mapContacts);
             hasCachedContacts = _mapContacts.isNotEmpty;
           }
         } catch (_) {}
@@ -1213,20 +1207,19 @@ class _FieldPageState extends State<FieldPage> {
           )
           .toList();
 
-      if (!mounted) {
+      if (!mounted || user.id != _supabase.auth.currentUser?.id) {
         _isSyncingContacts = false;
         return;
       }
       setState(() {
         _mapContacts = contacts;
-        _fieldMapContactCache = List<Contact>.from(contacts);
         _isLoadingContacts = false;
         _isSyncingContacts = false;
       });
       _centerOnLastScheduledMeeting(contacts);
-      await preferences.setString(cacheKey, jsonEncode(data));
+      await ProtectedLocal.write(cacheKey, jsonEncode(data));
     } catch (_) {
-      if (!mounted) {
+      if (!mounted || user.id != _supabase.auth.currentUser?.id) {
         _isSyncingContacts = false;
         return;
       }
@@ -1319,9 +1312,6 @@ class _FieldPageState extends State<FieldPage> {
       setState(() {
         _fieldProducts = knownProducts;
         _fieldAddressProducts = addressProducts;
-        _fieldAddressProductCache = List<_FieldAddressProduct>.from(
-          addressProducts,
-        );
         if (_visibleLegendKeys.isEmpty) {
           _visibleLegendKeys = _defaultLegendKeys().toSet();
         } else {
@@ -1854,9 +1844,6 @@ class _FieldPageState extends State<FieldPage> {
           ..._visibleLegendKeys,
           ...selectedProductIds.map((id) => 'product:$id'),
         };
-        _fieldAddressProductCache = List<_FieldAddressProduct>.from(
-          _fieldAddressProducts,
-        );
       });
       unawaited(_saveLegendVisibility());
     } on PostgrestException catch (error) {

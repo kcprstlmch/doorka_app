@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../app_design.dart';
 import '../../data/voice_notes.dart';
+import '../../data/draft_audio.dart';
 
 abstract interface class VoiceRecorder {
   Future<bool> hasPermission();
@@ -300,8 +301,13 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
       }
       if (_playingId != note.id) {
         await player.pause();
-        final url = await _store.playbackUrl(note);
-        await player.setUrl(url);
+        final store = _store;
+        final local = store is SupabaseVoiceNotesStore ? await store.draftAudio(note) : null;
+        if (local != null) {
+          await player.setAudioSource(DraftAudio(local));
+        } else {
+          await player.setUrl(await store.playbackUrl(note));
+        }
         _update(() {
           _playingId = note.id;
           _position = Duration.zero;

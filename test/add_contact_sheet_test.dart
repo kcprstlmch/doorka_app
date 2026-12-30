@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doorka/data/protected_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -439,14 +440,15 @@ void main() {
     await save(tester);
     final prefs = await SharedPreferences.getInstance();
     final queued = jsonDecode(
-      prefs.getStringList('pending_offline_contacts_v1')!.single,
+      (await ProtectedLocal.list('pending_offline_contacts_v1')).single,
     );
     expect(queued['count_in_stats'], isTrue);
     expect(queued['payload']['contact_type'], isNull);
     offline = false;
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(prefs.getStringList('pending_offline_contacts_v1'), isEmpty);
+    expect(prefs.containsKey('pending_offline_contacts_v1'), isFalse);
+    expect(await ProtectedLocal.list('pending_offline_contacts_v1'), isEmpty);
     expect(events.single['metadata']['count_in_stats'], isTrue);
     expect(events.single['metadata']['synced_from_offline_queue'], isTrue);
     expect(tester.takeException(), isNull);

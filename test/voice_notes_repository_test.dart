@@ -165,7 +165,9 @@ void main() {
     'failed upload keeps the file, retry publishes it and clears only its draft',
     () async {
       await store.saveDraft(note, Uint8List.fromList([1, 2, 3]));
-      final file = File('${root.path}/voice-notes/agent/$id.wav');
+      final file = File('${root.path}/voice-notes/agent/$id.wav.enc');
+      expect(await file.readAsBytes(), isNot([1, 2, 3]));
+      expect(await store.draftAudio(note), [1, 2, 3]);
       failUpload = true;
       await expectLater(store.upload(note), throwsA(anything));
       expect(await file.exists(), isTrue);

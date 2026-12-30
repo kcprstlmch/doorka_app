@@ -586,6 +586,13 @@ class _AccountPageState extends State<AccountPage> {
                                 const _AccountSettingsPage(),
                               ),
                             ),
+                            if (isOwnerAccount || user?.appMetadata['doorka_admin'] == true)
+                              _SettingsCategoryTile(
+                                title: 'Weryfikacja dwuetapowa',
+                                icon: DoorkaIcons.shield_outlined,
+                                subtitle: 'Zabezpieczenie konta administratora',
+                                onTap: () => _pushAccountPage(const TwoFactorPage()),
+                              ),
                             _SettingsCategoryTile(
                               title: 'Teren',
                               icon: DoorkaIcons.near_me,

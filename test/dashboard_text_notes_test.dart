@@ -4,6 +4,7 @@ import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doorka/data/protected_local.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -64,9 +65,7 @@ void main() {
     await tester.tap(find.byTooltip('Zapisz notatkę'));
     await tester.pumpAndSettle();
     expect(
-      (await SharedPreferences.getInstance())
-          .getStringList('dashboard_text_notes_v1_agent')!
-          .first,
+      (await ProtectedLocal.list('dashboard_text_notes_v1_agent')).first,
       isEmpty,
     );
     expect(tester.takeException(), isNull);

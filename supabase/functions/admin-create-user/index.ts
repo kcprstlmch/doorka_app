@@ -1,12 +1,11 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
+import { allowAdmin } from './access.mjs';
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
     'authorization, x-client-info, apikey, content-type',
 };
-
-const adminEmail = 'kcprstlmch@gmail.com';
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
@@ -41,19 +40,11 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: 'Nie udało się sprawdzić sesji.' }, 401);
     }
 
-    const serviceClient = createClient(supabaseUrl, serviceRoleKey);
-    const { data: profile } = await serviceClient
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .maybeSingle();
-    const isAdmin =
-      user.email.toLowerCase() === adminEmail ||
-      String(profile?.role ?? '').toLowerCase() === 'admin';
-    if (!isAdmin) {
-      return jsonResponse({ error: 'Tylko admin może tworzyć konta.' }, 403);
+    const { data: verified, error: claimsError } = await userClient.auth.getClaims(token);
+    if (claimsError || !allowAdmin(user, verified?.claims, Deno.env.get('DOORKA_ADMIN_IDS'))) {
+      return jsonResponse({ error: 'Wymagane konto administratora i drugi składnik logowania.' }, 403);
     }
-
+    const serviceClient = createClient(supabaseUrl, serviceRoleKey);
     const body = await request.json();
     const email = String(body.email ?? '').trim().toLowerCase();
     const password = String(body.password ?? '');
@@ -72,25 +63,29 @@ Deno.serve(async (request) => {
     });
     if (error || !data.user) {
       return jsonResponse(
-        { error: error?.message ?? 'Nie udało się utworzyć użytkownika.' },
+        { error: 'Nie udało się utworzyć użytkownika.' },
         400,
       );
     }
 
-    await serviceClient.from('profiles').upsert({
+    const { error: profileError } = await serviceClient.from('profiles').upsert({
       id: data.user.id,
       email,
       role: 'agent',
     });
+
+    if (profileError) {
+      return jsonResponse({ error: 'Konto utworzone. Sprawdź zapis profilu.' }, 500);
+    }
 
     return jsonResponse({
       id: data.user.id,
       email,
       email_confirmed: true,
     });
-  } catch (error) {
+  } catch {
     return jsonResponse(
-      { error: error instanceof Error ? error.message : String(error) },
+      { error: 'Nie udało się wykonać operacji.' },
       500,
     );
   }

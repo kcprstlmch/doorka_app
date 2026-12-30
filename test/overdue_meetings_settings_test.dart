@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:doorka/data/protected_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -468,9 +469,10 @@ void main() {
             '${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList()}',
       );
       expect(find.text('Oczekuje na wysłanie'), findsOneWidget);
-      expect(prefs.getStringList('pending_offline_contacts_v1'), queue);
+      expect(prefs.containsKey('pending_offline_contacts_v1'), isFalse);
+      expect(await ProtectedLocal.list('pending_offline_contacts_v1'), queue);
       expect(tester.takeException(), isNull);
-      await prefs.remove('pending_offline_contacts_v1');
+      await ProtectedLocal.remove('pending_offline_contacts_v1');
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
