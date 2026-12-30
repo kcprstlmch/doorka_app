@@ -1,4 +1,5 @@
 import 'package:doorka/main.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,7 +28,7 @@ void main() {
     await tester.longPress(action);
     await tester.pump(const Duration(milliseconds: 100));
     expect(selected, isNull);
-    expect(find.byIcon(Icons.add), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.add), findsOneWidget);
     for (final action in QuickAction.values) {
       expect(find.byKey(ValueKey('quick-action-${action.name}')), findsNothing);
     }

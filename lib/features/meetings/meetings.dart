@@ -210,7 +210,7 @@ class _MeetingDetailsSheetState extends State<MeetingDetailsSheet> {
         child: Row(
           children: [
             Expanded(child: Text(label, textAlign: textAlign)),
-            if (showTrailingArrow) const Icon(Icons.arrow_forward),
+            if (showTrailingArrow) const Icon(DoorkaIcons.arrow_forward),
           ],
         ),
       ),
@@ -333,7 +333,7 @@ class _MeetingDetailsSheetState extends State<MeetingDetailsSheet> {
             children: [
               IconButton(
                 tooltip: 'Wróć',
-                icon: const Icon(Icons.arrow_back),
+                icon: const Icon(DoorkaIcons.arrow_back),
                 onPressed: _isSaving
                     ? null
                     : () {
@@ -437,7 +437,7 @@ class _MeetingDetailsSheetState extends State<MeetingDetailsSheet> {
                 child: IconButton(
                   tooltip: 'Wróć',
                   onPressed: () => _goToReasonStep(backStep),
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(DoorkaIcons.arrow_back),
                 ),
               ),
             ],
@@ -809,7 +809,7 @@ class _MeetingDetailsSheetState extends State<MeetingDetailsSheet> {
                                 ),
                                 PopupMenuButton<String>(
                                   tooltip: 'Opcje spotkania',
-                                  icon: const Icon(Icons.more_vert),
+                                  icon: const Icon(DoorkaIcons.more_vert),
                                   enabled: !_isSaving,
                                   onSelected: _editMeeting,
                                   itemBuilder: (_) => [
@@ -1189,7 +1189,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
 
           if (snapshot.hasError) {
             return _EmptyState(
-              icon: Icons.error_outline,
+              icon: DoorkaIcons.error_outline,
               text: 'Nie udało się pobrać spotkań.',
               detail: snapshot.error.toString(),
             );
@@ -1233,7 +1233,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
                               height: constraints.maxHeight,
                               child: const Center(
                                 child: _EmptyState(
-                                  icon: Icons.event_available_outlined,
+                                  icon: DoorkaIcons.event_available_outlined,
                                   text: 'Nie masz umówionych spotkań.',
                                   detail:
                                       'Dodaj spotkanie albo przenieś kontakt dalej.',
@@ -1280,7 +1280,7 @@ class _MeetingsPageState extends State<MeetingsPage> {
                           const Padding(
                             padding: EdgeInsets.symmetric(horizontal: 16),
                             child: _EmptyState(
-                              icon: Icons.event_available_outlined,
+                              icon: DoorkaIcons.event_available_outlined,
                               text: 'Brak spotkań w wybranym dniu.',
                               detail: 'Wybierz inny dzień z listy.',
                             ),
@@ -1445,7 +1445,7 @@ class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
             child: Row(
               children: [
                 Icon(
-                  Icons.calendar_today_outlined,
+                  DoorkaIcons.calendar_today_outlined,
                   size: appIconSize,
                   color: context.appColors.textSecondary,
                 ),
@@ -1468,7 +1468,7 @@ class _MeetingDayFilterHeaderState extends State<_MeetingDayFilterHeader> {
                 _MeetingCountBadge(count: widget.meetingCount),
                 const SizedBox(width: 4),
                 Icon(
-                  Icons.keyboard_arrow_down,
+                  DoorkaIcons.keyboard_arrow_down,
                   color: context.appColors.textSecondary,
                 ),
               ],

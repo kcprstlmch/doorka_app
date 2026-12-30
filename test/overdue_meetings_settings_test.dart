@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:doorka/app_design.dart';
 import 'package:doorka/main.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -166,7 +167,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open meetings'));
       await tester.pumpAndSettle();
-      final closeIcon = tester.widget<Icon>(find.byIcon(Icons.close));
+      final closeIcon = tester.widget<Icon>(find.byIcon(DoorkaIcons.close));
       expect(closeIcon.size, 24);
       expect(closeIcon.color, isNull);
       await tester.tap(find.byTooltip('Zamknij ustawienia'));
@@ -231,10 +232,10 @@ void main() {
         findsNothing,
       );
       expect(find.byType(CircleAvatar), findsNothing);
-      expect(find.byIcon(Icons.photo_camera_outlined), findsNothing);
+      expect(find.byIcon(DoorkaIcons.photo_camera_outlined), findsNothing);
       final profile = find.byKey(const ValueKey('settings-profile'));
       expect(
-        find.descendant(of: profile, matching: find.byIcon(Icons.person)),
+        find.descendant(of: profile, matching: find.byIcon(DoorkaIcons.person)),
         findsOneWidget,
       );
       await tester.tap(profile);
@@ -276,7 +277,7 @@ void main() {
       await tester.ensureVisible(tile);
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: tile, matching: find.byIcon(Icons.route)),
+        find.descendant(of: tile, matching: find.byIcon(DoorkaIcons.route)),
         findsOneWidget,
       );
       await tester.tap(tile);
@@ -319,7 +320,7 @@ void main() {
       final panel = find.byKey(const ValueKey('field-session-panel'));
       expect(tester.getSize(panel).height, tester.getSize(search).height);
       final start = tester.widget<IconButton>(
-        find.descendant(of: panel, matching: find.widgetWithIcon(IconButton, Icons.play_circle_fill)),
+        find.descendant(of: panel, matching: find.widgetWithIcon(IconButton, DoorkaIcons.play_circle_fill)),
       );
       expect(start.tooltip, 'Start');
       expect(start.onPressed, isNotNull);
@@ -362,7 +363,7 @@ void main() {
           findsNothing,
         );
         expect(
-          find.descendant(of: row, matching: find.byIcon(Icons.lock)),
+          find.descendant(of: row, matching: find.byIcon(DoorkaIcons.lock)),
           findsOneWidget,
         );
       }

@@ -574,7 +574,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                       ),
                     ),
                     Icon(
-                      Icons.keyboard_arrow_down,
+                      DoorkaIcons.keyboard_arrow_down,
                       color: context.appColors.brand,
                     ),
                   ],
@@ -730,7 +730,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
   Widget _inputCloseButton(FocusNode focus) => IconButton(
     key: ValueKey('close-input-${focus.debugLabel}'),
     tooltip: 'Zakończ wpisywanie',
-    icon: const Icon(Icons.close),
+    icon: const Icon(DoorkaIcons.close),
     onPressed: () {
       focus.unfocus();
       if (focus == _addressFocus) {
@@ -852,8 +852,8 @@ class _AddContactSheetState extends State<AddContactSheet> {
                                 ),
                           icon: Icon(
                             _isResolvingCurrentAddress
-                                ? Icons.hourglass_top_rounded
-                                : Icons.my_location_rounded,
+                                ? DoorkaIcons.hourglass_top_rounded
+                                : DoorkaIcons.my_location_rounded,
                           ),
                         ),
                       ],
@@ -965,7 +965,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                                 alignment: Alignment.center,
                                 child: _addToMeeting
                                     ? const Icon(
-                                        Icons.check,
+                                        DoorkaIcons.check,
                                         size: 14,
                                         color: Colors.white,
                                       )
@@ -994,7 +994,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                         child: _AddContactMetaButton(
                           label:
                               '${_shortDate(_contactDate)} (${_weekdayName(_contactDate)})',
-                          icon: Icons.calendar_today,
+                          icon: DoorkaIcons.calendar_today,
                           onTap: _pickContactDate,
                         ),
                       ),
@@ -1002,7 +1002,7 @@ class _AddContactSheetState extends State<AddContactSheet> {
                       Expanded(
                         child: _AddContactMetaButton(
                           label: _timeOnly(_contactTime),
-                          icon: Icons.schedule,
+                          icon: DoorkaIcons.schedule,
                           onTap: _pickMeetingTime,
                         ),
                       ),
@@ -1170,7 +1170,7 @@ class _AddContactAddressSuggestionsPanel extends StatelessWidget {
                   return ListTile(
                     dense: true,
                     leading: const Icon(
-                      Icons.place_outlined,
+                      DoorkaIcons.place_outlined,
                       size: appIconSize,
                     ),
                     title: Text(
@@ -1218,7 +1218,7 @@ class _MeetingFields extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: onPickDate,
-                icon: const Icon(Icons.calendar_today_outlined),
+                icon: const Icon(DoorkaIcons.calendar_today_outlined),
                 label: Text('${_shortDate(date)} (${_weekdayName(date)})'),
               ),
             ),
@@ -1226,7 +1226,7 @@ class _MeetingFields extends StatelessWidget {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: onPickTime,
-                icon: const Icon(Icons.schedule),
+                icon: const Icon(DoorkaIcons.schedule),
                 label: Text(_timeOnly(time)),
               ),
             ),

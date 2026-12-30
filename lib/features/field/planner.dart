@@ -166,7 +166,7 @@ class _PlannerState extends State<_Planner> {
                   children: [
                     IconButton(
                       tooltip: 'Przesuń wyżej',
-                      icon: const Icon(Icons.arrow_upward),
+                      icon: const Icon(DoorkaIcons.arrow_upward),
                       onPressed: busy || i == 0
                           ? null
                           : () => edit(
@@ -175,7 +175,7 @@ class _PlannerState extends State<_Planner> {
                     ),
                     IconButton(
                       tooltip: 'Usuń przystanek',
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(DoorkaIcons.close),
                       onPressed: busy
                           ? null
                           : () => edit(() => stops.removeAt(i)),

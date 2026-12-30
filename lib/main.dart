@@ -4,6 +4,7 @@ import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -59,6 +60,10 @@ const _adminEmail = 'kcprstlmch@gmail.com';
 const _mobileRedirectUrl = 'io.doorka.app://login-callback';
 
 Future<void> main() async {
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/tabler/LICENSE.txt');
+    yield LicenseEntryWithLineBreaks(const ['Tabler Icons'], text);
+  });
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(

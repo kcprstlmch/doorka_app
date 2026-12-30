@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:record/record.dart';
@@ -383,7 +384,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
       return IconButton(
         tooltip: hasRecording ? 'Głosówka kontaktu' : 'Dodaj głosówkę',
         icon: Icon(
-          hasRecording ? Icons.volume_up : Icons.mic,
+          hasRecording ? DoorkaIcons.volume_up : DoorkaIcons.mic,
           size: appIconSize,
           color: context.appColors.textSecondary,
         ),
@@ -463,7 +464,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                 IconButton(
                   tooltip: 'Ponów',
                   onPressed: _busy || _recording ? null : _load,
-                  icon: const Icon(Icons.refresh),
+                  icon: const Icon(DoorkaIcons.refresh),
                 ),
               ],
             ),
@@ -483,7 +484,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                   alignment: Alignment.centerRight,
                   child: Padding(
                     padding: EdgeInsets.all(12),
-                    child: Icon(Icons.close, color: Colors.white),
+                    child: Icon(DoorkaIcons.close, color: Colors.white),
                   ),
                 ),
               ),
@@ -509,10 +510,10 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                       ),
                       child: Icon(
                         _playingId == note.id && (_player?.playing ?? false)
-                            ? Icons.pause
+                            ? DoorkaIcons.pause
                             : widget.contactId == null
-                            ? Icons.play_arrow
-                            : Icons.volume_up,
+                            ? DoorkaIcons.play_arrow
+                            : DoorkaIcons.volume_up,
                       ),
                     ),
                   ),
@@ -569,7 +570,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                   const SizedBox(width: 8),
                   if (!note.ready) ...[
                     Icon(
-                      Icons.cloud_upload,
+                      DoorkaIcons.cloud_upload,
                       size: 14,
                       color: context.appColors.textSecondary,
                     ),
@@ -598,7 +599,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                               );
                             }
                           },
-                    icon: const Icon(Icons.close, size: appIconSize),
+                    icon: const Icon(DoorkaIcons.close, size: appIconSize),
                   ),
                 ],
               ),
@@ -666,7 +667,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                       onPressed: _busy ? null : _pauseOrResume,
                       iconSize: appIconSize,
                       icon: Icon(
-                        _paused ? Icons.mic : Icons.pause,
+                        _paused ? DoorkaIcons.mic : DoorkaIcons.pause,
                         size: _paused ? 22 : appIconSize,
                         color: _paused ? context.appColors.textSecondary : null,
                       ),
@@ -677,7 +678,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                       style: compactControlStyle,
                       onPressed: _stop,
                       iconSize: appIconSize,
-                      icon: Icon(Icons.check, color: context.appColors.brand),
+                      icon: Icon(DoorkaIcons.check, color: context.appColors.brand),
                     ),
                   ] else if (!_recording)
                     IconButton(
@@ -693,7 +694,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                           ? _start
                           : null,
                       icon: Icon(
-                        Icons.mic,
+                        DoorkaIcons.mic,
                         size: 22,
                         color: context.appColors.textSecondary,
                       ),
@@ -747,7 +748,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
               visualDensity: VisualDensity.compact,
               onPressed: _recording || _busy || !_loaded ? null : _start,
               icon: Icon(
-                Icons.mic,
+                DoorkaIcons.mic,
                 size: appIconSize,
                 color: context.appColors.textSecondary,
               ),
@@ -758,7 +759,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
               visualDensity: VisualDensity.compact,
               onPressed: _recording || _busy ? null : () => _play(note),
               icon: Icon(
-                playing ? Icons.pause : Icons.play_arrow,
+                playing ? DoorkaIcons.pause : DoorkaIcons.play_arrow,
                 size: appIconSize,
                 color: context.appColors.textSecondary,
               ),
@@ -777,7 +778,7 @@ class _DashboardVoiceNotesState extends State<DashboardVoiceNotes>
                       }
                     },
               icon: Icon(
-                Icons.close,
+                DoorkaIcons.close,
                 size: appIconSize,
                 color: context.appColors.danger,
               ),

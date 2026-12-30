@@ -62,25 +62,25 @@ class _BottomNavBarState extends State<BottomNavBar> {
 
   static const _items = [
     _BottomNavItem(
-      icon: Icons.home,
-      selectedIcon: Icons.home,
+      icon: DoorkaIcons.home,
+      selectedIcon: DoorkaIcons.home,
       label: 'Dashboard',
       color: appBrand,
     ),
     _BottomNavItem(
-      icon: Icons.groups,
-      selectedIcon: Icons.groups,
+      icon: DoorkaIcons.groups,
+      selectedIcon: DoorkaIcons.groups,
       label: 'Kontakty',
       color: Color(0xFF2374AB),
     ),
     _BottomNavItem(
-      icon: Icons.search,
-      selectedIcon: Icons.search,
+      icon: DoorkaIcons.search,
+      selectedIcon: DoorkaIcons.search,
       label: 'Szukaj',
     ),
     _BottomNavItem(
-      icon: Icons.near_me,
-      selectedIcon: Icons.near_me,
+      icon: DoorkaIcons.near_me,
+      selectedIcon: DoorkaIcons.near_me,
       label: 'Trasy',
       color: Color(0xFF4DB6AC),
     ),
@@ -163,9 +163,9 @@ class _BottomNavBarState extends State<BottomNavBar> {
 }
 
 enum QuickAction {
-  contact('Dodaj kontakt', Icons.person_add_alt_1),
-  voice('Nagraj głosówkę', Icons.mic_none),
-  reminder('Dodaj przypomnienie', Icons.notification_add_outlined);
+  contact('Dodaj kontakt', DoorkaIcons.person_add_alt_1),
+  voice('Nagraj głosówkę', DoorkaIcons.mic_none),
+  reminder('Dodaj przypomnienie', DoorkaIcons.notification_add_outlined);
 
   const QuickAction(this.label, this.icon);
   final String label;
@@ -197,7 +197,7 @@ class _AddContactActionButton extends StatelessWidget {
           ),
         ),
         iconSize: 30,
-        icon: const Icon(Icons.add, semanticLabel: 'Dodaj kontakt'),
+        icon: const Icon(DoorkaIcons.add, semanticLabel: 'Dodaj kontakt'),
       ),
     );
   }

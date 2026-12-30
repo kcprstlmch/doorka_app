@@ -1,0 +1,1420 @@
+{
+  "accessible": {
+    "flutter": [
+      "accessibility_new_rounded"
+    ]
+  },
+  "address-book": {
+    "flutter": [
+      "contact_page_outlined",
+      "contact_phone_outlined"
+    ],
+    "react": [
+      "ContactRound"
+    ],
+    "label": "Wizytówka"
+  },
+  "adjustments-horizontal": {
+    "react": [
+      "SlidersHorizontal"
+    ]
+  },
+  "air-conditioning": {
+    "flutter": [
+      "heat_pump_outlined"
+    ],
+    "products": [
+      "product_heat_pump"
+    ],
+    "label": "Pompa ciepła"
+  },
+  "alarm": {
+    "flutter": [
+      "alarm_outlined"
+    ],
+    "react": [
+      "AlarmClock"
+    ],
+    "label": "Budzik"
+  },
+  "alert-circle": {
+    "flutter": [
+      "error_outline"
+    ]
+  },
+  "alert-triangle": {
+    "flutter": [
+      "warning_outlined"
+    ],
+    "label": "Ostrzeżenie"
+  },
+  "archive": {
+    "flutter": [
+      "archive",
+      "archive_outlined"
+    ],
+    "react": [
+      "Archive"
+    ],
+    "label": "Archiwum"
+  },
+  "archive-off": {
+    "flutter": [
+      "unarchive_outlined"
+    ],
+    "react": [
+      "ArchiveRestore"
+    ]
+  },
+  "arrow-down": {
+    "react": [
+      "ArrowDown"
+    ]
+  },
+  "arrow-left": {
+    "flutter": [
+      "arrow_back"
+    ],
+    "react": [
+      "ArrowLeft"
+    ]
+  },
+  "arrow-right": {
+    "flutter": [
+      "arrow_forward",
+      "arrow_forward_rounded"
+    ],
+    "react": [
+      "ArrowRight"
+    ]
+  },
+  "arrow-up": {
+    "flutter": [
+      "arrow_upward"
+    ],
+    "react": [
+      "ArrowUp"
+    ]
+  },
+  "arrows-exchange": {
+    "flutter": [
+      "swap_horiz_rounded"
+    ]
+  },
+  "arrows-sort": {
+    "flutter": [
+      "import_export_outlined",
+      "swap_vert"
+    ],
+    "react": [
+      "ArrowUpDown"
+    ]
+  },
+  "at": {
+    "flutter": [
+      "alternate_email"
+    ]
+  },
+  "award": {
+    "flutter": [
+      "workspace_premium"
+    ]
+  },
+  "ban": {
+    "flutter": [
+      "block_outlined"
+    ],
+    "label": "Zakaz"
+  },
+  "battery-4": {
+    "flutter": [
+      "battery_full_outlined"
+    ],
+    "label": "Bateria"
+  },
+  "battery-charging": {
+    "flutter": [
+      "battery_charging_full",
+      "battery_charging_full_outlined"
+    ],
+    "products": [
+      "product_energy_storage"
+    ],
+    "react": [
+      "BatteryCharging"
+    ],
+    "label": "Magazyn energii"
+  },
+  "bell": {
+    "flutter": [
+      "notifications",
+      "notifications_none",
+      "notifications_outlined"
+    ],
+    "react": [
+      "Bell"
+    ],
+    "label": "Dzwonek"
+  },
+  "bell-off": {
+    "flutter": [
+      "notifications_off"
+    ]
+  },
+  "bell-plus": {
+    "flutter": [
+      "notification_add_outlined"
+    ]
+  },
+  "bike": {
+    "flutter": [
+      "directions_bike_outlined"
+    ],
+    "label": "Rower"
+  },
+  "bolt": {
+    "flutter": [
+      "bolt_outlined"
+    ],
+    "react": [
+      "Zap"
+    ],
+    "label": "Błyskawica"
+  },
+  "bookmark": {
+    "flutter": [
+      "bookmark_outlined"
+    ],
+    "label": "Zakładka"
+  },
+  "briefcase": {
+    "flutter": [
+      "work",
+      "work_outlined"
+    ],
+    "react": [
+      "Briefcase"
+    ],
+    "label": "Teczka"
+  },
+  "brightness-half": {
+    "flutter": [
+      "brightness_6"
+    ]
+  },
+  "building": {
+    "flutter": [
+      "business",
+      "business_outlined"
+    ],
+    "react": [
+      "Building2"
+    ],
+    "label": "Biuro"
+  },
+  "building-bank": {
+    "flutter": [
+      "account_balance",
+      "account_balance_outlined"
+    ],
+    "products": [
+      "product_credit_sanctions"
+    ],
+    "react": [
+      "Landmark"
+    ],
+    "label": "Sankcja kredytowa · Bank"
+  },
+  "building-community": {
+    "flutter": [
+      "apartment_outlined"
+    ],
+    "label": "Blok"
+  },
+  "building-estate": {
+    "flutter": [
+      "house_outlined"
+    ],
+    "label": "Budynek"
+  },
+  "building-store": {
+    "flutter": [
+      "store_outlined"
+    ],
+    "label": "Sklep"
+  },
+  "building-warehouse": {
+    "flutter": [
+      "warehouse_outlined"
+    ],
+    "label": "Magazyn"
+  },
+  "buildings": {
+    "flutter": [
+      "home_work",
+      "location_city_rounded"
+    ]
+  },
+  "bulb": {
+    "flutter": [
+      "lightbulb_outlined"
+    ],
+    "label": "Żarówka"
+  },
+  "calculator": {
+    "flutter": [
+      "calculate_outlined"
+    ]
+  },
+  "calendar": {
+    "flutter": [
+      "calendar_month_outlined",
+      "calendar_today",
+      "calendar_today_outlined"
+    ],
+    "react": [
+      "CalendarDays"
+    ],
+    "label": "Kalendarz"
+  },
+  "calendar-check": {
+    "flutter": [
+      "event_available",
+      "event_available_outlined"
+    ],
+    "react": [
+      "CalendarCheck"
+    ],
+    "label": "Umówione spotkanie"
+  },
+  "calendar-clock": {
+    "react": [
+      "CalendarClock"
+    ]
+  },
+  "calendar-event": {
+    "flutter": [
+      "event_note",
+      "event_outlined"
+    ],
+    "label": "Wydarzenie"
+  },
+  "calendar-plus": {
+    "react": [
+      "CalendarPlus"
+    ],
+    "label": "Umów spotkanie"
+  },
+  "calendar-x": {
+    "flutter": [
+      "event_busy",
+      "event_busy_outlined"
+    ],
+    "react": [
+      "CalendarX"
+    ]
+  },
+  "camera": {
+    "flutter": [
+      "photo_camera_outlined"
+    ]
+  },
+  "car": {
+    "flutter": [
+      "directions_car_outlined"
+    ],
+    "react": [
+      "Car"
+    ],
+    "label": "Samochód"
+  },
+  "car-garage": {
+    "flutter": [
+      "garage_outlined"
+    ],
+    "label": "Garaż"
+  },
+  "category": {
+    "flutter": [
+      "category",
+      "widgets_outlined"
+    ]
+  },
+  "charging-pile": {
+    "products": [
+      "product_ev_chargers"
+    ],
+    "label": "Ładowarka elektryczna"
+  },
+  "chart-bar": {
+    "flutter": [
+      "bar_chart"
+    ],
+    "react": [
+      "ChartColumn"
+    ]
+  },
+  "chart-pie": {
+    "flutter": [
+      "pie_chart"
+    ],
+    "label": "Diagram"
+  },
+  "check": {
+    "flutter": [
+      "check"
+    ],
+    "react": [
+      "Check"
+    ]
+  },
+  "chevron-down": {
+    "flutter": [
+      "keyboard_arrow_down",
+      "keyboard_arrow_down_rounded"
+    ],
+    "react": [
+      "ChevronDown"
+    ]
+  },
+  "chevron-left": {
+    "flutter": [
+      "chevron_left"
+    ],
+    "react": [
+      "ChevronLeft"
+    ]
+  },
+  "chevron-right": {
+    "flutter": [
+      "chevron_right"
+    ],
+    "react": [
+      "ChevronRight"
+    ]
+  },
+  "chevron-up": {
+    "flutter": [
+      "keyboard_arrow_up_rounded"
+    ]
+  },
+  "circle": {
+    "flutter": [
+      "radio_button_unchecked"
+    ]
+  },
+  "circle-check": {
+    "flutter": [
+      "check_circle",
+      "check_circle_outlined",
+      "task_alt"
+    ],
+    "react": [
+      "CheckCircle2"
+    ],
+    "label": "Ptaszek"
+  },
+  "circle-dot": {
+    "flutter": [
+      "radio_button_checked"
+    ]
+  },
+  "circle-plus": {
+    "flutter": [
+      "add_circle_rounded"
+    ]
+  },
+  "circle-x": {
+    "flutter": [
+      "cancel_outlined"
+    ],
+    "label": "Krzyżyk"
+  },
+  "circuit-ground": {
+    "products": [
+      "product_transmission_easement"
+    ],
+    "react": [
+      "UtilityPole"
+    ],
+    "label": "Służebność przesyłowa"
+  },
+  "clipboard-list": {
+    "react": [
+      "ClipboardList"
+    ]
+  },
+  "clock": {
+    "flutter": [
+      "schedule",
+      "schedule_outlined"
+    ],
+    "react": [
+      "Clock"
+    ],
+    "label": "Zegar"
+  },
+  "cloud": {
+    "flutter": [
+      "cloud_outlined"
+    ],
+    "label": "Chmura"
+  },
+  "cloud-computing": {
+    "flutter": [
+      "cloud_sync"
+    ]
+  },
+  "cloud-storm": {
+    "flutter": [
+      "thunderstorm_outlined"
+    ],
+    "label": "Burza"
+  },
+  "cloud-upload": {
+    "flutter": [
+      "cloud_upload"
+    ]
+  },
+  "copy": {
+    "react": [
+      "Copy"
+    ]
+  },
+  "credit-card": {
+    "flutter": [
+      "credit_card_outlined"
+    ],
+    "label": "Karta płatnicza"
+  },
+  "current-location": {
+    "flutter": [
+      "my_location_rounded"
+    ],
+    "react": [
+      "LocateFixed"
+    ],
+    "label": "Moja lokalizacja"
+  },
+  "database": {
+    "react": [
+      "Database"
+    ]
+  },
+  "device-mobile": {
+    "react": [
+      "Smartphone"
+    ]
+  },
+  "dots": {
+    "react": [
+      "Ellipsis",
+      "MoreHorizontal"
+    ]
+  },
+  "dots-vertical": {
+    "flutter": [
+      "more_vert"
+    ]
+  },
+  "droplet": {
+    "flutter": [
+      "water_drop_outlined"
+    ],
+    "label": "Kropla"
+  },
+  "exclamation-mark": {
+    "flutter": [
+      "priority_high",
+      "priority_high_outlined",
+      "priority_high_rounded"
+    ],
+    "label": "Wykrzyknik"
+  },
+  "external-link": {
+    "react": [
+      "ExternalLink"
+    ]
+  },
+  "eye": {
+    "flutter": [
+      "visibility_outlined"
+    ],
+    "label": "Oko"
+  },
+  "fence": {
+    "flutter": [
+      "fence_outlined"
+    ],
+    "label": "Ogrodzenie"
+  },
+  "file-invoice": {
+    "flutter": [
+      "request_quote_outlined"
+    ],
+    "label": "Wycena"
+  },
+  "file-pencil": {
+    "react": [
+      "FileSignature"
+    ]
+  },
+  "file-text": {
+    "flutter": [
+      "description",
+      "description_outlined"
+    ],
+    "react": [
+      "FileText"
+    ]
+  },
+  "file-type-pdf": {
+    "flutter": [
+      "picture_as_pdf_outlined"
+    ]
+  },
+  "file-upload": {
+    "flutter": [
+      "file_upload_outlined",
+      "upload_file",
+      "upload_file_outlined"
+    ]
+  },
+  "filter": {
+    "flutter": [
+      "filter_alt_outlined"
+    ],
+    "label": "Filtr"
+  },
+  "flag": {
+    "flutter": [
+      "flag_outlined"
+    ],
+    "label": "Flaga"
+  },
+  "flame": {
+    "flutter": [
+      "fireplace_outlined"
+    ],
+    "label": "Kominek"
+  },
+  "flower": {
+    "flutter": [
+      "local_florist_outlined"
+    ],
+    "label": "Kwiat"
+  },
+  "folder": {
+    "react": [
+      "Folder"
+    ]
+  },
+  "friends": {
+    "flutter": [
+      "people_outlined"
+    ],
+    "label": "Osoby"
+  },
+  "gavel": {
+    "flutter": [
+      "gavel_outlined"
+    ],
+    "label": "Młotek"
+  },
+  "grip-vertical": {
+    "flutter": [
+      "drag_indicator_rounded"
+    ]
+  },
+  "headset": {
+    "flutter": [
+      "support_agent_outlined"
+    ],
+    "label": "Konsultant"
+  },
+  "heart": {
+    "flutter": [
+      "favorite_border_outlined"
+    ],
+    "react": [
+      "Heart"
+    ],
+    "label": "Serce"
+  },
+  "heart-handshake": {
+    "flutter": [
+      "handshake_outlined",
+      "volunteer_activism_outlined"
+    ],
+    "products": [
+      "product_supporting_benefits"
+    ],
+    "react": [
+      "HeartHandshake"
+    ],
+    "label": "Świadczenie wspierające · Uścisk dłoni"
+  },
+  "heart-rate-monitor": {
+    "flutter": [
+      "health_and_safety",
+      "health_and_safety_outlined"
+    ],
+    "products": [
+      "product_health_benefits"
+    ],
+    "react": [
+      "HeartPulse"
+    ],
+    "label": "Świadczenie zdrowotne"
+  },
+  "helmet": {
+    "flutter": [
+      "engineering_outlined"
+    ],
+    "label": "Inżynier"
+  },
+  "help": {
+    "flutter": [
+      "help_outline_outlined"
+    ],
+    "label": "Pytajnik"
+  },
+  "history": {
+    "flutter": [
+      "history",
+      "history_outlined"
+    ],
+    "react": [
+      "History"
+    ],
+    "label": "Historia"
+  },
+  "home": {
+    "flutter": [
+      "home",
+      "home_outlined"
+    ],
+    "products": [
+      "product_insulation"
+    ],
+    "react": [
+      "House"
+    ],
+    "label": "Ocieplenie · Dom"
+  },
+  "home-2": {
+    "flutter": [
+      "cottage_outlined"
+    ],
+    "label": "Domek"
+  },
+  "home-bolt": {
+    "flutter": [
+      "electrical_services_outlined"
+    ],
+    "label": "Elektryka"
+  },
+  "home-up": {
+    "flutter": [
+      "roofing",
+      "roofing_outlined"
+    ],
+    "products": [
+      "product_eternity"
+    ],
+    "label": "Eternity · Dach"
+  },
+  "hourglass": {
+    "flutter": [
+      "hourglass_top_rounded"
+    ],
+    "react": [
+      "Hourglass"
+    ]
+  },
+  "id": {
+    "flutter": [
+      "badge",
+      "badge_outlined"
+    ],
+    "label": "Identyfikator"
+  },
+  "infinity": {
+    "react": [
+      "Infinity"
+    ]
+  },
+  "info-circle": {
+    "flutter": [
+      "info_outline",
+      "info_outlined"
+    ],
+    "label": "Informacja"
+  },
+  "key": {
+    "flutter": [
+      "key_outlined"
+    ],
+    "react": [
+      "KeyRound"
+    ],
+    "label": "Klucz"
+  },
+  "layout-dashboard": {
+    "flutter": [
+      "dashboard"
+    ]
+  },
+  "layout-list": {
+    "flutter": [
+      "view_agenda_outlined"
+    ]
+  },
+  "leaf": {
+    "flutter": [
+      "eco_outlined"
+    ],
+    "label": "Liść"
+  },
+  "lock": {
+    "flutter": [
+      "lock",
+      "lock_outlined"
+    ],
+    "label": "Kłódka"
+  },
+  "logout": {
+    "react": [
+      "LogOut"
+    ]
+  },
+  "mail": {
+    "flutter": [
+      "email",
+      "mail_outlined"
+    ],
+    "react": [
+      "Mail"
+    ],
+    "label": "Koperta"
+  },
+  "map": {
+    "flutter": [
+      "map_outlined"
+    ],
+    "label": "Mapa"
+  },
+  "map-pin": {
+    "flutter": [
+      "location_on",
+      "location_on_outlined",
+      "place_outlined"
+    ],
+    "react": [
+      "MapPin"
+    ],
+    "label": "Pinezka"
+  },
+  "map-pin-off": {
+    "react": [
+      "MapPinOff"
+    ]
+  },
+  "maximize": {
+    "react": [
+      "Maximize2"
+    ]
+  },
+  "menu": {
+    "flutter": [
+      "menu"
+    ],
+    "react": [
+      "Menu"
+    ]
+  },
+  "message": {
+    "flutter": [
+      "sms_outlined"
+    ],
+    "react": [
+      "MessageSquare",
+      "MessageSquareText"
+    ],
+    "label": "Wiadomość"
+  },
+  "message-circle": {
+    "flutter": [
+      "chat_outlined"
+    ],
+    "label": "Rozmowa"
+  },
+  "microphone": {
+    "flutter": [
+      "mic",
+      "mic_none"
+    ]
+  },
+  "minus": {
+    "flutter": [
+      "remove"
+    ],
+    "react": [
+      "Minus"
+    ]
+  },
+  "mood-smile": {
+    "flutter": [
+      "sentiment_satisfied_alt_rounded"
+    ],
+    "react": [
+      "Smile"
+    ]
+  },
+  "moon": {
+    "flutter": [
+      "dark_mode"
+    ]
+  },
+  "mountain": {
+    "flutter": [
+      "terrain"
+    ]
+  },
+  "navigation": {
+    "flutter": [
+      "navigation_outlined",
+      "navigation_rounded"
+    ],
+    "label": "Nawigacja"
+  },
+  "note": {
+    "flutter": [
+      "sticky_note_2_outlined"
+    ],
+    "react": [
+      "StickyNote"
+    ]
+  },
+  "notes": {
+    "flutter": [
+      "note_alt_outlined"
+    ],
+    "react": [
+      "NotebookPen"
+    ]
+  },
+  "package": {
+    "flutter": [
+      "inventory_2_outlined"
+    ],
+    "react": [
+      "Package"
+    ]
+  },
+  "palette": {
+    "flutter": [
+      "palette"
+    ]
+  },
+  "paw": {
+    "flutter": [
+      "pets_outlined"
+    ],
+    "label": "Łapka"
+  },
+  "pencil": {
+    "flutter": [
+      "edit",
+      "edit_outlined"
+    ],
+    "react": [
+      "PenLine"
+    ],
+    "label": "Edytuj"
+  },
+  "phone": {
+    "flutter": [
+      "phone_outlined"
+    ],
+    "react": [
+      "Phone"
+    ],
+    "label": "Telefon"
+  },
+  "phone-call": {
+    "flutter": [
+      "call_outlined"
+    ],
+    "label": "Słuchawka"
+  },
+  "phone-incoming": {
+    "flutter": [
+      "phone_callback_outlined"
+    ],
+    "label": "Oddzwonienie"
+  },
+  "phone-off": {
+    "react": [
+      "PhoneMissed"
+    ]
+  },
+  "photo-plus": {
+    "flutter": [
+      "add_photo_alternate_outlined"
+    ]
+  },
+  "pick": {
+    "products": [
+      "product_mining_damage"
+    ],
+    "react": [
+      "Pickaxe"
+    ],
+    "label": "Szkoda górnicza"
+  },
+  "pig-money": {
+    "flutter": [
+      "savings_outlined"
+    ],
+    "label": "Skarbonka"
+  },
+  "pipeline": {
+    "flutter": [
+      "plumbing_outlined"
+    ],
+    "label": "Hydraulika"
+  },
+  "plane": {
+    "flutter": [
+      "flight_outlined"
+    ],
+    "label": "Samolot"
+  },
+  "plant": {
+    "flutter": [
+      "yard_outlined"
+    ],
+    "label": "Ogród"
+  },
+  "plant-2": {
+    "flutter": [
+      "grass_outlined"
+    ],
+    "label": "Trawa"
+  },
+  "player-pause": {
+    "flutter": [
+      "pause",
+      "pause_rounded"
+    ]
+  },
+  "player-play": {
+    "flutter": [
+      "play_arrow",
+      "play_arrow_rounded",
+      "play_circle_fill"
+    ]
+  },
+  "player-stop": {
+    "flutter": [
+      "stop_rounded"
+    ]
+  },
+  "plug": {
+    "flutter": [
+      "electrical_services",
+      "power_outlined"
+    ],
+    "react": [
+      "Plug"
+    ],
+    "label": "Wtyczka"
+  },
+  "plus": {
+    "flutter": [
+      "add"
+    ],
+    "react": [
+      "Plus"
+    ],
+    "label": "Dodaj"
+  },
+  "receipt": {
+    "flutter": [
+      "receipt_long_outlined"
+    ],
+    "label": "Rachunek"
+  },
+  "recycle": {
+    "flutter": [
+      "recycling_outlined"
+    ],
+    "label": "Recykling"
+  },
+  "refresh": {
+    "flutter": [
+      "refresh",
+      "sync",
+      "update_outlined"
+    ],
+    "react": [
+      "RefreshCw"
+    ],
+    "label": "Aktualizacja"
+  },
+  "report-analytics": {
+    "flutter": [
+      "assessment_outlined"
+    ],
+    "label": "Wykres"
+  },
+  "rosette-discount-check": {
+    "flutter": [
+      "verified_outlined"
+    ],
+    "react": [
+      "BadgeCheck"
+    ],
+    "label": "Odznaka"
+  },
+  "route": {
+    "flutter": [
+      "near_me",
+      "route"
+    ],
+    "react": [
+      "Route"
+    ],
+    "label": "Trasa"
+  },
+  "scale": {
+    "flutter": [
+      "balance_outlined"
+    ]
+  },
+  "school": {
+    "flutter": [
+      "school_outlined"
+    ],
+    "label": "Nauka"
+  },
+  "search": {
+    "flutter": [
+      "search"
+    ],
+    "react": [
+      "Search"
+    ],
+    "label": "Szukaj"
+  },
+  "send": {
+    "react": [
+      "Send"
+    ]
+  },
+  "settings": {
+    "flutter": [
+      "settings",
+      "settings_outlined"
+    ],
+    "react": [
+      "Settings"
+    ],
+    "label": "Ustawienia"
+  },
+  "shield": {
+    "flutter": [
+      "shield_outlined"
+    ],
+    "label": "Tarcza"
+  },
+  "shield-lock": {
+    "flutter": [
+      "security_outlined"
+    ],
+    "label": "Ochrona"
+  },
+  "shopping-cart": {
+    "flutter": [
+      "shopping_cart_outlined"
+    ],
+    "label": "Koszyk"
+  },
+  "snowflake": {
+    "flutter": [
+      "ac_unit_outlined"
+    ],
+    "label": "Śnieżynka"
+  },
+  "solar-panel": {
+    "flutter": [
+      "solar_power",
+      "solar_power_outlined"
+    ],
+    "products": [
+      "product_photovoltaics"
+    ],
+    "label": "Fotowoltaika · Panele słoneczne"
+  },
+  "square-check": {
+    "flutter": [
+      "task_alt_outlined"
+    ],
+    "label": "Zatwierdzenie"
+  },
+  "stack": {
+    "flutter": [
+      "animation"
+    ]
+  },
+  "star": {
+    "flutter": [
+      "star",
+      "star_outline",
+      "star_outline_rounded",
+      "star_outlined"
+    ],
+    "react": [
+      "Star"
+    ],
+    "label": "Gwiazdka"
+  },
+  "stopwatch": {
+    "flutter": [
+      "timer_outlined"
+    ],
+    "label": "Stoper"
+  },
+  "sun": {
+    "flutter": [
+      "wb_sunny_outlined"
+    ],
+    "react": [
+      "Sun"
+    ],
+    "label": "Słońce"
+  },
+  "table": {
+    "flutter": [
+      "table_chart_outlined",
+      "table_view_outlined"
+    ]
+  },
+  "tag": {
+    "flutter": [
+      "label_outline",
+      "label_outline_rounded",
+      "sell",
+      "sell_outlined"
+    ],
+    "react": [
+      "Tag"
+    ],
+    "label": "Metka"
+  },
+  "target": {
+    "react": [
+      "Target"
+    ],
+    "label": "Cele"
+  },
+  "temperature": {
+    "flutter": [
+      "device_thermostat",
+      "thermostat_outlined"
+    ],
+    "products": [],
+    "react": [
+      "Thermometer"
+    ],
+    "label": "Termometr"
+  },
+  "tool": {
+    "flutter": [
+      "build_outlined"
+    ],
+    "label": "Klucz warsztatowy"
+  },
+  "tools": {
+    "flutter": [
+      "handyman_outlined"
+    ],
+    "label": "Narzędzia"
+  },
+  "tractor": {
+    "flutter": [
+      "agriculture_outlined"
+    ],
+    "label": "Traktor"
+  },
+  "train": {
+    "flutter": [
+      "train_outlined"
+    ],
+    "label": "Pociąg"
+  },
+  "trash": {
+    "flutter": [
+      "delete_outline"
+    ],
+    "react": [
+      "Trash2"
+    ],
+    "label": "Usuń"
+  },
+  "trash-x": {
+    "flutter": [
+      "delete_forever_outlined"
+    ]
+  },
+  "tree": {
+    "flutter": [
+      "park_outlined"
+    ],
+    "label": "Drzewo"
+  },
+  "trees": {
+    "flutter": [
+      "forest_outlined"
+    ],
+    "label": "Las"
+  },
+  "trending-up": {
+    "flutter": [
+      "trending_up",
+      "trending_up_outlined"
+    ],
+    "products": [
+      "product_upsell"
+    ],
+    "react": [
+      "TrendingUp"
+    ],
+    "label": "Upsell · Wzrost"
+  },
+  "truck": {
+    "flutter": [
+      "local_shipping_outlined"
+    ],
+    "label": "Dostawa"
+  },
+  "typography": {
+    "flutter": [
+      "text_fields"
+    ]
+  },
+  "umbrella": {
+    "flutter": [
+      "umbrella_outlined"
+    ],
+    "label": "Parasol"
+  },
+  "user": {
+    "flutter": [
+      "person",
+      "person_outline",
+      "person_outlined"
+    ],
+    "react": [
+      "User",
+      "UserRound"
+    ],
+    "label": "Osoba"
+  },
+  "user-circle": {
+    "flutter": [
+      "account_circle"
+    ],
+    "react": [
+      "UserCircle"
+    ]
+  },
+  "user-plus": {
+    "flutter": [
+      "person_add",
+      "person_add_alt_1"
+    ],
+    "react": [
+      "UserPlus"
+    ],
+    "label": "Dodaj kontakt"
+  },
+  "user-x": {
+    "flutter": [
+      "person_remove_outlined"
+    ],
+    "react": [
+      "UserRoundX"
+    ]
+  },
+  "users": {
+    "flutter": [
+      "contacts_outlined",
+      "groups",
+      "groups_outlined"
+    ],
+    "react": [
+      "Users",
+      "UsersRound"
+    ],
+    "label": "Grupa"
+  },
+  "volume": {
+    "flutter": [
+      "volume_up"
+    ]
+  },
+  "walk": {
+    "flutter": [
+      "directions_walk_rounded"
+    ]
+  },
+  "wallet": {
+    "flutter": [
+      "payments_outlined"
+    ],
+    "react": [
+      "Wallet"
+    ],
+    "label": "Pieniądze"
+  },
+  "wave-sine": {
+    "flutter": [
+      "graphic_eq"
+    ]
+  },
+  "wind-electricity": {
+    "flutter": [
+      "air_outlined"
+    ],
+    "products": [
+      "product_wind_turbines"
+    ],
+    "react": [
+      "Wind"
+    ],
+    "label": "Turbina wiatrowa"
+  },
+  "world": {
+    "flutter": [
+      "public_outlined"
+    ],
+    "label": "Globus"
+  },
+  "x": {
+    "flutter": [
+      "close",
+      "close_rounded"
+    ],
+    "react": [
+      "X"
+    ],
+    "label": "Zamknij"
+  },
+  "zoom-cancel": {
+    "flutter": [
+      "search_off"
+    ]
+  }
+}

@@ -669,7 +669,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   onPressed: _isLoading
                       ? null
                       : () => _goToAuthStep(_previousStepForCurrentStep()),
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(DoorkaIcons.arrow_back),
                 ),
               ),
           ],
@@ -910,7 +910,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 onPressed: () => Navigator.of(
                                   dialogContext,
                                 ).pop(_BusinessCardDialogAction.upload),
-                                icon: const Icon(Icons.upload_file),
+                                icon: const Icon(DoorkaIcons.upload_file),
                                 label: const Text('Wgraj plik'),
                               ),
                             )
@@ -1165,8 +1165,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         : 'Widok kart kontaktów',
                     icon: Icon(
                       (_contactsPageKey.currentState?._showCards ?? false)
-                          ? Icons.table_chart_outlined
-                          : Icons.view_agenda_outlined,
+                          ? DoorkaIcons.table_chart_outlined
+                          : DoorkaIcons.view_agenda_outlined,
                       size: appIconSize,
                       color: context.appColors.textSecondary,
                     ),
@@ -1178,7 +1178,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   PopupMenuButton<String>(
                     tooltip: 'Sortuj',
                     icon: Icon(
-                      Icons.swap_vert,
+                      DoorkaIcons.swap_vert,
                       size: appIconSize,
                       color: context.appColors.textSecondary,
                     ),
@@ -1211,7 +1211,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   PopupMenuButton<String>(
                     tooltip: 'Filtruj',
                     icon: Icon(
-                      Icons.filter_alt_outlined,
+                      DoorkaIcons.filter_alt_outlined,
                       size: appIconSize,
                       color:
                           (_contactsPageKey.currentState?._categoryFilter ?? '')
@@ -1265,7 +1265,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? 'Kontakty'
                         : 'Umówione spotkania',
                     icon: Icon(
-                      Icons.event_available_outlined,
+                      DoorkaIcons.event_available_outlined,
                       size: appIconSize,
                       color:
                           (_contactsPageKey.currentState?._showMeetingsView ??
@@ -1282,7 +1282,7 @@ class _HomeScreenState extends State<HomeScreen> {
               IconButton(
                 tooltip: 'Ustawienia',
                 icon: Icon(
-                  Icons.menu,
+                  DoorkaIcons.menu,
                   size: appIconSize,
                   color: context.appColors.textSecondary,
                 ),
@@ -1369,25 +1369,25 @@ class _QuickActionPage extends StatelessWidget {
     children: [
       _QuickActionTile(
         label: 'Dodaj kontakt',
-        icon: Icons.person_add,
+        icon: DoorkaIcons.person_add,
         color: appWarning,
         onTap: onAddContact,
       ),
       _QuickActionTile(
         label: 'Sprawdź trasy',
-        icon: Icons.near_me,
+        icon: DoorkaIcons.near_me,
         color: const Color(0xFF4DB6AC),
         onTap: onRoutes,
       ),
       _QuickActionTile(
         label: 'Sprawdź realizacje',
-        icon: Icons.description,
+        icon: DoorkaIcons.description,
         color: const Color(0xFF7A263A),
         onTap: onAgreements,
       ),
       _QuickActionTile(
         label: 'Wyślij wizytówkę',
-        icon: Icons.contact_page_outlined,
+        icon: DoorkaIcons.contact_page_outlined,
         color: context.appColors.brand,
         onTap: onSendBusinessCard,
       ),

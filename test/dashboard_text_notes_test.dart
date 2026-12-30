@@ -1,5 +1,6 @@
 import 'package:doorka/app_design.dart';
 import 'package:doorka/features/dashboard/text_notes.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,7 +31,7 @@ void main() {
     final first = find.byKey(const ValueKey('dashboard-text-note-0'));
     expect(tester.getSize(first).height, 48);
     expect(find.byType(GridView), findsNothing);
-    expect(find.byIcon(Icons.sticky_note_2_outlined), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.sticky_note_2_outlined), findsOneWidget);
     final prompt = tester.widget<Text>(
       find.text('Kliknij sekcję, aby napisać notatkę'),
     );

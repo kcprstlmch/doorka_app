@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:doorka/main.dart';
@@ -180,8 +181,8 @@ void main() {
       await tester.longPress(name);
       await tester.pumpAndSettle();
       expect(find.byType(ContactDetailsSheet), findsNothing);
-      expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
-      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(find.byIcon(DoorkaIcons.radio_button_unchecked), findsNothing);
+      expect(find.byIcon(DoorkaIcons.check_circle), findsNothing);
       await tester.drag(name, const Offset(-250, 0));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(name), before);

@@ -1,3 +1,4 @@
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -99,7 +100,7 @@ class _DashboardTextNotesState extends State<DashboardTextNotes> {
               ),
               const SizedBox(width: 8),
               Icon(
-                Icons.sticky_note_2_outlined,
+                DoorkaIcons.sticky_note_2_outlined,
                 size: 22,
                 color: context.appColors.textSecondary,
               ),
@@ -178,7 +179,7 @@ class _TextNoteEditorState extends State<_TextNoteEditor> {
         IconButton(
           tooltip: 'Zapisz notatkę',
           onPressed: _saving ? null : _save,
-          icon: Icon(Icons.check, color: context.appColors.brand),
+          icon: Icon(DoorkaIcons.check, color: context.appColors.brand),
         ),
       ],
     ),

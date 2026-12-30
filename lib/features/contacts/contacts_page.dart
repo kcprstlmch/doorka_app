@@ -312,7 +312,7 @@ class _ContactsPageState extends State<ContactsPage> {
 
                 if (snapshot.hasError) {
                   return _EmptyState(
-                    icon: Icons.error_outline,
+                    icon: DoorkaIcons.error_outline,
                     text: 'Nie udało się pobrać kontaktów.',
                     detail: snapshot.error.toString(),
                   );
@@ -369,8 +369,8 @@ class _ContactsPageState extends State<ContactsPage> {
                                     child: Center(
                                       child: _EmptyState(
                                         icon: _contactsCache.isEmpty
-                                            ? Icons.contacts_outlined
-                                            : Icons.search_off,
+                                            ? DoorkaIcons.contacts_outlined
+                                            : DoorkaIcons.search_off,
                                         text: _contactsCache.isEmpty
                                             ? 'Nie masz jeszcze kontaktów.'
                                             : 'Brak wyników',
@@ -589,23 +589,23 @@ class ContactInformationCard extends StatelessWidget {
                 ),
                 if (_hasMultiStageLabel(contact))
                   field(
-                    Icons.label_outline,
+                    DoorkaIcons.label_outline,
                     'Etykieta',
                     _multiStageContactLabel,
                   ),
-                field(Icons.phone_outlined, 'Telefon', contact.phone),
+                field(DoorkaIcons.phone_outlined, 'Telefon', contact.phone),
                 field(
-                  Icons.location_on_outlined,
+                  DoorkaIcons.location_on_outlined,
                   'Adres',
                   _displayContactAddress(contact),
                 ),
                 field(
-                  Icons.inventory_2_outlined,
+                  DoorkaIcons.inventory_2_outlined,
                   'Posiadane produkty',
                   products.map((p) => p.label).join(', '),
                 ),
                 field(
-                  Icons.sticky_note_2_outlined,
+                  DoorkaIcons.sticky_note_2_outlined,
                   'Notatka',
                   notePreview ?? contact.note,
                 ),
@@ -700,7 +700,7 @@ class _ContactLabelRibbon extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.only(bottom: compact ? 4 : 6),
               child: Icon(
-                Icons.star,
+                DoorkaIcons.star,
                 color: Colors.white,
                 size: compact ? 15 : 17,
               ),

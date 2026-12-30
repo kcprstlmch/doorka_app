@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:doorka/data/voice_notes.dart';
 import 'package:doorka/app_design.dart';
 import 'package:doorka/features/dashboard/voice_notes.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wav/wav.dart';
@@ -91,8 +92,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.notes.single.durationMs, 3000);
     expect(recorder.stops, 1);
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
-    expect(find.byIcon(Icons.play_arrow), findsNothing);
+    expect(find.byIcon(DoorkaIcons.volume_up), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.play_arrow), findsNothing);
     expect(find.byTooltip('Dodaj głosówkę'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -115,14 +116,14 @@ void main() {
       )),
     ));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.mic), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.mic), findsOneWidget);
     await tester.tap(find.byTooltip('Dodaj głosówkę'));
     await tester.pumpAndSettle();
     store.notes.add(note('recorded', 14));
     Navigator.of(tester.element(find.byKey(const ValueKey('voice-notes-panel')))).pop();
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.volume_up), findsOneWidget);
-    expect(find.byIcon(Icons.mic), findsNothing);
+    expect(find.byIcon(DoorkaIcons.volume_up), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.mic), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -186,7 +187,7 @@ void main() {
       final store = FakeVoiceStore()
         ..notes.addAll(List.generate(5, (i) => note('note-$i', i + 1)));
       await show(tester, store, FakeVoiceRecorder());
-      expect(find.byIcon(Icons.mic), findsNothing);
+      expect(find.byIcon(DoorkaIcons.mic), findsNothing);
       expect(find.text('Kliknij mikrofon, aby nagrać głosówkę'), findsNothing);
       expect(find.byKey(const ValueKey('voice-note-recording-row')), findsNothing);
       expect(find.text('05.11.2026\n18:30'), findsNothing);
@@ -222,7 +223,7 @@ void main() {
     expect((panel.foregroundDecoration! as BoxDecoration).border, isNotNull);
     expect(
       tester.getCenter(placeholder).dy,
-      closeTo(tester.getCenter(find.byIcon(Icons.mic)).dy, 1),
+      closeTo(tester.getCenter(find.byIcon(DoorkaIcons.mic)).dy, 1),
     );
     expect(tester.widget<Text>(placeholder).style!.fontSize, 12);
     expect(tester.widget<Text>(placeholder).style!.fontWeight, FontWeight.w300);
@@ -236,8 +237,8 @@ void main() {
     await tester.tap(find.byTooltip('Pauza'));
     await tester.pumpAndSettle();
     expect(recorder.paused, isTrue);
-    expect(find.widgetWithIcon(IconButton, Icons.mic), findsOneWidget);
-    expect(find.widgetWithIcon(IconButton, Icons.play_arrow), findsNothing);
+    expect(find.widgetWithIcon(IconButton, DoorkaIcons.mic), findsOneWidget);
+    expect(find.widgetWithIcon(IconButton, DoorkaIcons.play_arrow), findsNothing);
     recorder.audio.add(Uint8List(3200));
     await tester.pump();
     await tester.tap(find.byTooltip('Wznów'));
@@ -265,17 +266,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(
-      tester.getTopRight(find.byIcon(Icons.mic)).dx,
-      tester.getTopRight(find.byIcon(Icons.close).last).dx,
+      tester.getTopRight(find.byIcon(DoorkaIcons.mic)).dx,
+      tester.getTopRight(find.byIcon(DoorkaIcons.close).last).dx,
     );
     expect(
-      tester.getCenter(find.byIcon(Icons.mic)).dy,
-      greaterThan(tester.getCenter(find.byIcon(Icons.close).last).dy),
+      tester.getCenter(find.byIcon(DoorkaIcons.mic)).dy,
+      greaterThan(tester.getCenter(find.byIcon(DoorkaIcons.close).last).dy),
     );
     expect(find.text('Kliknij mikrofon, aby nagrać głosówkę'), findsOneWidget);
     expect(
       tester.getTopRight(find.text('18:30')).dx,
-      lessThan(tester.getTopLeft(find.byIcon(Icons.close).last).dx),
+      lessThan(tester.getTopLeft(find.byIcon(DoorkaIcons.close).last).dx),
     );
     expect(find.byKey(const ValueKey('voice-note-time-divider-layout')), findsNothing);
     expect(find.byKey(const ValueKey('voice-note-recording-divider')), findsOneWidget);
@@ -298,7 +299,7 @@ void main() {
                 decoration: InputDecoration(
                   hintText: 'Wyszukaj',
                   isDense: true,
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: Icon(DoorkaIcons.search),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.all(Radius.circular(6)),
                   ),

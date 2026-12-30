@@ -133,7 +133,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
           if (snapshot.hasError) {
             return _EmptyState(
-              icon: Icons.error_outline,
+              icon: DoorkaIcons.error_outline,
               text: 'Nie udało się pobrać statystyk.',
               detail: snapshot.error.toString(),
             );
@@ -525,7 +525,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
-                  Icons.edit,
+                  DoorkaIcons.edit,
                   size: appIconSize,
                   color: context.appColors.textSecondary,
                 ),
@@ -1232,7 +1232,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
               IconButton(
                 tooltip: 'Poprzedni miesiąc',
                 onPressed: () => _changeMonth(-1),
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(DoorkaIcons.chevron_left),
               ),
               Expanded(
                 child: Text(
@@ -1248,7 +1248,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
               IconButton(
                 tooltip: 'Następny miesiąc',
                 onPressed: () => _changeMonth(1),
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(DoorkaIcons.chevron_right),
               ),
             ],
           ),
@@ -1334,7 +1334,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                       tooltip: 'Informacje o kalendarzu',
                       visualDensity: VisualDensity.compact,
                       onPressed: _showCalendarInfo,
-                      icon: const Icon(Icons.info_outline),
+                      icon: const Icon(DoorkaIcons.info_outline),
                       color: context.appColors.textSecondary,
                     ),
                     IconButton(
@@ -1346,7 +1346,7 @@ class _MonthlyGoalCalendarState extends State<_MonthlyGoalCalendar> {
                           ? _confirmCalendarLayout
                           : _startCalendarEditing,
                       icon: Icon(
-                        _isEditingCalendar ? Icons.check : Icons.edit,
+                        _isEditingCalendar ? DoorkaIcons.check : DoorkaIcons.edit,
                         size: appIconSize,
                         color: _isEditingCalendar
                             ? context.appColors.textPrimary
@@ -2035,7 +2035,7 @@ class _StatDrilldownPage extends StatelessWidget {
         leading: IconButton(
           tooltip: 'Wróć',
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(DoorkaIcons.arrow_back),
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
         bottom: PreferredSize(

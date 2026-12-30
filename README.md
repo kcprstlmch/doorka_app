@@ -57,3 +57,7 @@ Szczegółowe decyzje projektowe znajdują się w folderze `docs`.
 ## Mapy i Simple Routing
 
 Mapy terenu i planera wyświetla flutter_map z kafelkami OpenStreetMap. Przejazdy oblicza Simple Routing (OSRM na danych OpenStreetMap) przez funkcję Supabase plan-route. Google Maps i Apple Maps służą do zewnętrznej nawigacji. [Konfiguracja map i działanie planera](docs/sections/RoutePlan.md).
+
+## Ikony
+
+[Tabler Outline](tool/icons/README.md) jest wspólnym katalogiem aplikacji i CRM. Podgląd otworzysz w [index.html](tool/icons/index.html).

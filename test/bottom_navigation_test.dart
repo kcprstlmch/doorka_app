@@ -1,4 +1,5 @@
 import 'package:doorka/main.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,8 +24,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
     final action = find.byKey(const ValueKey('bottom-add-contact'));
-    final search = find.byIcon(Icons.search);
-    final routes = find.byIcon(Icons.near_me);
+    final search = find.byIcon(DoorkaIcons.search);
+    final routes = find.byIcon(DoorkaIcons.near_me);
     expect(action, findsOneWidget);
     expect(tester.getSize(action), const Size(41, 41));
     expect(tester.widget<IconButton>(action).iconSize, 30);
@@ -40,11 +41,11 @@ void main() {
       tester.getCenter(routes).dx,
       greaterThan(tester.getCenter(search).dx),
     );
-    expect(find.byIcon(Icons.menu), findsNothing);
-    expect(find.byIcon(Icons.settings_outlined), findsNothing);
+    expect(find.byIcon(DoorkaIcons.menu), findsNothing);
+    expect(find.byIcon(DoorkaIcons.settings_outlined), findsNothing);
     await tester.tap(action);
     expect(openedQuickActions, isTrue);
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.byIcon(DoorkaIcons.search));
     expect(selected, 2);
     await tester.tap(routes);
     expect(selected, 3);
@@ -66,8 +67,8 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
-    final contacts = find.byIcon(Icons.groups);
-    final map = find.byIcon(Icons.near_me);
+    final contacts = find.byIcon(DoorkaIcons.groups);
+    final map = find.byIcon(DoorkaIcons.near_me);
     final start = tester.getCenter(contacts);
     final target = tester.getCenter(map);
     final gesture = await tester.startGesture(start);

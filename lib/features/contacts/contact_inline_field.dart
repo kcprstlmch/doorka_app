@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 
 class ContactInlineField extends StatefulWidget {
@@ -153,7 +154,7 @@ class _ContactInlineFieldState extends State<ContactInlineField> {
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.check, size: 18),
+                      : const Icon(DoorkaIcons.check, size: 18),
                 ),
               ],
             )

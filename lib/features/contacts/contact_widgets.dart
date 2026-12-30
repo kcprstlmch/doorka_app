@@ -55,8 +55,8 @@ class _ConversationDirectionDropdown extends StatelessWidget {
                       Icon(
                         selectedValue ==
                                 _conversationDirectionOptions[index].value
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
+                            ? DoorkaIcons.radio_button_checked
+                            : DoorkaIcons.radio_button_unchecked,
                         size: 20,
                         color:
                             selectedValue ==
@@ -79,7 +79,7 @@ class ContactTile extends StatefulWidget {
   const ContactTile({
     super.key,
     required this.contact,
-    this.primaryActionIcon = Icons.event_available_outlined,
+    this.primaryActionIcon = DoorkaIcons.event_available_outlined,
     this.primaryActionLabel = '',
     this.onPrimaryAction,
     this.onDelete,
@@ -96,7 +96,7 @@ class ContactTile extends StatefulWidget {
     this.onOpened,
     this.notePreview,
     this.primaryActionColor = appBrand,
-    this.secondaryActionIcon = Icons.delete_outline,
+    this.secondaryActionIcon = DoorkaIcons.delete_outline,
     this.secondaryActionLabel = 'Usuń',
     this.secondaryActionColor = appDanger,
     this.secondaryConfirmationTitle = 'Czy na pewno chcesz usunąć?',
@@ -261,7 +261,7 @@ class _ContactDetailPicker extends StatelessWidget {
                   Expanded(child: value),
                   if (showArrow)
                     Icon(
-                      Icons.keyboard_arrow_down,
+                      DoorkaIcons.keyboard_arrow_down,
                       size: 20,
                       color: context.appColors.brand,
                     ),
@@ -547,7 +547,7 @@ class _ContactTileState extends State<ContactTile> {
                               child: Padding(
                                 padding: EdgeInsets.all(2),
                                 child: Icon(
-                                  Icons.schedule_outlined,
+                                  DoorkaIcons.schedule_outlined,
                                   size: appIconSize,
                                   color: context.appColors.textPrimary,
                                 ),
@@ -615,15 +615,15 @@ class _ContactTileState extends State<ContactTile> {
                                 children: [
                                   for (final field in [
                                     (
-                                      Icons.phone_outlined,
+                                      DoorkaIcons.phone_outlined,
                                       contact.phone.trim(),
                                     ),
                                     (
-                                      Icons.location_on_outlined,
+                                      DoorkaIcons.location_on_outlined,
                                       _displayTileContactAddress(contact),
                                     ),
                                   ]) ...[
-                                    if (field.$1 == Icons.location_on_outlined)
+                                    if (field.$1 == DoorkaIcons.location_on_outlined)
                                       const SizedBox(height: 5),
                                     Row(
                                       crossAxisAlignment:
@@ -640,7 +640,7 @@ class _ContactTileState extends State<ContactTile> {
                                           child: Text(
                                             field.$2,
                                             maxLines:
-                                                field.$1 == Icons.phone_outlined
+                                                field.$1 == DoorkaIcons.phone_outlined
                                                 ? 1
                                                 : 2,
                                             overflow: TextOverflow.ellipsis,
@@ -681,7 +681,7 @@ class _ContactTileState extends State<ContactTile> {
                                               contact.address,
                                             ),
                                       icon: const Icon(
-                                        Icons.home_outlined,
+                                        DoorkaIcons.home_outlined,
                                         semanticLabel: 'Nawiguj',
                                       ),
                                     ),
@@ -701,7 +701,7 @@ class _ContactTileState extends State<ContactTile> {
                                               contact.phone,
                                             ),
                                       icon: const Icon(
-                                        Icons.phone_outlined,
+                                        DoorkaIcons.phone_outlined,
                                         semanticLabel: 'Zadzwoń',
                                       ),
                                     ),
@@ -713,7 +713,7 @@ class _ContactTileState extends State<ContactTile> {
                                         : () =>
                                               _sendSms(context, contact.phone),
                                     icon: const Icon(
-                                      Icons.sms_outlined,
+                                      DoorkaIcons.sms_outlined,
                                       semanticLabel: 'Wyślij SMS',
                                     ),
                                   ),
@@ -749,7 +749,7 @@ class _ContactTileState extends State<ContactTile> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              Icons.phone_outlined,
+                              DoorkaIcons.phone_outlined,
                               size: 14,
                               color: context.appColors.textSecondary,
                             ),
@@ -774,7 +774,7 @@ class _ContactTileState extends State<ContactTile> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            Icons.location_on_outlined,
+                            DoorkaIcons.location_on_outlined,
                             size: 14,
                             color: context.appColors.textSecondary,
                           ),
@@ -811,7 +811,7 @@ class _ContactTileState extends State<ContactTile> {
                         children: [
                           if (isCompactCard && !isMeetingTile) ...[
                             Icon(
-                              Icons.sticky_note_2_outlined,
+                              DoorkaIcons.sticky_note_2_outlined,
                               size: 14,
                               color: context.appColors.textSecondary,
                             ),
@@ -1111,7 +1111,7 @@ class _ContactTileState extends State<ContactTile> {
                     : () => _callPhone(context, contact.phone),
                 child: data(
                   contact.phone.trim(),
-                  icon: Icons.phone_outlined,
+                  icon: DoorkaIcons.phone_outlined,
                   lines: 1,
                 ),
               ),
@@ -1122,7 +1122,7 @@ class _ContactTileState extends State<ContactTile> {
                     : () => _openMap(context, contact.address),
                 child: data(
                   _displayTileContactAddress(contact),
-                  icon: Icons.location_on_outlined,
+                  icon: DoorkaIcons.location_on_outlined,
                   lines: 3,
                 ),
               ),
@@ -1165,9 +1165,9 @@ class _ContactTileState extends State<ContactTile> {
         final details = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            data(Icons.phone_outlined, contact.phone),
+            data(DoorkaIcons.phone_outlined, contact.phone),
             const SizedBox(height: 4),
-            data(Icons.location_on_outlined, address, lines: 3),
+            data(DoorkaIcons.location_on_outlined, address, lines: 3),
           ],
         );
         final actions = Row(
@@ -1176,7 +1176,7 @@ class _ContactTileState extends State<ContactTile> {
             IconButton(
               tooltip: 'Nawiguj',
               icon: Icon(
-                Icons.home_outlined,
+                DoorkaIcons.home_outlined,
                 size: appIconSize,
                 color: context.appColors.textPrimary,
               ),
@@ -1187,7 +1187,7 @@ class _ContactTileState extends State<ContactTile> {
             IconButton(
               tooltip: 'Zadzwoń',
               icon: Icon(
-                Icons.phone_outlined,
+                DoorkaIcons.phone_outlined,
                 size: appIconSize,
                 color: context.appColors.textPrimary,
               ),
@@ -1259,7 +1259,7 @@ class _DialogTitleWithClose extends StatelessWidget {
               padding: EdgeInsets.zero,
               visualDensity: VisualDensity.compact,
               onPressed: onClose,
-              icon: const Icon(Icons.close, size: appIconSize),
+              icon: const Icon(DoorkaIcons.close, size: appIconSize),
             ),
           ),
         ],
@@ -1326,8 +1326,8 @@ class _ContactDetailsToggle extends StatelessWidget {
           ),
           Icon(
             expanded
-                ? Icons.keyboard_arrow_up_rounded
-                : Icons.keyboard_arrow_down_rounded,
+                ? DoorkaIcons.keyboard_arrow_up_rounded
+                : DoorkaIcons.keyboard_arrow_down_rounded,
             color: context.appColors.textSecondary,
             size: appIconSize,
           ),
@@ -1486,7 +1486,7 @@ Future<String?> _showContactTypesPicker(
                           tooltip: 'Zamknij',
                           onPressed: () =>
                               Navigator.of(context).pop(selectedValue),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(DoorkaIcons.close),
                         ),
                       ],
                     ),
@@ -1632,7 +1632,7 @@ class _ContactProductCategoryHeader extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   onPressed: onToggle,
                   icon: Icon(
-                    expanded ? Icons.keyboard_arrow_down : Icons.chevron_right,
+                    expanded ? DoorkaIcons.keyboard_arrow_down : DoorkaIcons.chevron_right,
                     color: Colors.white.withValues(alpha: 0.55),
                   ),
                 ),
@@ -1760,6 +1760,10 @@ class _EditableContactTypeListTileState
           ),
           child: Row(
             children: [
+              if (widget.type.icon != null) ...[
+                Icon(widget.type.icon, size: appIconSize, color: widget.type.color),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: _isEditing
                     ? TextField(
@@ -1787,7 +1791,7 @@ class _EditableContactTypeListTileState
                       ? null
                       : (_isEditing ? _save : _startEditing),
                   icon: Icon(
-                    _isEditing ? Icons.check : Icons.edit,
+                    _isEditing ? DoorkaIcons.check : DoorkaIcons.edit,
                     size: appIconSize,
                     color: _isEditing
                         ? context.appColors.textPrimary
@@ -1833,7 +1837,7 @@ class _ContactTypeAddButton extends StatelessWidget {
           ),
           child: label == null
               ? Icon(
-                  Icons.add,
+                  DoorkaIcons.add,
                   size: appIconSize,
                   color: context.appColors.textSecondary,
                 )
@@ -1987,7 +1991,7 @@ Future<ContactStatus?> showContactStatusEditor(
                     IconButton(
                       tooltip: 'Zamknij',
                       onPressed: () => Navigator.pop(modalContext),
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(DoorkaIcons.close),
                     ),
                   ],
                 ),
@@ -2093,7 +2097,7 @@ class _SwipeDeleteActionPane extends StatelessWidget {
               child: Opacity(
                 opacity: iconOpacity,
                 child: const Icon(
-                  Icons.close,
+                  DoorkaIcons.close,
                   color: Colors.white,
                   size: appIconSize,
                 ),
@@ -3937,7 +3941,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     details,
                                   ),
                                 ),
-                          icon: const Icon(Icons.check),
+                          icon: const Icon(DoorkaIcons.check),
                           label: const Text('Zapisz informacje'),
                         ),
                     ],
@@ -4239,7 +4243,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                               value: 'route_plan',
                                               child: Row(
                                                 children: [
-                                                  Icon(Icons.arrow_forward),
+                                                  Icon(DoorkaIcons.arrow_forward),
                                                   SizedBox(width: 10),
                                                   Text('Zaplanuj trasę'),
                                                 ],
@@ -4249,7 +4253,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                               value: 'delete',
                                               child: Row(
                                                 children: [
-                                                  Icon(Icons.delete_outline),
+                                                  Icon(DoorkaIcons.delete_outline),
                                                   SizedBox(width: 10),
                                                   Text('Usuń'),
                                                 ],
@@ -4259,7 +4263,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                               value: 'archive',
                                               child: Row(
                                                 children: [
-                                                  Icon(Icons.archive_outlined),
+                                                  Icon(DoorkaIcons.archive_outlined),
                                                   SizedBox(width: 10),
                                                   Text('Dodaj do archiwum'),
                                                 ],
@@ -4269,7 +4273,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                           child: const SizedBox(
                                             width: 40,
                                             height: 40,
-                                            child: Icon(Icons.more_vert),
+                                            child: Icon(DoorkaIcons.more_vert),
                                           ),
                                         ),
                                     ],
@@ -4287,7 +4291,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       tooltip: 'Otwórz Street View',
                                       visualDensity: VisualDensity.compact,
                                       icon: const Icon(
-                                        Icons.location_on_outlined,
+                                        DoorkaIcons.location_on_outlined,
                                         size: appIconSize,
                                       ),
                                       onPressed: () => _openContactStreetView(
@@ -4318,7 +4322,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                                   phone: phone,
                                                 ),
                                           icon: Icon(
-                                            Icons.badge_outlined,
+                                            DoorkaIcons.badge_outlined,
                                             color: hasBusinessCard
                                                 ? context.appColors.brand
                                                 : context
@@ -4349,8 +4353,8 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                             },
                                       icon: Icon(
                                         _isEditingDetails
-                                            ? Icons.check
-                                            : Icons.edit,
+                                            ? DoorkaIcons.check
+                                            : DoorkaIcons.edit,
                                         color: context.appColors.textPrimary,
                                       ),
                                     ),
@@ -4380,7 +4384,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       Expanded(
                                         child: _ContactDetailActionTile(
                                           compact: true,
-                                          icon: Icons.home,
+                                          icon: DoorkaIcons.home,
                                           label: 'Podjedź',
                                           onPressed: address.isEmpty
                                               ? null
@@ -4392,7 +4396,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       Expanded(
                                         child: _ContactDetailActionTile(
                                           compact: true,
-                                          icon: Icons.badge_outlined,
+                                          icon: DoorkaIcons.badge_outlined,
                                           label: 'Wyślij\nwizytówkę',
                                           onPressed: phone.isEmpty
                                               ? null
@@ -4407,7 +4411,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       Expanded(
                                         child: _ContactDetailActionTile(
                                           compact: true,
-                                          icon: Icons.sms_outlined,
+                                          icon: DoorkaIcons.sms_outlined,
                                           label: 'Wyślij SMS',
                                           onPressed: phone.isEmpty
                                               ? null
@@ -4424,7 +4428,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                         if (!isMeeting) ...[
                           _ContactDetailsInfoRow(
                             label: 'Nr telefonu',
-                            icon: Icons.phone_outlined,
+                            icon: DoorkaIcons.phone_outlined,
                             contentMinHeight: 40,
                             value: _phoneController.text,
                             child: _inlineContactField(
@@ -4437,7 +4441,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                           ),
                           _ContactDetailsInfoRow(
                             label: 'Adres',
-                            icon: Icons.location_on_outlined,
+                            icon: DoorkaIcons.location_on_outlined,
                             contentMinHeight: 40,
                             value: _formatAddressLabel(
                               address: _addressController.text,
@@ -4462,7 +4466,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                           ),
                           _ContactDetailsInfoRow(
                             label: 'Opis kontaktu',
-                            icon: Icons.description,
+                            icon: DoorkaIcons.description,
                             contentMinHeight: 40,
                             value: _noteController.text,
                             child: _inlineContactField(
@@ -4500,7 +4504,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     if (!_hasMultiStageLabel(contact))
                                       _ContactDetailsInfoRow(
                                         label: 'Etykieta',
-                                        icon: Icons.label_outline,
+                                        icon: DoorkaIcons.label_outline,
                                         hideLeading: true,
                                         contentMinHeight: 40,
                                         value: '',
@@ -4535,7 +4539,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                                 ),
                                                 const SizedBox(width: 4),
                                                 Icon(
-                                                  Icons.keyboard_arrow_down,
+                                                  DoorkaIcons.keyboard_arrow_down,
                                                   size: 20,
                                                   color:
                                                       context.appColors.brand,
@@ -4548,7 +4552,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     if (!isMeeting) ...[
                                       _ContactDetailsInfoRow(
                                         label: 'Adres e-mail',
-                                        icon: Icons.alternate_email,
+                                        icon: DoorkaIcons.alternate_email,
                                         contentMinHeight: 40,
                                         value: contact.email,
                                         child: _inlineContactField(
@@ -4562,7 +4566,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       ),
                                       _ContactDetailsInfoRow(
                                         label: 'Notatka głosowa',
-                                        icon: Icons.graphic_eq,
+                                        icon: DoorkaIcons.graphic_eq,
                                         contentMinHeight: 40,
                                         value: '',
                                         child: DashboardVoiceNotes(
@@ -4575,7 +4579,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       ),
                                       _ContactDetailsInfoRow(
                                         label: 'Właściciel domu?',
-                                        icon: Icons.home_outlined,
+                                        icon: DoorkaIcons.home_outlined,
                                         contentMinHeight: 40,
                                         value: _isHomeowner ? 'Tak' : 'Nie',
                                         child: Row(
@@ -4620,7 +4624,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                       ),
                                       _ContactDetailsInfoRow(
                                         label: 'Ważny kontakt',
-                                        icon: Icons.star_outline,
+                                        icon: DoorkaIcons.star_outline,
                                         contentMinHeight: 40,
                                         value: contact.isImportant
                                             ? 'Tak'
@@ -4667,11 +4671,9 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                               label: 'Posiadany produkt',
                                               value: _ownedProductsSummary(),
                                               showArrow: true,
-                                              leading: Image.asset(
-                                                'assets/images/owned_box.png',
-                                                width: 20,
-                                                height: 20,
-                                                fit: BoxFit.contain,
+                                              leading: const Icon(
+                                                DoorkaIcons.inventory_2_outlined,
+                                                size: 20,
                                                 semanticLabel:
                                                     'Posiadany produkt',
                                               ),
@@ -4947,7 +4949,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                               ? _pickFollowUpDateForContact
                                               : null,
                                           icon: const Icon(
-                                            Icons.event_outlined,
+                                            DoorkaIcons.event_outlined,
                                           ),
                                           label: Text(
                                             _contactFollowUpDate == null
@@ -5030,7 +5032,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                     ),
                                     shape: const StadiumBorder(),
                                   ),
-                                  icon: const Icon(Icons.notifications_none),
+                                  icon: const Icon(DoorkaIcons.notifications_none),
                                   label: Text(
                                     _isWaitingContact &&
                                             _contactFollowUpDate != null
@@ -5054,7 +5056,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                                   onPressed: _isSaving || _isAutosaving
                                       ? null
                                       : _toggleScheduledContact,
-                                  icon: const Icon(Icons.close),
+                                  icon: const Icon(DoorkaIcons.close),
                                   color: context.appColors.textSecondary,
                                 ),
                               ],
@@ -5144,7 +5146,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                             height: 44,
                             child: _FollowUpActionButton(
                               label: 'Zadzwoń',
-                              icon: Icons.phone_outlined,
+                              icon: DoorkaIcons.phone_outlined,
                               filled: true,
                               fillColor: context.appColors.brandFill,
                               selected: false,
@@ -5209,7 +5211,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                   onPressed: _isSavingTasks
                       ? null
                       : () => _editContactTask(tasks[index]),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  icon: const Icon(DoorkaIcons.edit_outlined, size: 18),
                 ),
                 IconButton(
                   tooltip: 'Usuń zadanie',
@@ -5217,7 +5219,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                   onPressed: _isSavingTasks
                       ? null
                       : () => _deleteContactTask(tasks[index]),
-                  icon: const Icon(Icons.delete_outline, size: 18),
+                  icon: const Icon(DoorkaIcons.delete_outline, size: 18),
                 ),
               ],
             ),
@@ -5261,7 +5263,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                       ),
                     ),
                     onPressed: _isSavingTasks ? null : _addContactTask,
-                    child: const Icon(Icons.add),
+                    child: const Icon(DoorkaIcons.add),
                   ),
                 ),
               ),
@@ -5359,7 +5361,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                         onPressed: _isHandlingAttachment
                             ? null
                             : () => _pickContactAttachment(photo: true),
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        icon: const Icon(DoorkaIcons.add_photo_alternate_outlined),
                         label: const Text('Dodaj zdjęcie'),
                       ),
               ),
@@ -5369,7 +5371,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                     ? Row(
                         children: [
                           Icon(
-                            Icons.picture_as_pdf_outlined,
+                            DoorkaIcons.picture_as_pdf_outlined,
                             color: context.appColors.textSecondary,
                           ),
                           const SizedBox(width: 4),
@@ -5415,7 +5417,7 @@ class _ContactDetailsSheetState extends State<ContactDetailsSheet> {
                         onPressed: _isHandlingAttachment
                             ? null
                             : () => _pickContactAttachment(photo: false),
-                        icon: const Icon(Icons.upload_file_outlined),
+                        icon: const Icon(DoorkaIcons.upload_file_outlined),
                         label: const Text('Dodaj PDF'),
                       ),
               ),
@@ -5514,7 +5516,7 @@ class _ContactEventsTimelineState extends State<_ContactEventsTimeline> {
                     ),
                     TextButton.icon(
                       onPressed: _retry,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(DoorkaIcons.refresh),
                       label: const Text('Spróbuj ponownie'),
                     ),
                   ],
@@ -5916,7 +5918,7 @@ class _MeetingActionPanel extends StatelessWidget {
         Expanded(
           child: _MeetingDecisionButton(
             label: 'Spisana umowa',
-            icon: Icons.check,
+            icon: DoorkaIcons.check,
             onTap: onSold,
             filled: true,
           ),
@@ -5925,7 +5927,7 @@ class _MeetingActionPanel extends StatelessWidget {
         Expanded(
           child: _MeetingDecisionButton(
             label: 'Brak sprzedaży',
-            icon: Icons.close,
+            icon: DoorkaIcons.close,
             onTap: onNotSold,
           ),
         ),

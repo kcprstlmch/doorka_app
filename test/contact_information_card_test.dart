@@ -1,5 +1,6 @@
 import 'package:doorka/main.dart';
 import 'package:doorka/app_models.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,10 +90,10 @@ void main() {
     for (final label in ['Telefon:', 'Produkt:', 'Adres:', 'Notatka:']) {
       expect(find.textContaining(label), findsNothing);
     }
-    expect(find.byIcon(Icons.phone_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.location_on_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.sticky_note_2_outlined), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.phone_outlined), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.location_on_outlined), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.inventory_2_outlined), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.sticky_note_2_outlined), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

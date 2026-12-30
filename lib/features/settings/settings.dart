@@ -296,13 +296,13 @@ class _ContactImportExportPageState extends State<ContactImportExportPage> {
           ),
           const SizedBox(height: 18),
           _SettingsAction(
-            icon: Icons.file_upload_outlined,
+            icon: DoorkaIcons.file_upload_outlined,
             label: 'Importuj kontakty',
             onTap: _busy ? () {} : _importFile,
           ),
           const SizedBox(height: 8),
           _SettingsAction(
-            icon: Icons.table_view_outlined,
+            icon: DoorkaIcons.table_view_outlined,
             label: 'Eksportuj kontakty CSV',
             onTap: _busy ? () {} : _exportCsv,
           ),
@@ -493,7 +493,7 @@ class _AccountPageState extends State<AccountPage> {
         description: profileDescription,
         onTap: () => _openSettingsCategory(
           title: 'Konto',
-          icon: Icons.person,
+          icon: DoorkaIcons.person,
           children: [
             ValueListenableBuilder<String?>(
               valueListenable: _displayNameOverrideNotifier,
@@ -502,7 +502,7 @@ class _AccountPageState extends State<AccountPage> {
                     ? overrideName!.trim()
                     : _userDisplayName(_supabase.auth.currentUser);
                 return _SettingsRow(
-                  icon: Icons.badge,
+                  icon: DoorkaIcons.badge,
                   label: 'Imię i nazwisko',
                   value: currentName,
                   onTap: () => _editNickname(currentName),
@@ -510,33 +510,33 @@ class _AccountPageState extends State<AccountPage> {
               },
             ),
             _SettingsRow(
-              icon: Icons.email,
+              icon: DoorkaIcons.email,
               label: 'E-mail',
               value: email.isEmpty ? 'Brak e-maila' : email,
             ),
             _SettingsRow(
-              icon: Icons.home_work,
+              icon: DoorkaIcons.home_work,
               label: 'Adres startowy',
               value: startAddress,
             ),
             _SettingsRow(
-              icon: Icons.badge,
+              icon: DoorkaIcons.badge,
               label: 'Stanowisko',
               value: position.isEmpty ? 'Brak' : position,
             ),
             _SettingsRow(
-              icon: Icons.work,
+              icon: DoorkaIcons.work,
               label: 'Forma zatrudnienia',
               value: employment.isEmpty ? 'Brak' : employment,
             ),
             _SettingsRow(
-              icon: Icons.business,
+              icon: DoorkaIcons.business,
               label: 'Organizacja',
               value: organization,
             ),
-            _SettingsRow(icon: Icons.work, label: 'Praca', value: workMode),
+            _SettingsRow(icon: DoorkaIcons.work, label: 'Praca', value: workMode),
             _SettingsRow(
-              icon: Icons.contact_page_outlined,
+              icon: DoorkaIcons.contact_page_outlined,
               label: 'Wizytówka',
               value: 'Zmień obraz',
               onTap: _pickBusinessCardImage,
@@ -572,7 +572,7 @@ class _AccountPageState extends State<AccountPage> {
                             const SizedBox(height: 14),
                             _SettingsCategoryTile(
                               title: 'Ekran główny',
-                              icon: Icons.dashboard,
+                              icon: DoorkaIcons.dashboard,
                               subtitle: 'Panel główny aplikacji',
                               onTap: () => _pushAccountPage(
                                 const _DashboardLayoutSettingsPage(),
@@ -580,7 +580,7 @@ class _AccountPageState extends State<AccountPage> {
                             ),
                             _SettingsCategoryTile(
                               title: 'Konto',
-                              icon: Icons.person_outline,
+                              icon: DoorkaIcons.person_outline,
                               subtitle: 'Kontakty, spotkania i dane agenta',
                               onTap: () => _pushAccountPage(
                                 const _AccountSettingsPage(),
@@ -588,14 +588,14 @@ class _AccountPageState extends State<AccountPage> {
                             ),
                             _SettingsCategoryTile(
                               title: 'Teren',
-                              icon: Icons.near_me,
+                              icon: DoorkaIcons.near_me,
                               subtitle: 'Miejscowości i punkty na mapie',
                               onTap: () =>
                                   _pushAccountPage(const FieldSettingsPage()),
                             ),
                             _SettingsCategoryTile(
                               title: 'Ustawienia',
-                              icon: Icons.settings,
+                              icon: DoorkaIcons.settings,
                               subtitle: 'Ustawienia aplikacji',
                               showDivider: false,
                               onTap: () => _pushAccountPage(
@@ -644,21 +644,21 @@ class _AccountSettingsPage extends StatelessWidget {
         children: [
           _SettingsCategoryTile(
             title: 'Kontakty',
-            icon: Icons.groups,
+            icon: DoorkaIcons.groups,
             subtitle: 'Realne problemy klientów',
             onTap: () =>
                 _pushSettingsSubpage(context, const ContactStatusesPage()),
           ),
           _SettingsCategoryTile(
             title: 'Spotkania',
-            icon: Icons.archive,
+            icon: DoorkaIcons.archive,
             subtitle: 'Spotkania i usunięte kontakty',
             onTap: () =>
                 _pushSettingsSubpage(context, const ArchiveSettingsPage()),
           ),
           _SettingsCategoryTile(
             title: 'Statystyka',
-            icon: Icons.bar_chart,
+            icon: DoorkaIcons.bar_chart,
             subtitle: 'Wyniki i kalendarz pracy',
             onTap: () => _pushSettingsSubpage(
               context,
@@ -677,7 +677,7 @@ class _AccountSettingsPage extends StatelessWidget {
           ),
           _SettingsCategoryTile(
             title: 'Wizytówka',
-            icon: Icons.contact_page_outlined,
+            icon: DoorkaIcons.contact_page_outlined,
             subtitle: 'Wgraj lub zmień swoją wizytówkę',
             showDivider: false,
             onTap: () => _pushSettingsSubpage(
@@ -780,7 +780,7 @@ class _BusinessCardSettingsPageState extends State<_BusinessCardSettingsPage> {
             },
           ),
           _SettingsAction(
-            icon: Icons.upload_file,
+            icon: DoorkaIcons.upload_file,
             label: _busy ? 'Zapisywanie…' : 'Wgraj lub zmień wizytówkę',
             onTap: _busy ? () {} : _pickBusinessCard,
           ),
@@ -832,13 +832,13 @@ class _SettingsPanelCloseButton extends StatelessWidget {
           IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.chevron_left, size: appIconSize),
+            icon: const Icon(DoorkaIcons.chevron_left, size: appIconSize),
           ),
           const Spacer(),
           IconButton(
             tooltip: 'Zamknij ustawienia',
             onPressed: onClose,
-            icon: const Icon(Icons.close, size: appIconSize),
+            icon: const Icon(DoorkaIcons.close, size: appIconSize),
           ),
         ],
       ),
@@ -905,7 +905,7 @@ class ContactStatusesPage extends StatelessWidget {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text(
             'Kontakty',
@@ -915,7 +915,7 @@ class ContactStatusesPage extends StatelessWidget {
             IconButton(
               tooltip: 'Zamknij',
               onPressed: () => _close(context),
-              icon: const Icon(Icons.close),
+              icon: const Icon(DoorkaIcons.close),
             ),
           ],
           bottom: PreferredSize(
@@ -952,7 +952,7 @@ class ContactStatusesPage extends StatelessWidget {
                   const SizedBox(height: 12),
                   _SettingsCategoryTile(
                     title: 'Import i eksport kontaktów',
-                    icon: Icons.import_export_outlined,
+                    icon: DoorkaIcons.import_export_outlined,
                     subtitle: 'CSV i XLSX',
                     onTap: () => _pushSettingsSubpage(
                       context,
@@ -961,7 +961,7 @@ class ContactStatusesPage extends StatelessWidget {
                   ),
                   _SettingsCategoryTile(
                     title: 'Archiwum kontaktów',
-                    icon: Icons.archive_outlined,
+                    icon: DoorkaIcons.archive_outlined,
                     subtitle: 'Zarchiwizowane kontakty',
                     showDivider: false,
                     onTap: () => _pushSettingsSubpage(
@@ -1081,7 +1081,7 @@ class _ContactArchivePageState extends State<_ContactArchivePage> {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text('Archiwum kontaktów'),
         ),
@@ -1157,7 +1157,7 @@ class _ContactArchivePageState extends State<_ContactArchivePage> {
                       IconButton(
                         tooltip: 'Przywróć do kontaktów',
                         onPressed: () => _restore(entry),
-                        icon: const Icon(Icons.unarchive_outlined),
+                        icon: const Icon(DoorkaIcons.unarchive_outlined),
                       ),
                     ],
                   ),
@@ -1291,7 +1291,7 @@ class _StatusStageSectionState extends State<_StatusStageSection> {
       stage: widget.stage,
       icon:
           editingStatus?.icon ??
-          (widget.stage == 'contact' ? Icons.label_outline_rounded : null),
+          (widget.stage == 'contact' ? DoorkaIcons.label_outline_rounded : null),
       isSystem: false,
     );
 
@@ -1481,7 +1481,7 @@ class _StatusSettingTile extends StatelessWidget {
                   color: context.appColors.danger,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.delete_outline, color: Colors.white),
+                child: const Icon(DoorkaIcons.delete_outline, color: Colors.white),
               ),
               onDismissed: (_) => onDelete(),
               child: Material(
@@ -1521,7 +1521,7 @@ class _StatusSettingTile extends StatelessWidget {
                               horizontal: 2,
                             ),
                             child: Icon(
-                              Icons.label_outline_rounded,
+                              DoorkaIcons.label_outline_rounded,
                               color: context.appColors.textSecondary,
                               size: appIconSize,
                             ),
@@ -1555,7 +1555,7 @@ class _ContactTypeDragHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Icon(
-      Icons.drag_indicator_rounded,
+      DoorkaIcons.drag_indicator_rounded,
       size: appIconSize,
       color: context.appColors.textSecondary.withValues(alpha: 0.45),
     );
@@ -1585,7 +1585,7 @@ class _InlineStatusAddTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.add,
+                DoorkaIcons.add,
                 size: appIconSize,
                 color: context.appColors.textSecondary,
               ),
@@ -1756,7 +1756,7 @@ class _AccountHeaderState extends State<_AccountHeader> {
                     width: 56,
                     height: 56,
                     child: Icon(
-                      Icons.person,
+                      DoorkaIcons.person,
                       color: context.appColors.brand,
                       size: 32,
                     ),
@@ -1948,7 +1948,7 @@ class _AppSettingsPage extends StatelessWidget {
           children: [
             _SettingsCategoryTile(
               title: 'Wygląd',
-              icon: Icons.palette,
+              icon: DoorkaIcons.palette,
               subtitle: 'Tekst i animacje',
               onTap: () => _pushSettingsSubpage(
                 context,
@@ -1957,14 +1957,14 @@ class _AppSettingsPage extends StatelessWidget {
             ),
             _SettingsCategoryTile(
               title: 'Dane i synchronizacja',
-              icon: Icons.cloud_sync,
+              icon: DoorkaIcons.cloud_sync,
               subtitle: 'Zapisy offline',
               onTap: () =>
                   _pushSettingsSubpage(context, const _DataSyncSettingsPage()),
             ),
             _SettingsCategoryTile(
               title: 'Powiadomienia',
-              icon: Icons.notifications,
+              icon: DoorkaIcons.notifications,
               subtitle: 'Przypomnienia',
               onTap: () => _pushSettingsSubpage(
                 context,
@@ -1973,7 +1973,7 @@ class _AppSettingsPage extends StatelessWidget {
             ),
             _SettingsCategoryTile(
               title: 'Narzędzia',
-              icon: Icons.calculate_outlined,
+              icon: DoorkaIcons.calculate_outlined,
               subtitle: 'Kalkulatory i symulatory',
               showDivider: false,
               onTap: () =>
@@ -2089,7 +2089,7 @@ class _DashboardLayoutSettingsPageState
                   trailing: _requiredDashboardSections.contains(id)
                       ? const Tooltip(
                           message: 'Sekcja obowiązkowa',
-                          child: Icon(Icons.lock),
+                          child: Icon(DoorkaIcons.lock),
                         )
                       : Switch(
                           activeThumbColor: context.appColors.brand,
@@ -2145,7 +2145,7 @@ class _SettingsDetailPage extends StatelessWidget {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: Row(
             children: [
@@ -2275,7 +2275,7 @@ class _NotSoldSettingsPageState extends State<NotSoldSettingsPage> {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text(
             'Nieodbyte',
@@ -2394,7 +2394,7 @@ class HistorySettingsPage extends StatelessWidget {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text(
             'Historia',
@@ -2514,7 +2514,7 @@ class _DeletedSettingsPageState extends State<DeletedSettingsPage> {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text(
             'Usunięte',
@@ -2720,7 +2720,7 @@ class _FieldSettingsPageState extends State<FieldSettingsPage> {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text(
             'Teren',
@@ -2758,7 +2758,7 @@ class _FieldSettingsPageState extends State<FieldSettingsPage> {
               children: [
                 _FieldSimpleSettingsTile(
                   key: const ValueKey('field-settings-routes'),
-                  icon: Icons.route,
+                  icon: DoorkaIcons.route,
                   title: 'Trasy',
                   subtitle: 'Trasy przejazdu',
                   onTap: () => _pushSettingsSubpage(
@@ -2771,7 +2771,7 @@ class _FieldSettingsPageState extends State<FieldSettingsPage> {
                   onChanged: (value) => setState(() => _query = value),
                   decoration: InputDecoration(
                     hintText: 'Wyszukaj miejscowość',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(DoorkaIcons.search),
                     filled: true,
                     fillColor: context.appColors.surface,
                     border: OutlineInputBorder(
@@ -2824,7 +2824,7 @@ class _FieldLocalitySettingsPage extends StatelessWidget {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: Text(
             locality.postalCode.isEmpty
@@ -2864,27 +2864,27 @@ class _FieldLocalitySettingsPage extends StatelessWidget {
                 _FieldLocalityStatChip(
                   label: 'Produkty',
                   value: stats.products.toString(),
-                  icon: Icons.widgets_outlined,
+                  icon: DoorkaIcons.widgets_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Kontakty',
                   value: stats.contacts.toString(),
-                  icon: Icons.person_outline,
+                  icon: DoorkaIcons.person_outline,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Umówione',
                   value: stats.meetings.toString(),
-                  icon: Icons.event_available_outlined,
+                  icon: DoorkaIcons.event_available_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Karteczki',
                   value: stats.leaflets.toString(),
-                  icon: Icons.sticky_note_2_outlined,
+                  icon: DoorkaIcons.sticky_note_2_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Ważne',
                   value: stats.important.toString(),
-                  icon: Icons.priority_high_rounded,
+                  icon: DoorkaIcons.priority_high_rounded,
                 ),
               ],
             ),
@@ -3052,7 +3052,7 @@ class _FieldLocalitySettingsTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.location_city_rounded,
+                DoorkaIcons.location_city_rounded,
                 size: appIconSize,
                 color: context.appColors.textSecondary,
               ),
@@ -3131,8 +3131,8 @@ class _FieldContactSettingsTile extends StatelessWidget {
     final subtitle = _displayContactAddress(contact);
     return _FieldSimpleSettingsTile(
       icon: _isMeetingStatus(contact.status)
-          ? Icons.event_available_outlined
-          : Icons.person_outline,
+          ? DoorkaIcons.event_available_outlined
+          : DoorkaIcons.person_outline,
       title: title,
       subtitle: subtitle,
       onTap: () => unawaited(
@@ -3151,7 +3151,7 @@ class _FieldProductSettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final definition = product.product;
     return _FieldSimpleSettingsTile(
-      icon: definition?.icon ?? Icons.category,
+      icon: definition?.icon ?? DoorkaIcons.category,
       iconColor: definition?.color ?? context.appColors.textSecondary,
       title: definition?.name ?? 'Produkt',
       subtitle: product.mapAddress,
@@ -3169,8 +3169,8 @@ class _FieldImportedProductSettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return _FieldSimpleSettingsTile(
       icon: product.isLeaflet
-          ? Icons.sticky_note_2_outlined
-          : Icons.solar_power,
+          ? DoorkaIcons.sticky_note_2_outlined
+          : DoorkaIcons.solar_power,
       iconColor: product.isLeaflet
           ? context.appColors.warning
           : context.appColors.brand,
@@ -3522,7 +3522,7 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
           leading: IconButton(
             tooltip: 'Wróć',
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(DoorkaIcons.arrow_back),
           ),
           title: const Text(
             'Spotkania',
@@ -3571,8 +3571,8 @@ class _ArchiveSettingsPageState extends State<ArchiveSettingsPage> {
                   duration: const Duration(milliseconds: 180),
                   child: Icon(
                     _selectionMode
-                        ? Icons.delete_forever_outlined
-                        : Icons.delete_outline,
+                        ? DoorkaIcons.delete_forever_outlined
+                        : DoorkaIcons.delete_outline,
                     key: ValueKey(_selectionMode),
                   ),
                 ),
@@ -3891,17 +3891,17 @@ class _ArchiveContactTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.event_available_outlined),
+              leading: const Icon(DoorkaIcons.event_available_outlined),
               title: const Text('Przywróć jako spotkanie'),
               onTap: () => Navigator.pop(context, 'restore_meeting'),
             ),
             ListTile(
-              leading: const Icon(Icons.person_outline),
+              leading: const Icon(DoorkaIcons.person_outline),
               title: const Text('Przywróć jako kontakt'),
               onTap: () => Navigator.pop(context, 'restore_contact'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_forever_outlined),
+              leading: const Icon(DoorkaIcons.delete_forever_outlined),
               iconColor: context.appColors.danger,
               textColor: context.appColors.danger,
               title: const Text('Usuń na stałe'),
@@ -3973,8 +3973,8 @@ class _ArchiveContactTile extends StatelessWidget {
                             padding: const EdgeInsets.only(right: 8),
                             child: Icon(
                               selected
-                                  ? Icons.check_circle
-                                  : Icons.radio_button_unchecked,
+                                  ? DoorkaIcons.check_circle
+                                  : DoorkaIcons.radio_button_unchecked,
                               size: appIconSize,
                               color: selected
                                   ? context.appColors.danger
@@ -4183,7 +4183,7 @@ class _UnprocessedMeetingsListState extends State<_UnprocessedMeetingsList> {
                     _manualRefreshTimeout,
                   );
                 }),
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(DoorkaIcons.refresh),
                 label: const Text('Spróbuj ponownie'),
               ),
             ],
@@ -4308,7 +4308,7 @@ class _UnprocessedMeetingsPopupState extends State<_UnprocessedMeetingsPopup> {
                         IconButton(
                           tooltip: 'Zamknij',
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(DoorkaIcons.close),
                         ),
                       ],
                     ),
@@ -4342,14 +4342,14 @@ class _UnprocessedMeetingsPopupState extends State<_UnprocessedMeetingsPopup> {
                       IconButton(
                         tooltip: 'Zamknij',
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(DoorkaIcons.close),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: () => _postponeAllNextWeek(meetings),
-                    icon: const Icon(Icons.update_outlined),
+                    icon: const Icon(DoorkaIcons.update_outlined),
                     label: const Text('Przenieś wszystkie na przyszły tydzień'),
                   ),
                   const SizedBox(height: 10),
@@ -4796,7 +4796,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                           );
                           setDialogState(() => followUpDate = nextDate);
                         },
-                        icon: const Icon(Icons.event_outlined),
+                        icon: const Icon(DoorkaIcons.event_outlined),
                         label: Text(
                           followUpDate == null
                               ? 'Data'
@@ -4828,7 +4828,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                             ),
                           );
                         },
-                        icon: const Icon(Icons.schedule),
+                        icon: const Icon(DoorkaIcons.schedule),
                         label: Text(
                           followUpDate == null
                               ? 'Godzina'
@@ -4853,7 +4853,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                       backgroundColor: context.appColors.dangerFill,
                       foregroundColor: Colors.white,
                     ),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(DoorkaIcons.close),
                     label: const Text('Anuluj'),
                   ),
                 ),
@@ -4871,7 +4871,7 @@ Future<_NotSoldDecision?> _askNotSoldDecision(BuildContext context) async {
                               followUpDate: followUpDate,
                             ),
                           ),
-                    icon: const Icon(Icons.check),
+                    icon: const Icon(DoorkaIcons.check),
                     label: const Text('Zapisz'),
                   ),
                 ),
@@ -5127,7 +5127,7 @@ class _SettingsRow extends StatelessWidget {
           if (onTap != null) ...[
             const SizedBox(width: 6),
             Icon(
-              Icons.edit,
+              DoorkaIcons.edit,
               size: appIconSize,
               color: context.appColors.textSecondary,
             ),
@@ -5218,7 +5218,7 @@ class _SettingsAction extends StatelessWidget {
         icon: icon,
         label: label,
         color: color,
-        trailing: Icon(Icons.chevron_right, color: color),
+        trailing: Icon(DoorkaIcons.chevron_right, color: color),
       ),
     );
   }

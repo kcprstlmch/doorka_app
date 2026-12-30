@@ -107,18 +107,18 @@ class _AppearanceSettingsPageState extends State<_AppearanceSettingsPage> {
         valueListenable: _appearancePreferences,
         builder: (context, preferences, _) => _SettingsDetailPage(
           title: 'Wygląd',
-          icon: Icons.palette,
+          icon: DoorkaIcons.palette,
           children: [
             _SettingsRow(
               icon: preferences.themeMode == ThemeMode.dark
-                  ? Icons.dark_mode
-                  : Icons.brightness_6,
+                  ? DoorkaIcons.dark_mode
+                  : DoorkaIcons.brightness_6,
               label: 'Motyw',
               value: _themeModeLabel(preferences.themeMode),
               onTap: _saving ? null : () => _chooseTheme(preferences),
             ),
             _SettingsRow(
-              icon: Icons.text_fields,
+              icon: DoorkaIcons.text_fields,
               label: 'Wielkość tekstu',
               value: switch (preferences.textScale) {
                 1.1 => 'Większa',
@@ -128,7 +128,7 @@ class _AppearanceSettingsPageState extends State<_AppearanceSettingsPage> {
               onTap: _saving ? null : () => _chooseTextScale(preferences),
             ),
             _SettingsBaseRow(
-              icon: Icons.animation,
+              icon: DoorkaIcons.animation,
               label: 'Ogranicz animacje',
               trailing: Switch(
                 value: preferences.reduceMotion,
@@ -254,17 +254,17 @@ class _DataSyncSettingsPageState extends State<_DataSyncSettingsPage> {
   @override
   Widget build(BuildContext context) => _SettingsDetailPage(
     title: 'Dane i synchronizacja',
-    icon: Icons.cloud_sync,
+    icon: DoorkaIcons.cloud_sync,
     children: [
       if ((_pending == null && _error == null) || _syncing)
         const LinearProgressIndicator(),
       _SettingsRow(
-        icon: Icons.cloud_upload,
+        icon: DoorkaIcons.cloud_upload,
         label: 'Zapisy offline do wysłania',
         value: _pending?.toString() ?? '—',
       ),
       _SettingsRow(
-        icon: Icons.sync,
+        icon: DoorkaIcons.sync,
         label: 'Stan kolejki',
         value: _syncing
             ? 'Wysyłanie…'
@@ -275,7 +275,7 @@ class _DataSyncSettingsPageState extends State<_DataSyncSettingsPage> {
             : 'Oczekuje na wysłanie',
       ),
       _SettingsRow(
-        icon: Icons.history,
+        icon: DoorkaIcons.history,
         label: 'Ostatnia ręczna synchronizacja',
         value: _lastManualSync == null
             ? 'Brak'
@@ -285,7 +285,7 @@ class _DataSyncSettingsPageState extends State<_DataSyncSettingsPage> {
               ),
       ),
       const _SettingsRow(
-        icon: Icons.info_outline,
+        icon: DoorkaIcons.info_outline,
         label: 'Wersja aplikacji',
         value: '0.0.1',
       ),
@@ -294,7 +294,7 @@ class _DataSyncSettingsPageState extends State<_DataSyncSettingsPage> {
         child: Opacity(
           opacity: _syncing ? 0.5 : 1,
           child: _SettingsAction(
-            icon: Icons.sync,
+            icon: DoorkaIcons.sync,
             label: 'Synchronizuj teraz',
             onTap: _synchronize,
           ),
@@ -318,10 +318,10 @@ class _ToolsSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _SettingsDetailPage(
     title: 'Narzędzia',
-    icon: Icons.calculate_outlined,
+    icon: DoorkaIcons.calculate_outlined,
     children: [
       _SettingsRow(
-        icon: Icons.trending_up,
+        icon: DoorkaIcons.trending_up,
         label: 'Kalkulator podwyżek',
         value: 'Ceny energii',
         onTap: () => _pushSettingsSubpage(
@@ -330,7 +330,7 @@ class _ToolsSettingsPage extends StatelessWidget {
         ),
       ),
       _SettingsRow(
-        icon: Icons.account_balance,
+        icon: DoorkaIcons.account_balance,
         label: 'Symulator rat kredytowych',
         value: 'Rata i koszty',
         onTap: () => _pushSettingsSubpage(
@@ -392,7 +392,7 @@ class _EnergyIncreaseCalculatorPageState
 
     return _SettingsDetailPage(
       title: 'Kalkulator podwyżek',
-      icon: Icons.trending_up,
+      icon: DoorkaIcons.trending_up,
       separateChildren: true,
       children: [
         Padding(
@@ -538,7 +538,7 @@ class _LoanInstallmentCalculatorPageState
 
     return _SettingsDetailPage(
       title: 'Symulator rat kredytowych',
-      icon: Icons.account_balance,
+      icon: DoorkaIcons.account_balance,
       separateChildren: true,
       children: [
         Padding(
@@ -862,12 +862,12 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
   @override
   Widget build(BuildContext context) => _SettingsDetailPage(
     title: 'Powiadomienia',
-    icon: Icons.notifications,
+    icon: DoorkaIcons.notifications,
     separateChildren: true,
     borderlessChildren: const {1},
     children: [
       const _SettingsRow(
-        icon: Icons.notifications_off,
+        icon: DoorkaIcons.notifications_off,
         label: 'Przypomnienia systemowe',
         value: 'Niewłączone',
       ),

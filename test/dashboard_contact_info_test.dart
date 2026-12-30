@@ -1,6 +1,7 @@
 import 'package:doorka/app_design.dart';
 import 'package:doorka/app_models.dart';
 import 'package:doorka/main.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +19,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byType(DashboardContactInfoRow), findsNWidgets(4));
-    expect(find.byIcon(Icons.priority_high), findsNothing);
+    expect(find.byIcon(DoorkaIcons.priority_high), findsNothing);
     expect(find.byType(Divider), findsNWidgets(3));
     final panel = tester.widget<Container>(find.byKey(const ValueKey('important-contacts-group')));
     final decoration = panel.foregroundDecoration! as BoxDecoration;
@@ -41,7 +42,7 @@ void main() {
     expect(prompt, findsOneWidget);
     expect(tester.widget<Text>(prompt).style!.fontSize, 12);
     expect(tester.widget<Text>(prompt).style!.fontWeight, FontWeight.w300);
-    expect(tester.widget<Icon>(find.byIcon(Icons.star)).size, 22);
+    expect(tester.widget<Icon>(find.byIcon(DoorkaIcons.star)).size, 22);
     expect(tester.takeException(), isNull);
   });
 
@@ -68,13 +69,13 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('123456789'), findsNothing);
-    final phone = find.byIcon(Icons.phone_outlined);
+    final phone = find.byIcon(DoorkaIcons.phone_outlined);
     expect(tester.widget<Icon>(phone).size, 22);
-    expect(tester.widget<Icon>(find.byIcon(Icons.location_on_outlined)).size, 22);
-    expect(tester.widget<Icon>(find.byIcon(Icons.schedule)).size, 22);
+    expect(tester.widget<Icon>(find.byIcon(DoorkaIcons.location_on_outlined)).size, 22);
+    expect(tester.widget<Icon>(find.byIcon(DoorkaIcons.schedule)).size, 22);
     expect(tester.getSize(find.byType(DashboardContactInfoRow)).height, 28);
     expect(find.byKey(const ValueKey('dashboard-contact-actions-divider')), findsOneWidget);
-    expect(tester.getCenter(phone).dy, tester.getCenter(find.byIcon(Icons.schedule)).dy);
+    expect(tester.getCenter(phone).dy, tester.getCenter(find.byIcon(DoorkaIcons.schedule)).dy);
     await tester.tap(phone);
     await tester.pumpAndSettle();
     expect(find.text('123456789'), findsOneWidget);
@@ -89,7 +90,7 @@ void main() {
     await tester.tapAt(const Offset(10, 600));
     await tester.pumpAndSettle();
     expect(find.text('123456789'), findsNothing);
-    expect(find.byIcon(Icons.home_outlined), findsNothing);
+    expect(find.byIcon(DoorkaIcons.home_outlined), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

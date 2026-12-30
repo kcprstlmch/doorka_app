@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:doorka/main.dart';
 import 'package:doorka/app_models.dart';
 import 'package:doorka/app_design.dart';
+import 'package:doorka/doorka_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -214,8 +215,8 @@ void main() {
     );
     expect(find.text('Umów spotkanie'), findsOneWidget);
     expect(find.text('18:00'), findsOneWidget);
-    expect(find.byIcon(Icons.calendar_today), findsOneWidget);
-    expect(find.byIcon(Icons.schedule), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.calendar_today), findsOneWidget);
+    expect(find.byIcon(DoorkaIcons.schedule), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -226,7 +227,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('owned-product-toggle')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Edytuj nazwę'), findsNothing);
-    expect(find.byIcon(Icons.edit), findsNothing);
+    expect(find.byIcon(DoorkaIcons.edit), findsNothing);
     await tester.tap(find.text('Fotowoltaika').last);
     await tester.pumpAndSettle();
 

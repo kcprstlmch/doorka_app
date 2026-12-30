@@ -76,7 +76,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 height: 48,
               ),
               suffixIcon: Icon(
-                Icons.search,
+                DoorkaIcons.search,
                 size: 22,
                 color: context.appColors.textSecondary,
               ),
@@ -348,7 +348,7 @@ class _DashboardPageState extends State<DashboardPage> {
           if (snapshot.hasError) {
             return _pendingDashboard(
               _EmptyState(
-                icon: Icons.error_outline,
+                icon: DoorkaIcons.error_outline,
                 text: 'Nie udało się pobrać danych startowych.',
                 detail: snapshot.error.toString(),
               ),
@@ -609,7 +609,7 @@ class _FieldSessionControlTile extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 48),
               child: Row(
                 children: [
-                  Icon(Icons.timer_outlined, size: 22, color: Colors.white),
+                  Icon(DoorkaIcons.timer_outlined, size: 22, color: Colors.white),
                   const SizedBox(width: 8),
                   Text(
                     _format(state.elapsed),
@@ -632,7 +632,7 @@ class _FieldSessionControlTile extends StatelessWidget {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       icon: Icon(
-                        Icons.play_circle_fill,
+                        DoorkaIcons.play_circle_fill,
                         size: 22,
                         color: Colors.white,
                       ),
@@ -653,8 +653,8 @@ class _FieldSessionControlTile extends StatelessWidget {
                     _FieldSessionButton(
                       label: state.paused ? 'WZNÓW' : 'PAUZA',
                       icon: state.paused
-                          ? Icons.play_arrow_rounded
-                          : Icons.pause_rounded,
+                          ? DoorkaIcons.play_arrow_rounded
+                          : DoorkaIcons.pause_rounded,
                       color: Colors.white,
                       onPressed: state.paused
                           ? () => _resumeFieldTracking()
@@ -663,7 +663,7 @@ class _FieldSessionControlTile extends StatelessWidget {
                     const SizedBox(width: 6),
                     _FieldSessionButton(
                       label: 'STOP',
-                      icon: Icons.stop_rounded,
+                      icon: DoorkaIcons.stop_rounded,
                       color: Colors.white,
                       onPressed: _stopFieldTracking,
                     ),
@@ -747,7 +747,7 @@ class DashboardImportantContacts extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Icon(
-                Icons.star,
+                DoorkaIcons.star,
                 size: 22,
                 color: context.appColors.textSecondary,
               ),
@@ -918,7 +918,7 @@ class _DashboardCalendarNotConfiguredTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Icon(
-            Icons.bar_chart,
+            DoorkaIcons.bar_chart,
             size: 22,
             color: context.appColors.textSecondary,
           ),
@@ -1458,13 +1458,13 @@ class DashboardContactInfoRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           _DashboardInfoIcon(
-            icon: Icons.schedule,
+            icon: DoorkaIcons.schedule,
             label: 'Godzina',
             value: time,
           ),
           const SizedBox(width: 4),
           _DashboardInfoIcon(
-            icon: Icons.sticky_note_2_outlined,
+            icon: DoorkaIcons.sticky_note_2_outlined,
             label: 'Notatka',
             value: contact.note,
           ),
@@ -1488,14 +1488,14 @@ class DashboardContactInfoRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           _DashboardInfoIcon(
-            icon: Icons.phone_outlined,
+            icon: DoorkaIcons.phone_outlined,
             label: 'Telefon',
             value: contact.phone,
             alignment: Alignment.centerRight,
           ),
           const SizedBox(width: 4),
           _DashboardInfoIcon(
-            icon: Icons.location_on_outlined,
+            icon: DoorkaIcons.location_on_outlined,
             label: 'Adres',
             value: _displayTileContactAddress(contact),
             alignment: Alignment.centerRight,
@@ -1610,13 +1610,13 @@ class _DashboardInfoIconState extends State<_DashboardInfoIcon> {
               minHeight: 22.0,
               maxHeight: 22.0,
               child: Transform.flip(
-                flipX: widget.icon == Icons.phone_outlined,
+                flipX: widget.icon == DoorkaIcons.phone_outlined,
                 child: Icon(
                   widget.icon,
                   size: 22.0,
-                  color: widget.icon == Icons.location_on_outlined
+                  color: widget.icon == DoorkaIcons.location_on_outlined
                       ? context.appColors.warning
-                      : widget.icon == Icons.phone_outlined
+                      : widget.icon == DoorkaIcons.phone_outlined
                       ? context.appColors.brand
                       : context.appColors.textSecondary,
                 ),

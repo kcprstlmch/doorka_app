@@ -1710,7 +1710,7 @@ class _FieldPageState extends State<FieldPage> {
                       ),
                     if (activeItem.isLeaflet)
                       _FieldImportInfoChip(
-                        icon: Icons.sticky_note_2_outlined,
+                        icon: DoorkaIcons.sticky_note_2_outlined,
                         label: 'Karteczka',
                         color: context.appColors.warning,
                       ),
@@ -1942,7 +1942,7 @@ class _FieldPageState extends State<FieldPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.person_remove_outlined),
+              leading: const Icon(DoorkaIcons.person_remove_outlined),
               title: const Text('Usuń kontakt'),
               enabled: contact != null,
               onTap: contact == null
@@ -1950,7 +1950,7 @@ class _FieldPageState extends State<FieldPage> {
                   : () => Navigator.of(context).pop('contact'),
             ),
             ListTile(
-              leading: const Icon(Icons.event_busy_outlined),
+              leading: const Icon(DoorkaIcons.event_busy_outlined),
               title: const Text('Usuń spotkanie'),
               enabled: contact?.status == 'scheduled_meeting',
               onTap: contact?.status != 'scheduled_meeting'
@@ -1958,7 +1958,7 @@ class _FieldPageState extends State<FieldPage> {
                   : () => Navigator.of(context).pop('meeting'),
             ),
             ListTile(
-              leading: const Icon(Icons.note_alt_outlined),
+              leading: const Icon(DoorkaIcons.note_alt_outlined),
               title: const Text('Usuń notatkę'),
               enabled: contact?.note.trim().isNotEmpty == true,
               onTap: contact?.note.trim().isNotEmpty != true
@@ -2226,7 +2226,7 @@ class _FieldPageState extends State<FieldPage> {
                     width: 44,
                     height: 44,
                     child: const Icon(
-                      Icons.location_on,
+                      DoorkaIcons.location_on,
                       color: Color(0xFFC23B22),
                       size: appIconSize,
                     ),
@@ -2419,33 +2419,33 @@ class _FieldPageState extends State<FieldPage> {
               children: [
                 _FieldMapButton(
                   tooltip: 'Zaplanuj trasę',
-                  icon: Icons.route,
+                  icon: DoorkaIcons.route,
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _Planner(_mapContacts,_trackedPosition))),
                 ),
                 const SizedBox(height: 8),
                 _FieldMapButton(
                   tooltip: 'Moja lokalizacja',
                   icon: _isLocating
-                      ? Icons.hourglass_top_rounded
-                      : Icons.my_location_rounded,
+                      ? DoorkaIcons.hourglass_top_rounded
+                      : DoorkaIcons.my_location_rounded,
                   onPressed: _isLocating ? null : _centerOnCurrentAgentLocation,
                 ),
                 const SizedBox(height: 8),
                 _FieldMapButton(
                   tooltip: 'Legenda',
-                  icon: Icons.star_outline_rounded,
+                  icon: DoorkaIcons.star_outline_rounded,
                   onPressed: () => unawaited(_showLegendDialog()),
                 ),
                 const SizedBox(height: 8),
                 _FieldMapButton(
                   tooltip: 'Przybliż',
-                  icon: Icons.add,
+                  icon: DoorkaIcons.add,
                   onPressed: () => _zoomBy(1),
                 ),
                 const SizedBox(height: 8),
                 _FieldMapButton(
                   tooltip: 'Oddal',
-                  icon: Icons.remove,
+                  icon: DoorkaIcons.remove,
                   onPressed: () => _zoomBy(-1),
                 ),
               ],
@@ -2494,7 +2494,7 @@ class _FieldPageState extends State<FieldPage> {
                       ),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      prefixIcon: const Icon(Icons.search, size: appIconSize),
+                      prefixIcon: const Icon(DoorkaIcons.search, size: appIconSize),
                       suffixIcon: IconButton(
                         tooltip: isTypingSearch ? 'Zamknij' : 'Szukaj',
                         onPressed: _isSearching
@@ -2504,10 +2504,10 @@ class _FieldPageState extends State<FieldPage> {
                             : _searchPlace,
                         icon: Icon(
                           _isSearching
-                              ? Icons.hourglass_top_rounded
+                              ? DoorkaIcons.hourglass_top_rounded
                               : isTypingSearch
-                              ? Icons.close_rounded
-                              : Icons.arrow_forward_rounded,
+                              ? DoorkaIcons.close_rounded
+                              : DoorkaIcons.arrow_forward_rounded,
                         ),
                       ),
                     ),
@@ -2596,7 +2596,7 @@ class _FieldFloatingPersonPainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
     );
     canvas.translate((34 - appIconSize) / 2, 1);
-    final icon = Icons.account_circle;
+    final icon = DoorkaIcons.account_circle;
     final textPainter = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
@@ -2714,15 +2714,15 @@ class _FieldAgentLocationMarkerState extends State<_FieldAgentLocationMarker>
                       Positioned(
                         top: -8,
                         child: Icon(
-                          Icons.navigation_rounded,
+                          DoorkaIcons.navigation_rounded,
                           color: context.appColors.danger,
                           size: appIconSize,
                         ),
                       ),
                       Icon(
                         widget.isWalking
-                            ? Icons.directions_walk_rounded
-                            : Icons.accessibility_new_rounded,
+                            ? DoorkaIcons.directions_walk_rounded
+                            : DoorkaIcons.accessibility_new_rounded,
                         color: context.appColors.brand,
                         size: appIconSize,
                         shadows: [
@@ -2765,7 +2765,7 @@ class _FieldLocalityMapIcon extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
       ),
       child: Icon(
-        Icons.location_city_rounded,
+        DoorkaIcons.location_city_rounded,
         color: context.appColors.textPrimary,
         size: appIconSize,
       ),
@@ -2808,7 +2808,7 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  Icons.location_city_rounded,
+                  DoorkaIcons.location_city_rounded,
                   color: context.appColors.textPrimary,
                   size: appIconSize,
                 ),
@@ -2828,7 +2828,7 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
                 IconButton(
                   tooltip: 'Zamknij',
                   onPressed: onClose,
-                  icon: const Icon(Icons.close_rounded, size: appIconSize),
+                  icon: const Icon(DoorkaIcons.close_rounded, size: appIconSize),
                   color: context.appColors.textSecondary,
                   visualDensity: VisualDensity.compact,
                 ),
@@ -2842,37 +2842,37 @@ class _FieldLocalityStatsPanel extends StatelessWidget {
                 _FieldLocalityStatChip(
                   label: 'Produkty',
                   value: stats.products.toString(),
-                  icon: Icons.widgets_outlined,
+                  icon: DoorkaIcons.widgets_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Kontakty',
                   value: stats.contacts.toString(),
-                  icon: Icons.person_outline,
+                  icon: DoorkaIcons.person_outline,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Umówione',
                   value: stats.meetings.toString(),
-                  icon: Icons.event_available_outlined,
+                  icon: DoorkaIcons.event_available_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Nie sprzedane',
                   value: stats.notSold.toString(),
-                  icon: Icons.cancel_outlined,
+                  icon: DoorkaIcons.cancel_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Nieodbyte',
                   value: stats.missed.toString(),
-                  icon: Icons.event_busy_outlined,
+                  icon: DoorkaIcons.event_busy_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Karteczki',
                   value: stats.leaflets.toString(),
-                  icon: Icons.sticky_note_2_outlined,
+                  icon: DoorkaIcons.sticky_note_2_outlined,
                 ),
                 _FieldLocalityStatChip(
                   label: 'Ważne',
                   value: stats.important.toString(),
-                  icon: Icons.priority_high_rounded,
+                  icon: DoorkaIcons.priority_high_rounded,
                 ),
               ],
             ),
@@ -3047,7 +3047,7 @@ class _FieldImportProductMapIcon extends StatelessWidget {
                 ),
               ),
               child: const Icon(
-                Icons.sticky_note_2_outlined,
+                DoorkaIcons.sticky_note_2_outlined,
                 color: Colors.white,
                 size: appIconSize,
               ),
@@ -3393,29 +3393,29 @@ String _fieldProductLabel(String id) {
 IconData _fieldProductIcon(String key) {
   switch (key) {
     case 'solar':
-      return Icons.solar_power;
+      return DoorkaIcons.product_photovoltaics;
     case 'battery':
-      return Icons.battery_charging_full;
+      return DoorkaIcons.product_energy_storage;
     case 'heat_pump':
-      return Icons.device_thermostat;
+      return DoorkaIcons.product_heat_pump;
     case 'roof':
-      return Icons.roofing;
+      return DoorkaIcons.product_eternity;
     case 'solar_plus':
-      return Icons.add_circle_rounded;
+      return DoorkaIcons.product_upsell;
     case 'powerline':
-      return Icons.electrical_services;
+      return DoorkaIcons.product_transmission_easement;
     case 'cracked_mountain':
-      return Icons.terrain;
+      return DoorkaIcons.product_mining_damage;
     case 'health_document':
-      return Icons.health_and_safety;
+      return DoorkaIcons.product_health_benefits;
     case 'leaflet':
-      return Icons.sticky_note_2_outlined;
+      return DoorkaIcons.sticky_note_2_outlined;
     case 'happy':
-      return Icons.sentiment_satisfied_alt_rounded;
+      return DoorkaIcons.sentiment_satisfied_alt_rounded;
     case 'important':
-      return Icons.priority_high_rounded;
+      return DoorkaIcons.priority_high_rounded;
     default:
-      return Icons.category;
+      return DoorkaIcons.category;
   }
 }
 
@@ -3437,49 +3437,49 @@ const _baseLegendItems = [
   _FieldLegendItem(
     key: 'contacts',
     label: 'Kontakty',
-    icon: Icons.person,
+    icon: DoorkaIcons.person,
     color: appWarning,
   ),
   _FieldLegendItem(
     key: 'scheduled_meetings',
     label: 'Umówione spotkania',
-    icon: Icons.event_available,
+    icon: DoorkaIcons.event_available,
     color: appBrand,
   ),
   _FieldLegendItem(
     key: 'meeting_done',
     label: 'Spotkania odbyte',
-    icon: Icons.task_alt,
+    icon: DoorkaIcons.task_alt,
     color: appBrand,
   ),
   _FieldLegendItem(
     key: 'meeting_unsold',
     label: 'Spotkania niesprzedane',
-    icon: Icons.sell,
+    icon: DoorkaIcons.sell,
     color: Color(0xFFE3B341),
   ),
   _FieldLegendItem(
     key: 'meeting_missed',
     label: 'Spotkania nieodbyte',
-    icon: Icons.event_busy,
+    icon: DoorkaIcons.event_busy,
     color: appDanger,
   ),
   _FieldLegendItem(
     key: 'meeting_postponed',
     label: 'Spotkania przełożone',
-    icon: Icons.swap_horiz_rounded,
+    icon: DoorkaIcons.swap_horiz_rounded,
     color: Color(0xFF2374AB),
   ),
   _FieldLegendItem(
     key: 'signed_contract',
     label: 'Spisane umowy',
-    icon: Icons.workspace_premium,
+    icon: DoorkaIcons.workspace_premium,
     color: Color(0xFFE1BD36),
   ),
   _FieldLegendItem(
     key: 'scheduled_contact',
     label: 'Zaplanowany kontakt',
-    icon: Icons.event_note,
+    icon: DoorkaIcons.event_note,
     color: appDanger,
   ),
 ];
@@ -3589,7 +3589,7 @@ class _FieldLegendDialog extends StatelessWidget {
               trailing: IconButton(
                 tooltip: 'Zamknij',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
+                icon: const Icon(DoorkaIcons.close),
               ),
             ),
             Expanded(
@@ -3906,7 +3906,7 @@ class _FieldPickerIconButton extends StatelessWidget {
                       right: 1,
                       bottom: 1,
                       child: Icon(
-                        Icons.check_circle,
+                        DoorkaIcons.check_circle,
                         color: context.appColors.brand,
                         size: appIconSize,
                       ),
@@ -4040,7 +4040,7 @@ class _FieldAddressSuggestionsPanel extends StatelessWidget {
                   final suggestion = suggestions[index];
                   return ListTile(
                     dense: true,
-                    leading: const Icon(Icons.place_outlined),
+                    leading: const Icon(DoorkaIcons.place_outlined),
                     title: Text(
                       suggestion.shortLabel,
                       maxLines: 1,

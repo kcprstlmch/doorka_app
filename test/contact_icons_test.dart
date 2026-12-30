@@ -19,10 +19,11 @@ void main() {
     expect(contactIconOptions.map((o) => o.id).toSet().length, 100);
     expect(
       contactIconOptions.every(
-        (o) => o.name.isNotEmpty && o.icon.fontFamily == 'MaterialIcons',
+        (o) => o.name.isNotEmpty && o.icon.fontFamily == 'DoorkaTabler',
       ),
       isTrue,
     );
+    expect(contactIconOptions.map((o) => o.icon).toSet().length, 100);
     final shades = contactIconColors.expand(contactIconShades).toList();
     expect(shades.map((c) => c.toARGB32()).toSet().length, 60);
     expect(shades.every((c) => c.a == 1), isTrue);

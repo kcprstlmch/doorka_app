@@ -388,10 +388,10 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
             onTapOutside: (_) => _focus.unfocus(),
             decoration: InputDecoration(
               hintText: 'Wyszukaj',
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const Icon(DoorkaIcons.search),
               suffixIcon: IconButton(
                 tooltip: 'Wyczyść',
-                icon: const Icon(Icons.close),
+                icon: const Icon(DoorkaIcons.close),
                 onPressed: () {
                   _debounce?.cancel();
                   _controller.clear();
@@ -460,7 +460,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                                   ),
                                   IconButton(
                                     tooltip: 'Usuń z historii',
-                                    icon: const Icon(Icons.close),
+                                    icon: const Icon(DoorkaIcons.close),
                                     onPressed: () => _saveHistory(
                                       _history
                                           .where((id) => id != key)
