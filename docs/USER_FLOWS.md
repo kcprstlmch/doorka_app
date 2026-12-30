@@ -8,24 +8,18 @@ Proces dodawania kontaktu będzie najprawdopodobniej dostępny głównie przez P
 Istniejąca aplikacja webowa w `/Users/kacstelmach/crm` jest używana jako techniczna referencja dla działających procesów, ale nowe procesy Fluttera muszą być zgodne z aktualną dokumentacją.
 
 ## Sekcje aplikacji
-Aktualny glowny przeplyw aplikacji opiera sie na trzech pierwszych sekcjach:
+Aktualny glowny przeplyw aplikacji opiera sie na dwoch sekcjach:
 - Kontakty / Zebrane leady
 - Umowione spotkania
-- W realizacji
 
 Rekord moze przechodzic:
 - z `Kontakty` do `Umowione spotkania`,
 - z `Umowione spotkania` do `Kontakty`,
-- z `Umowione spotkania` do `W realizacji`,
-- z `W realizacji` do `Umowione spotkania`.
-
-Nie przechodzimy bezposrednio z `Kontakty` do `W realizacji`.
-Nie przechodzimy bezposrednio z `W realizacji` do `Kontakty`.
+- z `Umowione spotkania` do zapisanego wyniku `Spisana umowa`.
 
 Szczegółowe procesy dla głównych sekcji znajdują się w:
 - Dashboard: `docs/sections/Dashboard.md`
 - Kontakty: `docs/sections/Contacts.md`
-- W realizacji: `docs/sections/In_process.md`
 - Statystyka: `docs/sections/Statistics.md`
 - Ustawienia: `docs/sections/Settings.md`
 
@@ -37,11 +31,21 @@ Aplikacja nie pokazuje po zakończeniu połączenia pytania o zmianę statusu an
 Przy adresie klienta albo kontaktu aplikacja ma mieć przycisk otwarcia zewnętrznej mapy.
 Agent może dzięki temu uruchomić nawigację bez ręcznego wpisywania adresu.
 
-## Usuwanie kontaktu
-Agent może usunąć kontakt z listy.
-Przed usunięciem aplikacja pokazuje popup z pytaniem, czy agent na pewno chce wykonać tę akcję.
-Po potwierdzeniu kontakt znika z aktywnej listy kontaktów.
+## Szczegóły kontaktu
+Kliknięcie kafelka otwiera szczegóły kontaktu.
+Edycja danych jest dostępna na ekranie szczegółów.
+Kafelków kontaktów nie przesuwa się i nie zaznacza długim przytrzymaniem.
 
+## Raport kontaktu OZE — ustalony proces do wdrożenia
+Raport jest osobną częścią szczegółowych informacji każdego kontaktu z branży OZE.
+Planowany dostęp: szczegóły kontaktu → tekstowy przycisk `Raport` pod `Produktem` → osobne okno raportu.
+Dane raportu są widoczne dopiero po naciśnięciu `Raport`.
+Pierwszy zakres obejmuje wyłącznie PV: moc w `kWp`, datę montażu, produkcję w `kWh` dla wybranego roku `2020–2026`, wynik procentowy, całkowitą produkcję oraz wybór `wschód/zachód`, `południe`, `grunt`.
+Agent będzie wpisywał dane ręcznie; nie musi uzupełniać wszystkich lat.
+Wynik: `produkcja roczna / (moc instalacji × 1000) × 100%`.
+Docelowa akcja `Dodaj raport` w menu kafelka jest przewidziana na później.
+Szczegółowy zakres i kolejność etapów opisuje `docs/sections/Contacts.md`.
+Na teraz zapisujemy wyłącznie ustalenia w dokumentacji, bez zmian interfejsu i bazy danych.
 
 ## Usunięcie konta
 Agent może sam usunąć konto po potwierdzeniu przez e-mail.
@@ -59,9 +63,3 @@ Na teraz do rejestracji konta wymagane są tylko e-mail i hasło.
 Nie wymagamy imienia, nazwiska, telefonu ani innych danych profilu na etapie rejestracji.
 Po założeniu konta aplikacja pokazuje informację, że na adres e-mail został wysłany link aktywacyjny.
 Agent kończy rejestrację przez wejście w link aktywacyjny z wiadomości e-mail.
-
-## Przypomnienia
-Spotkanie nie tworzy domyślnie przypomnienia.
-Przypomnienia dotyczą kontaktów z terminem przyjechania albo statusem Zainteresowany z terminem.
-Przypomnienie pojawia się o konkretnym terminie i godzinie.
-Nie ma wcześniejszego przypomnienia. Agent może wybrać Przypomnij później za 15 minut, maksymalnie.

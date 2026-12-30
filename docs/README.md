@@ -15,10 +15,10 @@ Ten fakt zmienia kolejność prac: przed tworzeniem nowych migracji lub struktur
 
 app.doorka.pl - subdomena aplikacji CRM
 
-Aplikacja na dzień dzisiejszy (15.06) działa w wersji web app na doorka.pl, natomiast docelowo będzie ona zaprojektowana pod aplikację działającą online oraz z możliwością pracy bez internetu w zakresie cache i synchronizacji zmian.
+Aplikacja na dzień dzisiejszy (15.06) działa w wersji web app na doorka.pl, natomiast aktualny zakres Fluttera zakłada aplikację działającą online.
 
 Baza danych aplikacji jest podpięta pod Supabase.com, domena w lh.pl, hosting w vercel.com, a pliki i kod dostępna w https://github.com/kcprstlmch/doorka
-Supabase jest głównym źródłem danych dla klientów, kontaktów, statusów, raportów i statystyk agentów. Dane lokalne w aplikacji, jeśli będą używane, mają pełnić rolę cache oraz kolejki zmian do synchronizacji.
+Supabase jest głównym źródłem danych dla klientów, kontaktów, statusów i statystyk agentów.
 Nowa aplikacja Flutter ma od początku łączyć się z tą samą bazą Supabase, z której korzysta doorka.pl.
 Docelowo baza doorka.pl ma zostać uporządkowana i zaktualizowana do statusów oraz danych opisanych w dokumentacji `/docs`.
 W bazie istnieją już dane, których nie wolno usuwać bez świadomej decyzji.
@@ -27,18 +27,44 @@ Większość danych testowych oraz kont agentów innych niż konto właściciela
 ## Użytkownik - agent
 Aplikacja jest dla agenta sprzedaży bezpośredniej. Pracuje w terenie, sam buduje bazę kontaktów poprzez leadowanie, czyli dzień, w którym pozyskuje kontakty (umawianie spotkań)
 Dwa tryby dnia agenta: leadowy i sprzedażowy
-W dzień leadowy umawia spotkania (zdobywa nowe kontakty oraz jeżeli jest umówione to zmienia status na Umówione spotkanie), a w dzień sprzedażowy je odbywa (zmiana statusu na niezainteresowany, spisana umowa, do przedzwonienia)
+W dzień leadowy agent zdobywa kontakty i umawia spotkania, a w dzień sprzedażowy rozlicza spotkania oraz przenosi sprzedane sprawy do realizacji.
 
 Domyślna rola agenta to agent.
-Obecnie aplikacja jest projektowana dla pojedynczych agentów. Panel firmowy, managerski albo widok wielu agentów nie jest aktualnym zakresem prac.
+Obecnie aplikacja jest projektowana dla pojedynczych agentów.
+Pomysly odlozone na przyszlosc sa trzymane w `docs/for_the_future/`.
 Agent może samodzielnie utworzyć konto w aplikacji.
 
 ## Kontakt
-Ktoś kogo agent pozyskał. Kontakt można dodać, usunąć, przenieść do umówionych spotkań albo dalej do realizacji, można mu również zmienić status.
-Status jest najbardziej podstawową określająca “wartość” danego kontaktu dla agenta.
-Domyślne statusy w zakładce Kontakty to Do przedzwonienia i Do podjechania.
-Typ kontaktu jest osobną kolorową etykietą widoczną na kafelku kontaktu; jeśli nie jest wybrany, aplikacja pokazuje szary pill Typ kontaktu.
-Po dodaniu kontaktu do sekcji Moi Klienci kontakt automatycznie znika z listy kontaktów.
+Kontakt może zostać dodany przez agenta w terenie albo zaimportowany z istniejącej bazy.
+
+Każdy kontakt ma podstawowe dane: imię i nazwisko, numer telefonu oraz adres. Dodatkowo ma trzy rodzaje informacji:
+
+- **Kategoria** - określa branżę lub produkt, np. OZE albo ubezpieczenia. Kategorie są wybierane podczas konfiguracji agenta. Ich lista jest zarządzana przez administratora.
+- **Tagi** - krótkie, własne oznaczenia agenta. Agent dodaje i usuwa je bezpośrednio przy kontakcie. Kontakt może nie mieć żadnego tagu.
+- **Status** - etap kontaktu wynikający z procesu, np. kontakt, umówione spotkanie, odbyte spotkanie, niesprzedane, nieodbyte albo spisana umowa. Statusy nie są zarządzane w ustawieniach przez agenta.
+
+Źródło kontaktu jest zapisywane automatycznie i może mieć wartość `Teren`, `Baza` albo `Zimny lead`. Agent nie zmienia źródła ręcznie.
+
+Kontakt może zostać przeniesiony do umówionych spotkań albo do realizacji. Historia zdarzeń zapisuje najważniejsze zmiany. Po dodaniu kontaktu do sekcji Moi Klienci kontakt automatycznie znika z listy kontaktów.
+
+## Statusy, filtry i sortowanie kontaktów
+
+Status kontaktu pokazuje aktualny etap relacji z klientem. Przykładowe statusy to: pierwszy kontakt, klient nie odebrał, umówiony przegląd, umówione spotkanie i odbyte spotkanie. Status wynika z przebiegu kontaktu i nie jest listą kategorii do dowolnego zarządzania przez agenta.
+
+W sekcji kontaktów agent może używać dwóch osobnych mechanizmów:
+
+- **Filtr** - ogranicza listę do wybranych kontaktów, np. pokazuje tylko kontakty ze statusem `Umówiony przegląd`.
+- **Sortowanie** - zmienia kolejność kontaktów, np. według daty dodania, jakości kontaktu albo szansy sprzedaży.
+
+Filtr określa, które kontakty są widoczne. Sortowanie określa ich kolejność.
+
+## Import i eksport kontaktów
+
+Import i eksport znajdują się w `Ustawienia -> Kontakty`.
+
+Import obsługuje CSV i XLSX. Aplikacja rozpoznaje podstawowe kolumny: imię i nazwisko, telefon oraz adres. Pozostałe kolumny pokazuje jako dodatkowe informacje, które agent może zaznaczyć albo odznaczyć przed importem.
+
+Aplikacja nie sprawdza duplikatów, nie poprawia danych agenta i nie wykonuje geokodowania. Importuje dane przygotowane przez agenta. Import nie tworzy zmian w statystykach ani historii kontaktów.
 
 Każdy kontakt jest indywidualnie przypisany do danego agenta.
 Agent nie może widzieć czyichś kontaktów ani statystyk i nic innego, poza swoimi danymi

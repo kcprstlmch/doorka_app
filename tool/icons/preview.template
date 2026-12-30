@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doorka · Katalog ikon</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f7f5;color:#182c22;font:14px system-ui;margin:0 auto;padding:36px 5%;max-width:1510px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+h1{font-size:clamp(26px,4vw,40px);margin:0;letter-spacing:-.04em}
+p{color:#51655c}
+input{font:inherit;border:1px solid #cad7cc;border-radius:10px;padding:12px 16px;width:min(380px,100%);background:white}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px}
+a{padding:22px 6px 16px;display:grid;justify-items:center;gap:8px;color:inherit;text-decoration:none;background:white;border-radius:12px;border:1px solid #e4ebe4;text-align:center;overflow-wrap:anywhere}
+a:hover,a:focus-visible{border-color:#4f7d34;background:#eff8eb}
+img{width:28px;height:28px;margin-bottom:6px}
+small{color:#5d7164}
+[hidden]{display:none}
+</style>
+<header><div><h1>Doorka · Katalog ikon</h1><p>Tabler Outline · 24 × 24 · kreska 2 px</p></div>
+<input type="search" aria-label="Szukaj ikon" placeholder="Szukaj np. serce, pompa, route"></header>
+<p><strong id="count"></strong> · Kliknij ikonę, aby pobrać SVG.</p>
+<main><!--icons--></main>
+<p>Tabler Icons © Paweł Kuna · MIT</p>
+<script>
+const input=document.querySelector('input'),items=[...document.querySelectorAll('main a')];
+const norm=v=>v.toLowerCase().replaceAll('ł','l').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function filter(){
+ const q=norm(input.value.trim());
+ for(const item of items)item.hidden=!norm(item.textContent+' '+item.dataset.terms).includes(q);
+ document.querySelector('#count').textContent='Widoczne ikony: '+items.filter(i=>!i.hidden).length+' / '+items.length;
+}
+input.addEventListener('input',filter);filter();
+</script>
+</html>

@@ -73,8 +73,6 @@ alter table public.contacts
   add column if not exists meeting_result text,
   add column if not exists not_interested_reason text,
   add column if not exists local_recording_path text,
-  add column if not exists ai_summary text,
-  add column if not exists ai_analysis text,
   add column if not exists archived_at timestamptz,
   add column if not exists moved_to_client_at timestamptz,
   add column if not exists created_at timestamptz not null default now(),

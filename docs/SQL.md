@@ -1,5 +1,13 @@
 # SQL
 
+## Aktualizacja 2026-11-25
+Osobna tabela i funkcje `public.clients` / „Realizacje” są wycofane.
+Migracja `supabase/migrations/20261125000000_remove_realizations.sql` zachowuje
+podpisane umowy w historii zdarzeń, a następnie usuwa tabelę oraz kolumnę
+`contacts.moved_to_client_at`. Wykonaj ją w Supabase SQL Editor przed
+uruchomieniem nowej wersji aplikacji. Poniższy opis schematu sprzed tej zmiany
+ma charakter historyczny.
+
 Ten plik opisuje aktualny model danych i historyczne notatki SQL.
 Nowe zmiany Supabase dopisuj jako osobne, małe migracje w `docs/sql/migrations/`.
 
@@ -41,11 +49,11 @@ Jeden wiersz = jeden profil użytkownika aplikacji.
 | --- | --- | --- |
 | `id` | `uuid` | ID profilu. Jest takie samo jak `auth.users.id`. |
 | `email` | `text` | E-mail użytkownika. |
-| `role` | `text` | Rola użytkownika, np. `agent`, `admin`, `moderator`. |
+| `role` | `text` | Rola użytkownika. Aktualny zakres aplikacji używa roli agenta. |
 | `full_name` | `text` | Nazwa profilu. Na teraz może być technicznie uzupełniona początkiem e-maila. |
 | `phone` | `text` | Telefon użytkownika, opcjonalny. |
 | `avatar_path` | `text` | Ścieżka albo adres avatara. |
-| `auto_record_meetings` | `boolean` | Czy spotkania mają się automatycznie nagrywać. |
+| `auto_record_meetings` | `boolean` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `default_daily_goal` | `int` | Domyślny cel umawiania spotkań. |
 
 ### `public.contacts`
@@ -70,8 +78,7 @@ Docelowy widok kontaktu w aplikacji:
 | Dane kontaktu | `contacts.contact_name` | Imię, nazwa albo dane osoby. |
 | Adres | `contacts.address` | Adres kontaktu. |
 | Nr telefonu | `contacts.phone` | Numer telefonu kontaktu. |
-| Typ kontaktu | `contact_type_assignments` + `contact_status_options(kind = 'type')` | Maksymalnie 3 aktywne typy kontaktu. |
-| Status kontaktu | `contacts.contact_status` | Roboczy status ustawiany przez agenta. Brak statusu = `NULL`. |
+| Typ kontaktu | `contacts.contact_type` + `contact_status_options(kind = 'type')` | Jeden aktywny typ kontaktu. |
 | Uwagi / notatki | `contacts.note` | Ręczna notatka agenta. |
 
 | Kolumna | Typ | Znaczenie |
@@ -81,48 +88,42 @@ Docelowy widok kontaktu w aplikacji:
 | `contact_name` | `text` | Dane kontaktu, np. imię/nazwa klienta. |
 | `phone` | `text` | Telefon kontaktu. |
 | `address` | `text` | Adres kontaktu lub spotkania. |
-| `status` | `text` | Techniczny etap rekordu. Dla zwykłego kontaktu powinien mieć wartość `contact`. |
-| `contact_type` | `text` | Historyczny pojedynczy typ kontaktu. Nowa mechanika wielu typów używa `contact_type_assignments`. |
-| `contact_status` | `text` | Elastyczny status kontaktu ustawiany przez agenta. Brak ustawionego statusu to `NULL`. |
+| `status` | `text` | Ukryty techniczny etap rekordu. Nie jest widoczny dla użytkownika jako status. |
+| `contact_type` | `text` | Aktywny typ kontaktu. Jeden kontakt ma maksymalnie jeden typ. |
+| `contact_status` | `text` | Historyczna warstwa statusów roboczych. Docelowo nie jest częścią widocznego UX. |
 | `lifecycle_stage` | `text` | Etap życia rekordu: `contact`, `meeting`, `in_progress`. |
 | `note` | `text` | Notatka wpisana przez agenta. |
 | `contact_date` | `date` | Data kontaktu albo data umówionego spotkania. |
 | `contact_time` | `time` | Czas kontaktu, jeśli jest używany. |
 | `meeting_time` | `time` | Godzina umówionego spotkania. |
-| `contact_quality` | `text` | Znaczniki jakości kontaktu, np. `favorite,top`. `favorite` oznacza gwiazdkę, a jakość/potencjał może mieć wartości `top`, `strong`, `relation`, `weak`. |
-| `contact_notification` | `timestamptz` | Termin przypomnienia dla kontaktu. |
+| `contact_quality` | `text` | Jakość kontaktu zapisana jako gwiazdki: `stars_1`, `stars_2`, `stars_3` albo `NULL` dla 0 gwiazdek. Starsze wartości są mapowane kompatybilnie. |
+| `contact_notification` | `timestamptz` | Techniczny znacznik kontaktu `Do przeczekania`. W aktualnym UX nie jest widocznym powiadomieniem. |
 | `meeting_started_at` | `timestamptz` | Czas rozpoczęcia spotkania. |
 | `meeting_finished_at` | `timestamptz` | Czas zakończenia spotkania. |
 | `meeting_result` | `text` | Wynik spotkania, np. `signed_contract`, `interested`, `not_interested`, `missed`, `postponed`. |
 | `not_interested_reason` | `text` | Powód braku zainteresowania. |
-| `local_recording_path` | `text` | Lokalna ścieżka do nagrania spotkania. |
-| `ai_summary` | `text` | Krótka konkluzja AI ze spotkania. |
-| `ai_analysis` | `text` | Pełniejsza analiza AI ze spotkania. |
+| `local_recording_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `archived_at` | `timestamptz` | Data przeniesienia do archiwum. `NULL` oznacza aktywny rekord. |
 | `moved_to_client_at` | `timestamptz` | Data przeniesienia kontaktu do klientów. |
 | `created_at` | `timestamptz` | Data utworzenia rekordu. |
 | `updated_at` | `timestamptz` | Data ostatniej aktualizacji rekordu. |
 
-Dozwolone wartości technicznego pola `contacts.status`:
+Docelowa interpretacja technicznego pola `contacts.status`:
 
-`contacts.status` nie jest roboczym statusem kontaktu wybieranym przez agenta.
-Roboczy status kontaktu jest w `contacts.contact_status` i może być `NULL`.
+`contacts.status` nie jest statusem wybieranym przez agenta.
+Jest ukrytym kierunkowskazem aplikacji, który decyduje, czy rekord jest kontaktem albo umówionym spotkaniem.
 
 | Status | Znaczenie |
 | --- | --- |
 | `scheduled_meeting` | Umówione spotkanie. |
-| `meeting_active` | Spotkanie w trakcie. |
-| `meeting_done` | Spotkanie odbyte. |
-| `signed_contract` | Spotkanie zakończone spisaną umową. |
-| `interested` | Klient zainteresowany, ale bez umowy. |
 | `contact` | Zwykły kontakt. |
-| `postponed` | Spotkanie przełożone. |
-| `not_interested` | Klient niezainteresowany. |
-| `no_contact` | Brak kontaktu. |
+
+Trzeci etap, `W realizacji`, jest reprezentowany przez rekord w `public.clients`.
+
+Wartości takie jak `meeting_active`, `meeting_done`, `signed_contract`, `interested`, `postponed`, `not_interested`, `no_contact` mogą istnieć jako historyczne wyniki albo przejściowa kompatybilność, ale nie powinny być prezentowane użytkownikowi jako status kontaktu.
 
 `to_call` i `to_visit` są starymi wartościami historycznymi.
 Nie powinny być już tworzone jako techniczny `contacts.status`.
-Jeśli agent chce taki status roboczy, powinien dodać go w Ustawieniach jako własny status, a kontakt zapisze go w `contacts.contact_status`.
 
 Dozwolone wartości `contacts.lifecycle_stage`:
 
@@ -168,17 +169,17 @@ Dozwolone wartości `meetings.result`:
 
 ### `public.contact_status_options`
 
-Lista typów i statusów kontaktu tworzonych przez agenta w ustawieniach.
+Lista typów kontaktu tworzonych przez agenta w ustawieniach.
 Każdy agent widzi tylko swoje opcje.
 
-Jeden wiersz = jedna opcja typu albo statusu kontaktu.
+Jeden wiersz = jedna opcja typu kontaktu.
 Typy kontaktów działają jak tagi/karteczki, np. `VOTUM`, `świadczenia zdrowotne`, `karteczki`.
 
 | Kolumna | Typ | Znaczenie |
 | --- | --- | --- |
 | `id` | `uuid` | ID opcji. |
 | `agent_id` | `uuid` | Właściciel opcji. Wskazuje na `auth.users.id`. |
-| `kind` | `text` | Rodzaj opcji: `type` albo `status`. |
+| `kind` | `text` | Rodzaj opcji. Docelowo używamy `type`; `status` jest historyczne. |
 | `label` | `text` | Nazwa widoczna w aplikacji. |
 | `color` | `text` | Kolor opcji, np. `#8A8F98`. |
 | `sort_order` | `int` | Kolejność wyświetlania. |
@@ -186,12 +187,12 @@ Typy kontaktów działają jak tagi/karteczki, np. `VOTUM`, `świadczenia zdrowo
 | `created_at` | `timestamptz` | Data utworzenia opcji. |
 | `updated_at` | `timestamptz` | Data ostatniej aktualizacji opcji. |
 
-Limit: maksymalnie 10 aktywnych typów i maksymalnie 10 aktywnych statusów na jednego agenta.
+Limit: maksymalnie 10 aktywnych typów na jednego agenta.
 
 ### `public.contact_type_assignments`
 
-Tabela łącząca kontakty z wieloma typami.
-Dzięki temu jeden kontakt może mieć kilka typów jednocześnie, np. `VOTUM` + `świadczenia zdrowotne`.
+Historyczna tabela łącząca kontakty z wieloma typami.
+Aktualny UX używa jednego typu w `contacts.contact_type`.
 
 Jeden wiersz = jedno przypisanie jednego typu do jednego kontaktu.
 
@@ -206,9 +207,9 @@ Zasada UI:
 
 | Miejsce | Zachowanie |
 | --- | --- |
-| Kafelek kontaktu / lista | Obok nazwy kontaktu pokazujemy tylko kolorowe kropki typów, bez nazw. |
-| Szczegóły kontaktu | Pokazujemy pełne nazwy typów wraz z kolorami. |
-| Edycja kontaktu | Agent może zaznaczyć wiele typów kontaktu. |
+| Kafelek kontaktu / lista | Pokazujemy tekstową nazwę jednego typu kontaktu, bez kolorów i kropek. |
+| Szczegóły kontaktu | Pokazujemy pełną nazwę jednego typu jako zwykłą tekstową etykietę. |
+| Edycja kontaktu | Agent może wybrać jeden typ kontaktu. Wybranie nowego zastępuje poprzedni. |
 
 ### `public.contact_events`
 
@@ -222,7 +223,7 @@ Jeden wiersz = jedno zdarzenie w życiu kontaktu.
 | `id` | `uuid` | ID zdarzenia. |
 | `agent_id` | `uuid` | Właściciel zdarzenia. Wskazuje na `auth.users.id`. |
 | `contact_id` | `uuid` | Kontakt, którego dotyczy zdarzenie. |
-| `work_cycle_id` | `uuid` | Cykl pracy, jeśli zdarzenie było przypisane do cyklu. |
+| `work_cycle_id` | `uuid` | Historyczne pole powiązania z dawnym cyklem pracy. Aktualny UX nie używa cykli. |
 | `event_type` | `text` | Techniczny typ zdarzenia, np. `contact_created`, `meeting_scheduled`, `contract_signed`. |
 | `event_note` | `text` | Krótki opis zdarzenia widoczny dla agenta. |
 | `metadata` | `jsonb` | Dodatkowe dane zdarzenia, np. poprzedni status, nowy status, data spotkania. |
@@ -235,7 +236,7 @@ Przykładowe typy zdarzeń:
 | `contact_created` | Utworzono kontakt. |
 | `contact_updated` | Zmieniono dane kontaktu. |
 | `contact_type_changed` | Zmieniono typ kontaktu. |
-| `contact_status_changed` | Zmieniono status kontaktu. |
+| `contact_stage_changed` | Zmieniono ukryty etap systemowy kontaktu. |
 | `meeting_scheduled` | Umówiono spotkanie. |
 | `meeting_rescheduled` | Przełożono spotkanie. |
 | `meeting_not_sold` | Spotkanie niesprzedane. |
@@ -271,17 +272,18 @@ Jeden wiersz = jeden klient w sekcji klientów.
 | `status` | `text` | Status klienta, domyślnie `signed_contract`. |
 | `execution_method` | `text` | Sposób realizacji. |
 | `payment_method` | `text` | Sposób płatności, jeśli jest używany. |
-| `document_1_name` | `text` | Nazwa pierwszego dokumentu. |
-| `document_1_path` | `text` | Ścieżka pierwszego dokumentu. |
-| `document_2_name` | `text` | Nazwa drugiego dokumentu. |
-| `document_2_path` | `text` | Ścieżka drugiego dokumentu. |
+| `document_1_name` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `document_1_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `document_2_name` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
+| `document_2_path` | `text` | Historyczne pole. Nie jest używane w aktualnym UI. |
 | `last_activity_at` | `timestamptz` | Data ostatniej aktywności przy kliencie. |
 | `archived_at` | `timestamptz` | Data przeniesienia klienta do archiwum. `NULL` oznacza aktywny rekord. |
 
 ### `public.lead_sessions`
 
 Historyczna/robocza tabela sesji umawiania spotkań.
-Na obecnym etapie część liczenia może być wykonywana z kontaktów przypisanych do daty, ale tabela zostaje opisana, bo występuje w SQL.
+Aktualny UX nie używa sesji leadowania, stopera ani liczby cykli do organizacji pracy.
+Tabela zostaje opisana, bo występuje w SQL.
 
 Jeden wiersz = jedna sesja pracy agenta danego dnia.
 
@@ -299,7 +301,8 @@ Jeden wiersz = jedna sesja pracy agenta danego dnia.
 ### `public.work_cycles`
 
 Historyczna/robocza tabela cykli pracy.
-Opisuje cykl leadowania i sprzedaży, jeśli ten mechanizm wróci do użycia.
+Aktualny UX nie używa cykli pracy.
+Agent organizuje dni pracy przez kalendarz w sekcji Statystyka.
 
 Jeden wiersz = jeden cykl pracy agenta.
 
@@ -331,7 +334,7 @@ Jeden wiersz = jedno zdarzenie wykonane na kontakcie.
 | `id` | `uuid` | ID zdarzenia. |
 | `agent_id` | `uuid` | Właściciel zdarzenia. Wskazuje na `auth.users.id`. |
 | `contact_id` | `uuid` | Kontakt, którego dotyczy zdarzenie. |
-| `work_cycle_id` | `uuid` | Cykl pracy powiązany ze zdarzeniem. |
+| `work_cycle_id` | `uuid` | Historyczne pole powiązania z dawnym cyklem pracy. Aktualny UX nie używa cykli. |
 | `event_type` | `text` | Typ zdarzenia. |
 | `event_note` | `text` | Notatka do zdarzenia. |
 | `metadata` | `jsonb` | Dodatkowe dane zdarzenia. |
@@ -401,8 +404,6 @@ alter table public.contacts
   add column if not exists meeting_result text,
   add column if not exists not_interested_reason text,
   add column if not exists local_recording_path text,
-  add column if not exists ai_summary text,
-  add column if not exists ai_analysis text,
   add column if not exists archived_at timestamptz,
   add column if not exists moved_to_client_at timestamptz,
   add column if not exists created_at timestamptz not null default now(),
@@ -708,7 +709,7 @@ alter table public.profiles
 
 alter table public.profiles
   add constraint profiles_role_check
-  check (role in ('agent', 'admin', 'moderator'));
+  check (role in ('agent', 'admin'));
 
 alter table public.profiles enable row level security;
 
@@ -842,7 +843,7 @@ set
   contact_date = current_date + ((floor(random() * 14)::int) + 1),
   contact_time = make_time((9 + floor(random() * 11)::int), (ARRAY[0, 15, 30, 45])[1 + floor(random() * 4)::int], 0),
   meeting_time = make_time((9 + floor(random() * 11)::int), (ARRAY[0, 15, 30, 45])[1 + floor(random() * 4)::int], 0),
-  contact_quality = coalesce(contact_quality, (ARRAY['S', 'M', 'L', 'XL'])[1 + floor(random() * 4)::int])
+  contact_quality = coalesce(contact_quality, (ARRAY[null, 'stars_1', 'stars_2', 'stars_3'])[1 + floor(random() * 4)::int])
 where status = 'signed_contract';
 
 alter table public.contacts

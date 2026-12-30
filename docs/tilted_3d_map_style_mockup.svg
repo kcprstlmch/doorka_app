@@ -1,0 +1,102 @@
+<svg width="1400" height="900" viewBox="0 0 1400 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1400" height="900" fill="#f2f0ea"/>
+  <text x="64" y="78" fill="#22251f" font-family="Inter, Arial, sans-serif" font-size="38" font-weight="900">Przykład stylu mapy 3D pod ukosem</text>
+  <text x="64" y="116" fill="#6c6a60" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="800">Szare budynki 3D, neutralne tło i kafelki kontaktów nad mapą</text>
+
+  <defs>
+    <linearGradient id="groundGradient" x1="160" y1="170" x2="1240" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#eeeeea"/>
+      <stop offset="100%" stop-color="#d8d7d0"/>
+    </linearGradient>
+    <linearGradient id="goldGradient" x1="0" y1="0" x2="76" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E1BD36"/>
+      <stop offset="42%" stop-color="#FFF1B8"/>
+      <stop offset="58%" stop-color="#F8DE75"/>
+      <stop offset="100%" stop-color="#B88922"/>
+    </linearGradient>
+    <filter id="softShadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+    <filter id="markerShadow" x="-35%" y="-35%" width="170%" height="190%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#000000" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#softShadow)">
+    <path d="M135 282L784 132L1264 344L544 768L118 551Z" fill="url(#groundGradient)" stroke="#111111" stroke-width="1.2"/>
+
+    <g opacity="0.7" stroke="#b9b7ad" stroke-width="2">
+      <path d="M210 300L670 202L1112 395L554 704"/>
+      <path d="M174 382L684 268L1188 486L588 814"/>
+      <path d="M310 258L850 490"/>
+      <path d="M454 224L1010 464"/>
+      <path d="M606 186L1172 434"/>
+      <path d="M258 552L992 154"/>
+      <path d="M410 632L1154 238"/>
+    </g>
+
+    <g fill="#d0cec7" stroke="#8c8a83" stroke-width="1.2">
+      <path d="M344 346L402 333L446 352L388 366Z"/>
+      <path d="M344 346L344 290L402 277L402 333Z" fill="#bdbbb4"/>
+      <path d="M402 333L402 277L446 296L446 352Z" fill="#a9a7a0"/>
+
+      <path d="M466 316L538 300L594 325L520 342Z"/>
+      <path d="M466 316L466 252L538 236L538 300Z" fill="#c7c5be"/>
+      <path d="M538 300L538 236L594 261L594 325Z" fill="#aaa8a1"/>
+
+      <path d="M660 292L730 276L790 304L720 320Z"/>
+      <path d="M660 292L660 220L730 204L730 276Z" fill="#bcbab3"/>
+      <path d="M730 276L730 204L790 232L790 304Z" fill="#9f9d96"/>
+
+      <path d="M830 354L910 336L974 366L894 386Z"/>
+      <path d="M830 354L830 270L910 252L910 336Z" fill="#c6c4bd"/>
+      <path d="M910 336L910 252L974 282L974 366Z" fill="#aaa8a1"/>
+
+      <path d="M544 438L630 418L692 448L606 470Z"/>
+      <path d="M544 438L544 346L630 326L630 418Z" fill="#bab8b1"/>
+      <path d="M630 418L630 326L692 356L692 448Z" fill="#9d9b94"/>
+
+      <path d="M746 472L840 448L914 486L820 512Z"/>
+      <path d="M746 472L746 386L840 362L840 448Z" fill="#c9c7c0"/>
+      <path d="M840 448L840 362L914 400L914 486Z" fill="#a7a59e"/>
+
+      <path d="M354 536L444 514L506 546L416 570Z"/>
+      <path d="M354 536L354 462L444 440L444 514Z" fill="#c3c1ba"/>
+      <path d="M444 514L444 440L506 472L506 546Z" fill="#a4a29b"/>
+
+      <path d="M962 444L1054 420L1132 458L1040 484Z"/>
+      <path d="M962 444L962 354L1054 330L1054 420Z" fill="#bcbab3"/>
+      <path d="M1054 420L1054 330L1132 368L1132 458Z" fill="#9c9a93"/>
+    </g>
+
+    <g stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.85">
+      <path d="M214 466C394 410 520 368 676 390C838 414 960 520 1122 532"/>
+      <path d="M504 232C540 356 570 494 544 706"/>
+      <path d="M772 186C748 296 730 442 746 610"/>
+    </g>
+    <g stroke="#c7c4bb" stroke-width="3" stroke-linecap="round">
+      <path d="M214 466C394 410 520 368 676 390C838 414 960 520 1122 532"/>
+      <path d="M504 232C540 356 570 494 544 706"/>
+      <path d="M772 186C748 296 730 442 746 610"/>
+    </g>
+  </g>
+
+  <g filter="url(#markerShadow)">
+    <circle cx="510" cy="382" r="24" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+    <text x="510" y="382" text-anchor="middle" dominant-baseline="central" fill="#111111" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="900">AK</text>
+
+    <circle cx="760" cy="358" r="24" fill="#5D8D3D" stroke="#111111" stroke-width="1"/>
+    <text x="760" y="358" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="900">MR</text>
+
+    <circle cx="648" cy="548" r="24" fill="#C75B4A" stroke="#111111" stroke-width="1"/>
+    <text x="648" y="548" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="900">LW</text>
+
+    <circle cx="936" cy="512" r="24" fill="url(#goldGradient)" stroke="#111111" stroke-width="1"/>
+    <text x="936" y="512" text-anchor="middle" dominant-baseline="central" fill="#111111" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="900">ZG</text>
+  </g>
+
+  <g transform="translate(64 786)">
+    <rect width="1272" height="58" rx="14" fill="#ffffff" stroke="#d7d0c2"/>
+    <text x="24" y="36" fill="#22251f" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="900">To jest kierunek wizualny: MapLibre/Mapbox GL z budynkami 3D. Obecna płaska mapa OSM nie pokaże takiego efektu sama z siebie.</text>
+  </g>
+</svg>

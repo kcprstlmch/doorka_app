@@ -1,0 +1,221 @@
+<div id="map-engines-preview">
+  <style>
+    #map-engines-preview {
+      width: 1400px;
+      height: 980px;
+      box-sizing: border-box;
+      padding: 44px;
+      background: #f2f0ea;
+      color: #22251f;
+      font-family: Inter, Arial, sans-serif;
+    }
+
+    html,
+    body {
+      margin: 0;
+      overflow: hidden;
+    }
+
+    #map-engines-preview h1 {
+      margin: 0;
+      font-size: 38px;
+      line-height: 1.1;
+      font-weight: 900;
+    }
+
+    #map-engines-preview .subtitle {
+      margin-top: 10px;
+      color: #6c6a60;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    #map-engines-preview .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+      margin-top: 34px;
+    }
+
+    #map-engines-preview .panel {
+      overflow: hidden;
+      border: 1px solid #111111;
+      border-radius: 18px;
+      background: #ffffff;
+    }
+
+    #map-engines-preview .map {
+      position: relative;
+      height: 345px;
+      overflow: hidden;
+      background: #e7e3d8;
+    }
+
+    #map-engines-preview .map img {
+      position: absolute;
+      width: 256px;
+      height: 256px;
+      image-rendering: auto;
+    }
+
+    #map-engines-preview .label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 18px;
+      border-top: 1px solid #111111;
+      background: #ffffff;
+    }
+
+    #map-engines-preview .label strong {
+      font-size: 18px;
+      font-weight: 900;
+    }
+
+    #map-engines-preview .label span {
+      color: #6c6a60;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: right;
+    }
+
+    #map-engines-preview .pin {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border: 1px solid #111111;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 900;
+      transform: translate(-50%, -50%);
+      z-index: 10;
+    }
+
+    #map-engines-preview .pin.contact {
+      background: #ffffff;
+      color: #111111;
+    }
+
+    #map-engines-preview .pin.meeting {
+      background: #5d8d3d;
+      color: #ffffff;
+    }
+
+    #map-engines-preview .pin.missed {
+      background: #c75b4a;
+      color: #ffffff;
+    }
+
+    #map-engines-preview .pin.contract {
+      background: linear-gradient(135deg, #e1bd36 0%, #fff1b8 42%, #f8de75 58%, #b88922 100%);
+      color: #111111;
+    }
+  </style>
+
+  <h1>Porównanie wyglądu mapy Teren</h1>
+  <div class="subtitle">Ten sam obszar, te same przykładowe markery kontaktów, różne style mapy</div>
+  <div class="grid" id="map-grid"></div>
+
+  <script>
+    (() => {
+      const center = { lat: 51.397, lon: 16.205 };
+      const zoom = 14;
+      const tileSize = 256;
+      const panel = { width: 656, height: 345 };
+      const maps = [
+        {
+          title: 'OpenStreetMap',
+          note: 'obecny kierunek: czytelna mapa ulic',
+          template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        },
+        {
+          title: 'Esri World Imagery',
+          note: 'satelita: realne dachy i teren',
+          template: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        },
+        {
+          title: 'Carto Voyager',
+          note: 'jaśniejszy, spokojniejszy styl ulic',
+          template: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+        },
+        {
+          title: 'Carto Dark Matter',
+          note: 'ciemna mapa: mocny kontrast markerów',
+          template: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
+        },
+      ];
+
+      const sampleMarkers = [
+        { lat: 51.398, lon: 16.201, label: 'AK', kind: 'contact' },
+        { lat: 51.401, lon: 16.210, label: 'MR', kind: 'meeting' },
+        { lat: 51.394, lon: 16.216, label: 'LW', kind: 'missed' },
+        { lat: 51.391, lon: 16.199, label: 'ZG', kind: 'contract' },
+      ];
+
+      function lonToX(lon, z) {
+        return ((lon + 180) / 360) * Math.pow(2, z);
+      }
+
+      function latToY(lat, z) {
+        const rad = (lat * Math.PI) / 180;
+        return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * Math.pow(2, z);
+      }
+
+      function tileUrl(template, z, x, y) {
+        return template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      }
+
+      function createMap(config) {
+        const wrap = document.createElement('section');
+        wrap.className = 'panel';
+
+        const map = document.createElement('div');
+        map.className = 'map';
+        wrap.appendChild(map);
+
+        const centerX = lonToX(center.lon, zoom) * tileSize;
+        const centerY = latToY(center.lat, zoom) * tileSize;
+        const topLeftX = centerX - panel.width / 2;
+        const topLeftY = centerY - panel.height / 2;
+        const firstTileX = Math.floor(topLeftX / tileSize);
+        const firstTileY = Math.floor(topLeftY / tileSize);
+        const lastTileX = Math.floor((topLeftX + panel.width) / tileSize);
+        const lastTileY = Math.floor((topLeftY + panel.height) / tileSize);
+
+        for (let x = firstTileX; x <= lastTileX; x++) {
+          for (let y = firstTileY; y <= lastTileY; y++) {
+            const img = document.createElement('img');
+            img.crossOrigin = 'anonymous';
+            img.src = tileUrl(config.template, zoom, x, y);
+            img.style.left = `${x * tileSize - topLeftX}px`;
+            img.style.top = `${y * tileSize - topLeftY}px`;
+            map.appendChild(img);
+          }
+        }
+
+        for (const marker of sampleMarkers) {
+          const px = lonToX(marker.lon, zoom) * tileSize - topLeftX;
+          const py = latToY(marker.lat, zoom) * tileSize - topLeftY;
+          const el = document.createElement('div');
+          el.className = `pin ${marker.kind}`;
+          el.textContent = marker.label;
+          el.style.left = `${px}px`;
+          el.style.top = `${py}px`;
+          map.appendChild(el);
+        }
+
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.innerHTML = `<strong>${config.title}</strong><span>${config.note}</span>`;
+        wrap.appendChild(label);
+        return wrap;
+      }
+
+      const grid = document.getElementById('map-grid');
+      maps.forEach((map) => grid.appendChild(createMap(map)));
+    })();
+  </script>
+</div>
